@@ -126,21 +126,38 @@ MODDIR="$MODDIR" sh -c '
 	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
 	_ids="$(xc_morpho_cam_ids 2>/dev/null | tr "\n" " ")"
 	printf "  morpho 里真实存在的 camera id: [%s]\n" "$_ids"
-	printf "  %-8s %-6s %s\n" "角色" "id" "能否调（morpho 里有没有）"
-	for _r in 主摄 超广角 长焦 前置; do
-		_c="$(xc_cam_id_of_role "$_r" 2>/dev/null)"
-		if [ -z "$_c" ]; then
-			printf "  %-8s %-6s %s\n" "$_r" "-" "本机没有这颗摄像头"
-			continue
-		fi
-		_ok=no
-		for _i in $_ids; do [ "$_i" = "$_c" ] && _ok=yes; done
-		if [ "$_ok" = "yes" ]; then
-			printf "  %-8s %-6s %s\n" "$_r" "$_c" "✅ 可以"
-		else
-			printf "  %-8s %-6s %s\n" "$_r" "$_c" "❌ ID 不在 morpho 里 —— 档位里写这个角色会被跳过"
-		fi
-	done
+	# 本机压根没有 morpho（联发科走 mtkcam/Imagiq，不用 Morpho）时，
+	# 不要再逐角色打 ❌ —— 那看着像"每一个都失败了"，
+	# 实际是整个机制在这台机器上不适用。一句话说清即可。
+	if [ -z "$_ids" ]; then
+		printf "  本机没有 morpho 低光配置，所以「按摄像头定向改多帧/降噪」\n"
+		printf "  这套机制在本机不适用（不是配置写错，也不是识别失败）。\n"
+		printf "  下面是各角色在本机的实际 id，供其它档位/命令参考：\n"
+		for _r in 主摄 超广角 长焦 前置; do
+			_c="$(xc_cam_id_of_role "$_r" 2>/dev/null)"
+			if [ -z "$_c" ]; then
+				printf "  %-8s %-6s %s\n" "$_r" "-" "本机没有这颗摄像头"
+			else
+				printf "  %-8s %-6s %s\n" "$_r" "$_c" "（morpho 不适用，此处仅示意）"
+			fi
+		done
+	else
+		printf "  %-8s %-6s %s\n" "角色" "id" "能否调（morpho 里有没有）"
+		for _r in 主摄 超广角 长焦 前置; do
+			_c="$(xc_cam_id_of_role "$_r" 2>/dev/null)"
+			if [ -z "$_c" ]; then
+				printf "  %-8s %-6s %s\n" "$_r" "-" "本机没有这颗摄像头"
+				continue
+			fi
+			_ok=no
+			for _i in $_ids; do [ "$_i" = "$_c" ] && _ok=yes; done
+			if [ "$_ok" = "yes" ]; then
+				printf "  %-8s %-6s %s\n" "$_r" "$_c" "✅ 可以"
+			else
+				printf "  %-8s %-6s %s\n" "$_r" "$_c" "❌ ID 不在 morpho 里 —— 档位里写这个角色会被跳过"
+			fi
+		done
+	fi
 ' 2>&1 | while IFS= read -r _l; do _say "$_l"; done
 _say ""
 _say "  ⚠ 说明：厂商的 morpho 低光配置只覆盖部分摄像头（实测 MIX 2S 只有 id 0、1）。"
