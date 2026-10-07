@@ -348,6 +348,32 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------------------
+# 输出正确性门（根因级）
+#
+# 为什么必须有：之前的门禁只断言"不崩、含某关键词"，从不检查输出内容对不对。
+# 于是"数据源用错""格式串了"这类 bug 全能溜过去，只能靠真机一轮一轮暴露 ——
+# 实测漏掉的正是这两类：
+#   · xcam-night 硬件规格走 sensor 型号驱动，联发科拿不到型号 -> 只剩主摄一行
+#   · 多值字段被 tr -d ' ' 粘连（"7.40 5.60" 变 "7.405.60"）
+# 本门用两台真机的完整样本，逐项断言具体内容。
+# ---------------------------------------------------------------------------
+$outTest = Join-Path $PSScriptRoot 'test/output-correctness.sh'
+if (-not (Test-Path $outTest)) {
+	Write-Host "`n输出正确性门缺失（test/output-correctness.sh 不见了），已中止打包。" -ForegroundColor Red
+	exit 1
+}
+if (-not $gateBash) {
+	Write-Host "  [跳过] 未找到 bash —— 输出正确性门无法运行" -ForegroundColor DarkYellow
+} else {
+	Write-Host "== 输出正确性门 ==" -ForegroundColor Cyan
+	& $gateBash ($outTest -replace '\\', '/') ($PSScriptRoot -replace '\\', '/')
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host "`n输出内容不正确，已中止打包。" -ForegroundColor Red
+		exit 1
+	}
+}
+
+# ---------------------------------------------------------------------------
 # 全盘排查门（最后一道，不通过不出包）
 #
 # 12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 / 指令字段数 /

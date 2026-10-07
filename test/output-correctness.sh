@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-#  test/output-correctness.sh —— 校验用户看到的输出**内容对不对**
+#  test/output-correctness.sh —— 校验用户看到的输出内容对不对
 #
 #  为什么需要（这是根因级的一道门）：
 #    之前的门禁只断言"命令不崩、输出里出现某个关键词"。
@@ -10,7 +10,7 @@
 #      · 格式串了：多值字段被 tr -d ' ' 粘成一个数（"7.40 5.60" -> "7.405.60"）
 #      · 该报的数不对：拿逻辑 ID 数跟物理 sensor 数比 -> 假警报
 #
-#  本测试用两台真机的完整样本，断言**每一项的具体内容**。
+#  本测试用两台真机的完整样本，断言每一项的具体内容。
 #  样本放 test/fixtures/，逻辑保持通用。
 #
 #  用法: sh test/output-correctness.sh [仓库根目录]
@@ -89,17 +89,18 @@ EOF
 
 # 跑一条命令（真实代码路径）
 _run() {
-	MODDIR="$T/mod" XC_LOG="$T/mod/run/a.log" \
+	MODDIR="$T/mod" XC_LOG="$T/mod/run/a.log" XC_PRELUDE="${XC_PRELUDE:-}" \
 	sh -c '
 		. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
 		xc_conf_init
+		[ -n "$XC_PRELUDE" ] && eval "$XC_PRELUDE"
 		'"$*" 2>&1
 }
 
 printf '\n== 输出正确性校验（两台真机样本）==\n\n'
 
 # ---------------------------------------------------------------------------
-# A1. xcam-night 硬件规格必须列出**全部**摄像头，不能只有主摄
+# A1. xcam-night 硬件规格必须列出全部摄像头，不能只有主摄
 # ---------------------------------------------------------------------------
 _use_fixture "$SRC/test/fixtures/dumpsys-mtk-xaga.txt"
 _out="$(_run '. "$MODDIR/system/bin/xcam-night"')"
@@ -149,20 +150,27 @@ fi
 # ---------------------------------------------------------------------------
 # B1. 高通：逻辑 ID 5 个、物理 3 颗，不能报假警报
 # ---------------------------------------------------------------------------
-_logical="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_camera_count_logical')"
-_physical="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_camera_count')"
+# 把 fixture 与打桩代码先导出再调用。
+#   不能写成 `VAR=x _run ...`：那样赋值只作用于 `_run` 这一条命令的词法环境，
+#   而 `$( )` 在赋值生效前就已展开，子 shell 里拿到的是空值（实测踩到）。
+QC="$SRC/test/fixtures/role/camera-list-mix2s.txt"
+XC_QCDATA="$QC"
+XC_PRELUDE='xc_camera_list() { grep -v "^#" "$XC_QCDATA" | grep .; }; xc_tuning_sensors() { printf "%s" "default primax_ov5675 semco_imx363 semco_s5k3m3"; }'
+export XC_QCDATA XC_PRELUDE
+_logical="$(_run 'xc_camera_count_logical')"
+_physical="$(_run 'xc_camera_count')"
 if [ "$_logical" = "5" ] && [ "$_physical" = "3" ]; then
 	ok "高通物理/逻辑计数正确（物理 3 / 逻辑 5）"
 else
 	bad "计数错：逻辑='$_logical'（期望 5）物理='$_physical'（期望 3）"
 fi
-_sens="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_sensor_all | grep -c .')"
+_sens="$(_run 'xc_sensor_all | grep -c .')"
 if [ "$_sens" = "3" ]; then
 	ok "高通识别 3 颗 sensor 型号（default 兜底表已剔除）"
 else
 	bad "高通 sensor 识别数错：$_sens（期望 3）"
 fi
-if _run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_sensor_coverage' >/dev/null 2>&1; then
+if _run 'xc_sensor_coverage' >/dev/null 2>&1; then
 	ok "高通 sensor 覆盖完整，不报假警报"
 else
 	bad "高通报了假警报（3 颗 sensor / 3 颗物理摄像头，本应完整）"
@@ -171,7 +179,7 @@ fi
 # ---------------------------------------------------------------------------
 # B2. 高通主摄判定（真机 fixture 是权威样本）
 # ---------------------------------------------------------------------------
-_rmq="$(_run "$SRC/test/fixtures/role/camera-list-mix2s.txt" "" 'xc_cam_role_map')"
+_rmq="$(_run 'xc_cam_role_map')"
 if printf '%s\n' "$_rmq" | grep -q '^0|主摄|' && printf '%s\n' "$_rmq" | grep -q '^2|长焦|'; then
 	ok "高通主摄=0 / 长焦=2（真机 fixture）"
 else
