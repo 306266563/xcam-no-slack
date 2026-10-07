@@ -268,7 +268,7 @@ if [ -n "$_cams" ]; then
 		printf '      焦距  : %s mm\n' "$(printf '%s' "$_fl" | tr -d ' ')"
 		printf '      底尺寸: %s mm\n' "$(printf '%s' "$_ps" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		printf '      像素  : %s\n' "$(printf '%s' "$_px" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-		[ -n "$_iso" ] && printf '      ISO   : %s\n' "$(printf '%s' "$_iso" | tr -d ' ')"
+		[ -n "$_iso" ] && printf '      ISO   : %s\n' "$(printf '%s' "$_iso" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		# sensor 型号：主摄用注册表，其余按 tuning 表的典型角色
 		_sm=""
 		case "$_role" in
