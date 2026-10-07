@@ -1,0 +1,1 @@
+com.android.camera|4.5.1|405010

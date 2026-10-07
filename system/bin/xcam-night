@@ -1,0 +1,568 @@
+#!/system/bin/sh
+# ============================================================================
+# xcam-night —— 夜景与进光量能力检查
+#
+# "提升进光量"在软件层只有三条路，其中两条模块做不到：
+#   ① 更大光圈 / 传感器 / 单像素   硬件固定，改不了
+#   ② 延长快门                     在 3A（AEC）决策链里，模块改不了；
+#                                  专业模式可手动延长
+#   ③ 提高 ISO                     不是提升进光量，只是放大信号，
+#                                  噪声同步放大，暗光反而更差
+#
+# 所以本工具只做一件能做的事：确认多帧合成（夜景/MFNR）是否真的在跑，
+# 以及单帧曝光有没有被厂商压低。厂商为省电与快门响应常把帧数压到 1，
+# 那会让夜景变成单帧硬扛 —— 噪点多、暗部死黑，不是拍摄技术问题。
+#
+# 用法：
+#   xcam-night          完整检查
+#   xcam-night keys     只看夜景/曝光相关键名是否存在
+#   xcam-night guide    只看操作指引
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 否则模块改名或装到诊断包 ID 下时，本脚本会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到 morpho 配置"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+XC_STAGE="runtime"
+export XC_STAGE
+XC_LOG="$MODDIR/run/xcam.log"
+export XC_LOG
+
+if [ -f "$MODDIR/system/bin/xcam_common.sh" ]; then
+	. "$MODDIR/system/bin/xcam_common.sh"
+	xc_conf_init 2>/dev/null
+fi
+
+# ---------------------------------------------------------------------------
+# 与夜景/进光量相关的候选键名
+#
+# ⚠ 这些是社区实践中出现过的键，本模块不保证它们在你的机型上都存在。
+#   所以下面只做"存在性检查"，绝不直接写入 —— 存在才可能在档位里启用。
+# ---------------------------------------------------------------------------
+night_keys() {
+	cat <<'EOF'
+overrideEnableMFNR|多帧降噪总开关（夜景噪点最直接相关）
+overrideDisableZSL|零延迟快门（与 MFNR 可能互斥）
+numPCRsBeforeStreamOn|stream on 前多跑几帧，给 3A 收敛时间
+statsProcessingSkipFactor|3A 统计跳帧（跳帧会导致曝光/latency 变差）
+overrideForceUsecaseId|强制 usecase（夜景 usecase 通常是独立链路）
+overrideForceSensorMode|强制 sensor mode（影响像素合并与读出速度）
+EOF
+}
+
+# 相机属性里与夜景/曝光相关的族
+night_prop_patterns() {
+	cat <<'EOF'
+overrideEnableMFNR
+overrideDisableZSL
+night
+Night
+hdr
+HDR
+adrc
+ADRC
+exposure
+Exposure
+iso
+ISO
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Morpho 低光算法配置的位置
+#
+# 实测（小米 MIX 2S / polaris 的 OS4.0.0.31 固件）：
+#   /vendor/lib/camera/components/etc/morpho_lowlight4.0.xml            14,680 字节
+#   /vendor/lib/camera/components/etc/morpho_lowlight4.0_adrc_high.xml  17,084 字节
+# 注意在 lib/ 下（不是 lib64/），且路径很深。
+# ---------------------------------------------------------------------------
+# ⚠ 这里刻意不复用公共库的 xc_morpho_find，而是自带一份实现。
+#
+# 原因（实测教训）：本函数依赖 xc_morpho_find 时，在 MIX 2S 上出现过
+# "公共库被 source 了一部分"的情况 —— 靠前的函数（xc_camera_dirs、
+# xc_camera_health）可用，靠后的（xc_morpho_find 在公共库第 653 行）
+# 却未定义，于是本函数静默返回空，表现为"找不到 morpho 配置"这种假故障。
+# 而把 stderr 重定向掉（调用处有 2>/dev/null）后，连报错都看不到。
+#
+# 结论：这类"只读文件、路径固定"的小工具不该有跨文件依赖 ——
+# 自带一份，几行代码，换来的是"无论公共库加载到哪一步都能工作"。
+# 重复是可接受的代价。
+night_morpho_find() {
+	for _d in /vendor/lib/camera/components/etc \
+	          /vendor/lib64/camera/components/etc \
+	          /odm/lib/camera/components/etc \
+	          /odm/lib64/camera/components/etc \
+	          /vendor/etc/camera /odm/etc/camera ; do
+		[ -d "$_d" ] || continue
+		for _f in "$_d"/morpho_lowlight*.xml ; do
+			[ -f "$_f" ] && { printf '%s' "$_f"; return 0; }
+		done
+	done
+	return 1
+}
+
+# ---------------------------------------------------------------------------
+# 从 morpho XML 里抽出「本机型 × 摄像头 × ISO → 合成帧数 / 降噪档位」
+#
+# 输出（TAB 分隔）：camera_id  iso  mergenumber  y_nr_level  sharpness  spike_noise_level
+#
+# 为什么要专门解析这个文件：这是厂商真正控制夜景噪点的地方。
+#   <mergenumber>   多帧合成帧数：1 = 单帧硬扛（噪点多），>1 = 有多帧
+#   <y_nr_level>    亮度降噪强度档位
+#   <sharpness>     锐化强度（0~100 量纲，实测前置=100、主摄=0）
+#   <spike_noise_level> 亮噪点抑制（主摄实测=0，前置=16）
+# 而 camxoverridesettings.txt 里根本没有这几个键 —— 模块早期只能靠"拍片子对比"
+# 去猜用户是单帧还是多帧，现在可以直接读出来。
+#
+# ⚠ 字段顺序不能改：night_morpho_verdict 按第 1/3 字段读，verdict 只认前 4 个。
+#   新字段一律追加在后面。
+# ---------------------------------------------------------------------------
+night_morpho_rows() {
+	_f="$1"
+	_dev="$(xc_device_code 2>/dev/null)"
+	[ -n "$_dev" ] || _dev="__none__"
+	awk -v dev="$_dev" '
+		/<device[ \t]+name="/ {
+			if (match($0, /name="[^"]*"/))
+				inDev = (substr($0, RSTART + 6, RLENGTH - 7) == dev)
+			next
+		}
+		/<camera[ \t]+id="/ {
+			if (inDev && match($0, /id="[0-9]+"/))
+				cam = substr($0, RSTART + 4, RLENGTH - 5)
+			next
+		}
+		/<iso[ \t]+value="/ {
+			if (inDev && match($0, /value="[0-9]+"/)) {
+				iso = substr($0, RSTART + 7, RLENGTH - 8)
+				mn = ""; yn = ""; sh = ""; sp = ""
+			}
+			next
+		}
+		/<mergenumber>/ {
+			if (inDev) { s = $0; gsub(/<[^>]*>/, "", s); gsub(/[ \t\r]/, "", s); mn = s }
+			next
+		}
+		/<y_nr_level>/ {
+			if (inDev) { s = $0; gsub(/<[^>]*>/, "", s); gsub(/[ \t\r]/, "", s); yn = s }
+			next
+		}
+		/<sharpness>/ {
+			if (inDev) { s = $0; gsub(/<[^>]*>/, "", s); gsub(/[ \t\r]/, "", s); sh = s }
+			next
+		}
+		/<spike_noise_level>/ {
+			if (inDev) { s = $0; gsub(/<[^>]*>/, "", s); gsub(/[ \t\r]/, "", s); sp = s }
+			next
+		}
+		/<\/iso>/ {
+			if (inDev && mn != "")
+				printf "%s\t%s\t%s\t%s\t%s\t%s\n", cam, iso, mn, yn, sh, sp
+			next
+		}
+	' "$_f" 2>/dev/null
+}
+
+# 取某摄像头在某 ISO 档的合成帧数（用于结论判定）
+night_morpho_verdict() {
+	_rows="$1"
+	_cam="$2"
+	_max=0
+	_min=99
+	_n=0
+	printf '%s\n' "$_rows" | while IFS='	' read -r _c _i _m _y; do
+		[ "$_c" = "$_cam" ] || continue
+		printf '%s %s\n' "$_i" "$_m"
+	done > /data/local/tmp/.xcam-night-rows.$$ 2>/dev/null
+	if [ -f "/data/local/tmp/.xcam-night-rows.$$" ]; then
+		while read -r _i _m; do
+			[ -n "$_m" ] || continue
+			_n=$((_n + 1))
+			[ "$_m" -gt "$_max" ] 2>/dev/null && _max="$_m"
+			[ "$_m" -lt "$_min" ] 2>/dev/null && _min="$_m"
+		done < "/data/local/tmp/.xcam-night-rows.$$"
+		rm -f "/data/local/tmp/.xcam-night-rows.$$" 2>/dev/null
+	fi
+	[ "$_n" = "0" ] && { printf 'none'; return 0; }
+	if [ "$_max" -le 1 ]; then
+		printf 'single'
+	else
+		printf 'multi:%s:%s' "$_min" "$_max"
+	fi
+}
+
+echo "=============================================="
+echo " 夜景与进光量能力检查"
+echo "=============================================="
+echo "机型: $(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
+echo "平台: $(getprop ro.board.platform 2>/dev/null)  →  $(xc_soc_series 2>/dev/null)"
+echo "相机: $(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"
+echo ""
+
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# xc_sensor_role / xc_sensor_desc 定义在公共库（xcam_common.sh）——
+# ⚠ 它们曾因放在本文件而被"替换第 1 节"误删两次，故移到公共库。
+
+# ---------------------------------------------------------------------------
+echo "--- 1. 硬件规格（逐颗摄像头）---"
+echo ""
+echo "  底大小与单像素面积决定进光量上限，光圈决定单位时间进光量。"
+echo "  三项都是硬件固定的，软件改不了。"
+echo ""
+
+# 逐颗摄像头输出 —— 以 Camera2 的真实数据为准。
+#
+# 为什么不用"sensor 型号"驱动（旧实现的做法）：
+#   sensor 型号识别依赖厂商文件。联发科机型拿不到型号，整节就只剩主摄
+#   一行、其余报"无" —— 而 Camera2 其实报出了全部摄像头的完整规格。
+#   （真机反馈：MTK 上显示"超广角/长焦/前置: 无"，但 xcamctl cams 有 5 颗。）
+#
+# 现在：按 Camera2 逐颗列出（光圈/焦距/底尺寸/像素/ISO 都是真实值），
+#       sensor 型号能认出来就补一行；认不出就明说，不假装这颗不存在。
+_cams="$(xc_camera_list 2>/dev/null)"
+_role_map="$(xc_cam_role_map 2>/dev/null)"
+_main="$(xc_sensor_guess 2>/dev/null)"
+[ "$_main" = "unknown" ] && _main=""
+
+# 厂商 tuning 表给的型号（联发科为空）—— 用来给非主摄补型号
+_sens_list=""
+for _s in $(xc_tuning_sensors 2>/dev/null) ; do
+	case "$_s" in default|Default|DEFAULT) continue ;; esac
+	case "$_s" in
+		semco_*|primax_*|sunny_*|ofilm_*|qtech_*|liteon_*) _s="${_s#*_}" ;;
+	esac
+	[ -n "$_s" ] || continue
+	case "$_sens_list" in *" $_s "*) continue ;; esac
+	_sens_list="$_sens_list $_s "
+done
+
+if [ -n "$_cams" ]; then
+	printf '%s\n' "$_cams" | while IFS='|' read -r _id _face _ap _fl _ps _px _iso _lvl; do
+		[ -n "$_id" ] || continue
+		case "$(printf '%s' "$_face" | tr 'A-Z' 'a-z')" in
+			front) _pos="前置" ;;
+			back)  _pos="后摄" ;;
+			*)     _pos="未知" ;;
+		esac
+		_role="$(printf '%s\n' "$_role_map" | awk -F'|' -v i="$_id" '$1==i{print $2; exit}')"
+		_tag=""
+		[ -n "$_role" ] && _tag="  [$_role]"
+		printf '  ▶ %s id=%s%s\n' "$_pos" "$_id" "$_tag"
+		printf '      光圈  : f/%s\n' "$(printf '%s' "$_ap" | tr -d ' ')"
+		printf '      焦距  : %s mm\n' "$(printf '%s' "$_fl" | tr -d ' ')"
+		printf '      底尺寸: %s mm\n' "$(printf '%s' "$_ps" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+		printf '      像素  : %s\n' "$(printf '%s' "$_px" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+		[ -n "$_iso" ] && printf '      ISO   : %s\n' "$(printf '%s' "$_iso" | tr -d ' ')"
+		# sensor 型号：主摄用注册表，其余按 tuning 表的典型角色
+		_sm=""
+		case "$_role" in
+			主摄) [ -n "$_main" ] && _sm="$_main" ;;
+			*)
+				for _s in $_sens_list ; do
+					[ "$(xc_sensor_role "$_s" 2>/dev/null)" = "$_role" ] && { _sm="$_s"; break; }
+				done
+				;;
+		esac
+		if [ -n "$_sm" ]; then
+			printf '      传感器: %s  %s\n' "$_sm" "$(xc_sensor_desc "$_sm" 2>/dev/null)"
+		else
+			printf '      传感器: 型号未识别（厂商未放在可读位置）\n'
+		fi
+		printf '\n'
+	done
+	_nback=$(printf '%s\n' "$_cams" | awk -F'|' 'tolower($2)=="back"{n++} END{print n+0}')
+	_nfront=$(printf '%s\n' "$_cams" | awk -F'|' 'tolower($2)=="front"{n++} END{print n+0}')
+	printf '  合计: 后摄 %s 颗、前摄 %s 颗（Camera2 报数）\n' "$_nback" "$_nfront"
+	printf '  以上光圈/焦距/底尺寸/像素都是本机真实读数。\n'
+	printf '  sensor 型号识别不出来不影响任何功能 —— 那只是厂商没把型号\n'
+	printf '  放在可读位置，常见于联发科机型。\n\n'
+else
+	printf '  （本次读不到摄像头：相机 provider 未运行）\n'
+	printf '    先打开一次相机 App，再重跑本命令。\n\n'
+fi
+
+
+echo "  ⚠ 底大小 / 单像素面积 / 光圈都是硬件固定的。任何声称能"
+echo "    \"提升进光量\"的模块，实际做的都只可能是下面第 3 节的事。"
+echo ""
+
+# LOFIC
+_lofic="$(xc_lofic_probe 2>/dev/null)"
+echo "  高动态范围硬件（LOFIC）: $(xc_lofic_describe "$_lofic")"
+case "$_lofic" in
+	yes)
+		echo "   → LOFIC 靠像素内电容存溢出电荷，高光不容易过曝。"
+		echo "     这是硬件能力，模块改不了也无需改 —— 相机 App 已经会用它。"
+		;;
+	maybe)
+		echo "   → sensor 型号在已知 LOFIC 系列里，但厂商配置里没找到明确开关。"
+		;;
+	*)
+		echo "   → 这台机器的高光保护靠多帧/HDR 合成（不是 LOFIC）。"
+		echo "     所以下面第 3 节的合成帧数对你就更重要。"
+		;;
+esac
+echo ""
+
+echo ""
+
+echo ""
+
+
+# ---------------------------------------------------------------------------
+echo "--- 2. 多帧合成与曝光策略的现状 ---"
+echo ""
+
+echo "▶ 相机配置目录里的相关文件:"
+_found_file=0
+for _d in $(xc_camera_dirs 2>/dev/null); do
+	[ -d "$_d" ] || continue
+	for _f in "$_d"/*; do
+		[ -f "$_f" ] || continue
+		case "$_f" in
+			*camxoverride*|*camera_config*|*chi*|*usecase*|*tuning*)
+				_found_file=1
+				printf '   [%s] %s\n' "$(xc_can_write "$_d" 2>/dev/null && printf '可写' || printf '只读')" "$_f"
+				;;
+		esac
+	done
+done
+[ "$_found_file" = "0" ] && echo "   （没有找到 camx/chi 相关配置文件）"
+echo ""
+
+echo "▶ 配置里真实存在的夜景/曝光相关键（只有这里列出的才可能生效）:"
+_any=0
+for _d in $(xc_camera_dirs 2>/dev/null); do
+	[ -d "$_d" ] || continue
+	for _f in "$_d"/*; do
+		[ -f "$_f" ] || continue
+		case "$_f" in *.txt|*.xml|*.json|*.conf) ;; *) continue ;; esac
+		for _row in $(night_keys); do
+			_k="${_row%%|*}"
+			_desc="${_row#*|}"
+			# key=value 形式
+			if grep -qE "^[[:space:]]*${_k}[[:space:]]*=" "$_f" 2>/dev/null; then
+				_v="$(grep -E "^[[:space:]]*${_k}[[:space:]]*=" "$_f" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d ' ')"
+				printf '   ✅ %-30s = %-6s  (%s)\n' "$_k" "$_v" "$_desc"
+				_any=1
+			# XML 形式
+			elif grep -qE "name=\"${_k}\"" "$_f" 2>/dev/null; then
+				printf '   ✅ %-30s (XML)     (%s)\n' "$_k" "$_desc"
+				_any=1
+			fi
+		done
+	done
+done
+[ "$_any" = "0" ] && echo "   （一个都没找到 —— 见下方第 4 节）"
+echo ""
+
+echo "▶ 相机属性里与夜景/曝光相关的项:"
+_anyp=0
+for _pat in $(night_prop_patterns); do
+	_h="$(getprop 2>/dev/null | grep -iE "camera.*${_pat}|${_pat}.*camera" | head -n 6)"
+	if [ -n "$_h" ]; then
+		printf '%s\n' "$_h" | sed 's/^/   /'
+		_anyp=1
+	fi
+done
+[ "$_anyp" = "0" ] && echo "   （没有找到相关属性）"
+echo ""
+
+echo "▶ 当前相机 HAL 状态:"
+if xc_camera_health 2>/dev/null; then echo "   ✅ 正常"; else echo "   ⚠ 异常"; fi
+echo ""
+
+# ---------------------------------------------------------------------------
+echo "--- 3. 主摄低光到底合成几帧？（直接读厂商配置，不用拍片对比）---"
+echo ""
+	# ⚠ 这里内联搜索，不调用 night_morpho_find。
+	#
+	#   为什么：6c 探针证明该函数本身没问题 —— 抽出来单独调用能正确返回
+	#   配置路径、glob 也能展开（都实测过）。但在 xcam-night 的正常执行流程里
+	#   调用它却返回空，而同文件里的 night_morpho_rows 与公共库函数都正常工作。
+	#   根因尚未定位，内联是最稳的：少一层间接就少一个失效点。
+	#   功能完全等价 —— 这段循环在 6c 探针里已被证明能在本机跑通。
+	_morpho=""
+	for _md in /vendor/lib/camera/components/etc \
+	           /vendor/lib64/camera/components/etc \
+	           /odm/lib/camera/components/etc \
+	           /odm/lib64/camera/components/etc \
+	           /vendor/etc/camera /odm/etc/camera ; do
+		[ -d "$_md" ] || continue
+		for _mf in "$_md"/morpho_lowlight*.xml ; do
+			if [ -f "$_mf" ]; then _morpho="$_mf"; break; fi
+		done
+		[ -n "$_morpho" ] && break
+	done
+if [ -z "$_morpho" ]; then
+	echo "   ⚠ 没有找到 morpho_lowlight4*.xml"
+	echo "     这个文件在部分机型/固件上不存在（通常是高通以外，或厂商未用 Morpho 方案）。"
+	echo "     找不到时请用下面第 4 节的手工对比法判断。"
+	echo ""
+else
+	echo "  配置文件: $_morpho"
+	echo "  本机机型段: $(xc_device_code 2>/dev/null || getprop ro.product.device 2>/dev/null || printf '?')"
+	echo ""
+	echo "  这是厂商的 Morpho 低光算法配置，按 摄像头 × ISO 分档。"
+	echo "  <mergenumber> 就是多帧合成的帧数："
+	echo "     1 = 单帧硬扛（噪点多，因为只拍一张）"
+	echo "    >1 = 有多帧合成（帧数越多，随机噪声平均得越彻底）"
+	echo ""
+	_rows="$(night_morpho_rows "$_morpho")"
+	if [ -z "$_rows" ]; then
+		echo "   ⚠ 文件存在，但里面没有本机型的配置段。"
+		echo "     （厂商有时只给部分机型写配置，其它机型走默认路径）"
+		echo ""
+	else
+		_cams="$(printf '%s\n' "$_rows" | cut -f1 | sort -u)"
+		for _c in $_cams; do
+			case "$_c" in
+				0) _label="摄像头 0（主摄 / 后摄）" ;;
+				1) _label="摄像头 1（前摄 或 副摄）" ;;
+				*) _label="摄像头 $_c" ;;
+			esac
+			echo "  ▶ $_label"
+			printf '     %-10s %-10s %-10s %-10s %s\n' "ISO" "合成帧数" "亮度降噪" "锐化" "亮噪点抑制"
+			printf '%s\n' "$_rows" | while IFS='	' read -r _cc _ii _mm _yy _sh _sp; do
+				[ "$_cc" = "$_c" ] || continue
+				printf '     %-10s %-10s %-10s %-10s %s\n' \
+					"$_ii" "$_mm" "${_yy:-?}" "${_sh:-?}" "${_sp:-?}"
+			done
+			# 清晰度/解析力证据：sharpness=0 表示厂商关掉了锐化
+			printf '%s\n' "$_rows" | awk -F'\t' -v c="$_c" '
+				$1 == c && $5 != "" {
+					if ($5 + 0 > mx) mx = $5 + 0
+					if (n == 0 || $5 + 0 < mn) mn = $5 + 0
+					n++
+				}
+				END {
+					if (n == 0) exit
+					if (mx == 0)      printf "     → 锐化全部为 0：这颗摄像头的锐化是关闭的\n"
+					else if (mn == mx) printf "     → 锐化恒为 %d\n", mx
+					else              printf "     → 锐化 %d~%d\n", mn, mx
+				}'
+			_v="$(night_morpho_verdict "$_rows" "$_c")"
+			case "$_v" in
+				single)
+					echo "     → 全部档位都是 1 帧：单帧硬扛"
+					;;
+				multi:*)
+					_lo="${_v#multi:}"; _lo="${_lo%%:*}"
+					_hi="${_v##*:}"
+					echo "     → 有 ${_lo}~${_hi} 帧合成：多帧在跑"
+					;;
+				*)
+					echo "     → 无法判定"
+					;;
+			esac
+			echo ""
+		done
+
+		_v0="$(night_morpho_verdict "$_rows" 0)"
+		echo "  ┌─ 结论 ─────────────────────────────────────────────"
+		case "$_v0" in
+			single)
+				echo "  │ 主摄在低光下只合成 1 帧（单帧硬扛）。"
+				echo "  │ 这意味着噪点只能靠单帧降噪压，暗部细节也拿不回来。"
+				echo "  │"
+				echo "  │ 这是属性层碰不到的 —— 帧数写在上面那个 XML 里。"
+				echo "  │ 理论上的改法是把 <mergenumber> 改大（1 → 2~4），"
+				echo "  │ 但那属于改厂商成像策略："
+				echo "  │   · 拍摄时间会变长（多帧需要更久的连拍）"
+				echo "  │   · 手抖/被拍物移动时反而更容易糊"
+				echo "  │   · 必须实拍对比验证，不能只看参数"
+echo "  │ 模块默认不做这个改动，只把事实告诉你。"
+				echo "  │"
+				echo "  │ 但如果你想试，模块提供了实验档位（默认关闭）："
+				echo "  │     xcamctl set RISK_LEVEL file"
+				echo "  │     xcamctl apply night-multiframe"
+				echo "  │     xcamctl overlay build   （只读分区需要，然后重启）"
+				echo "  │   不满意就撤：xcamctl rollback"
+				echo "  │"
+				echo "  │ 详读档位说明（含代价与 A/B 对比步骤）："
+				echo "  │     cat $MODDIR/profiles/night-multiframe/README"
+				;;
+			multi:*)
+				_hi="${_v0##*:}"
+				echo "  │ 主摄已经有多帧合成（最多 ${_hi} 帧）。"
+				echo "  │ 说明厂商没在这一点上省电，多帧这块的改善空间有限。"
+				echo "  │"
+				echo "  │ 与其动帧数，不如先看第 5 节的使用方式建议 ——"
+				echo "  │ 对已经开了多帧的机器，用法的收益通常大于改参数。"
+				;;
+			*)
+				echo "  │ 本机型没有独立配置段，走的是厂商默认路径，无法直读。"
+				;;
+		esac
+		echo "  └────────────────────────────────────────────────────"
+		echo ""
+	fi
+fi
+
+# ---------------------------------------------------------------------------
+echo "--- 4. 操作指引（模块不能代劳，但确实有效）---"
+echo ""
+echo "  ★ 按有效性排序："
+echo ""
+echo "  ① 用厂商相机 + 开启夜景模式"
+echo "     第三方相机（含 GCam）拿不到厂商的多帧与降噪链，夜景差距最明显。"
+echo ""
+echo "  ② 专业模式手动控曝光 —— 这是进光量在软件层唯一真实的抓手"
+echo "     · 压 ISO（400~800，别用 1600 以上）"
+echo "     · 延长快门（1/4s ~ 2s，视手稳程度）"
+echo "     · 上三脚架或靠稳支撑物（延长快门的代价就是抖动，没有例外）"
+echo "     · 用 2 秒定时器，避免按快门那一下的震动"
+echo ""
+echo "  ③ 别开高像素模式"
+echo "     九合一机型开全像素 = 单像素进光量降到 1/9，暗光噪点会明显变差。"
+echo ""
+echo "  ④ 擦干净镜头、摘掉镜头膜"
+echo "     油污与劣质膜会造成雾化和眩光，夜景尤其明显。零成本，先做。"
+echo ""
+echo "  ⑤ 确认多帧真的在跑，再考虑动参数"
+echo '     跑 xcamctl scan keys 看 overrideEnableMFNR 是否存在；'
+echo "     存在才谈得上去档位里启用它。不存在就是不存在，改不了。"
+echo ""
+
+# ---------------------------------------------------------------------------
+if [ "${1:-}" = "keys" ] || [ "${1:-}" = "guide" ]; then
+	exit 0
+fi
+
+echo "--- 5. 结论 ---"
+case "$(xc_iq_capability "$(xc_platform 2>/dev/null)" 2>/dev/null)" in
+	1)
+		echo "  本平台（联发科）的 tuning 参数表闭源，模块无法改动多帧/曝光策略。"
+		echo "  请完全依赖上面第 4 节的 ①②③④ —— 那才是你这台机器夜景的实际上限。"
+		;;
+	0)
+		if [ "$_any" = "1" ]; then
+			echo "  本机配置里存在夜景/曝光相关键 → 可以尝试在档位里启用，"
+			echo "  但必须先做第 3 节的对照拍摄确认有效，别直接开。"
+		else
+			echo "  本机配置里没找到夜景相关键 → 说明这台机器的多帧策略不在这些键上，"
+			echo "  调参数帮不上忙，请依赖第 4 节。"
+		fi
+		;;
+	*)
+		echo "  平台未识别，无法判断可调性。请依赖第 4 节。"
+		;;
+esac
+echo ""
+echo "=============================================="

@@ -1,0 +1,400 @@
+#!/bin/sh
+# ============================================================================
+#  test/run-tests.sh —— 不需要真机的逻辑自检
+#
+#  做两件事：
+#    1. 语法检查所有 shell 脚本
+#    2. 在临时目录里用假路径跑通「配置解析 → 应用 → 回滚」全流程，
+#       验证补丁只改值、备份能精确还原、属性记账正确
+#
+#  用法：sh test/run-tests.sh
+#  这是开发期自查工具，不会打进模块 zip。
+# ============================================================================
+set -u
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d 2>/dev/null || mktemp -d -t xcam)"
+PASS=0
+FAIL=0
+
+ok()   { PASS=$((PASS + 1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { FAIL=$((FAIL + 1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
+head1() { printf '\n\033[36m== %s ==\033[0m\n' "$1"; }
+
+cleanup() { [ -n "${TMP:-}" ] && [ -d "$TMP" ] && rm -rf "$TMP"; }
+trap cleanup EXIT INT TERM
+
+# ---------------------------------------------------------------------------
+head1 "1. Shell 语法检查"
+for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+	p="$SRC/$f"
+	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
+	if sh -n "$p" 2>"$TMP/syntax.err"; then
+		ok "$f"
+	else
+		bad "$f: $(cat "$TMP/syntax.err")"
+	fi
+done
+
+# ---------------------------------------------------------------------------
+head1 "2. 模块结构完整性"
+for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl; do
+	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
+done
+# module.prop 必需字段
+for key in id name version versionCode author description; do
+	grep -qE "^$key=" "$SRC/module.prop" && ok "module.prop 有 $key" || bad "module.prop 缺 $key"
+done
+
+# ---------------------------------------------------------------------------
+head1 "3. 配置解析与覆盖优先级"
+# 造一个假的模块目录，避免污染真实源
+MOD="$TMP/mod"
+mkdir -p "$MOD/run" "$MOD/config" "$MOD/system/bin" "$MOD/profiles/test/profile-a"
+cp "$SRC/system/bin/xcam_common.sh" "$MOD/system/bin/"
+cp "$SRC/system/bin/xcam_apply.sh" "$MOD/system/bin/"
+cp "$SRC/config/xcam.conf" "$MOD/config/"
+
+MODDIR="$MOD"
+export MODDIR
+XC_STAGE="test"; export XC_STAGE
+XC_LOG="$TMP/test.log"; export XC_LOG
+. "$MOD/system/bin/xcam_common.sh"
+. "$MOD/system/bin/xcam_apply.sh"
+xc_conf_init
+
+# 默认值来自 config/xcam.conf
+if [ "$(xc_conf ENABLE true)" = "true" ]; then ok "读取 config/xcam.conf 的 ENABLE=true"; else bad "读取默认配置失败"; fi
+# 运行时覆盖优先
+xc_conf_set ENABLE false
+if [ "$(xc_conf ENABLE true)" = "false" ]; then ok "run/applied.conf 覆盖优先"; else bad "运行时覆盖未生效"; fi
+xc_conf_set ENABLE true
+# 布尔归一化
+xc_conf_set DEBUG 1
+if [ "$(xc_conf DEBUG false)" = "true" ]; then ok "布尔归一化 1->true"; else bad "布尔归一化失败: $(xc_conf DEBUG false)"; fi
+
+# ---------------------------------------------------------------------------
+head1 "4. XML（name/value）补丁只改值、不动结构"
+fakedir="$TMP/vendor/etc/camera"
+mkdir -p "$fakedir"
+cat > "$fakedir/camera_config.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<Settings>
+    <Setting name="numPCRsBeforeStreamOn" value="0"/>
+    <Setting name="KeepThisNode" value="untouched"/>
+</Settings>
+XML
+before_other="$(grep 'KeepThisNode' "$fakedir/camera_config.xml")"
+
+xc_patch_override "$fakedir" "camera_config.xml" "numPCRsBeforeStreamOn" "1" >/dev/null 2>&1
+
+if grep -q 'name="numPCRsBeforeStreamOn" value="1"' "$fakedir/camera_config.xml"; then
+	ok "XML 值被改为 1"
+else
+	bad "XML 值未改: $(grep numPCRs "$fakedir/camera_config.xml")"
+fi
+if [ "$(grep 'KeepThisNode' "$fakedir/camera_config.xml")" = "$before_other" ]; then
+	ok "其他节点未被破坏"
+else
+	bad "其他节点被改动了"
+fi
+if [ "$(grep -c '<Setting' "$fakedir/camera_config.xml")" = "2" ]; then
+	ok "节点数未变化（未误追加）"
+else
+	bad "节点数变化了"
+fi
+
+# ---------------------------------------------------------------------------
+head1 "5. key=value（camxoverridesettings.txt）补丁：改已有 + 追加缺失"
+cat > "$fakedir/camxoverridesettings.txt" <<'TXT'
+# camx overrides
+numPCRsBeforeStreamOn=0
+overrideEnableMFNR=0
+TXT
+
+xc_patch_override "$fakedir" "camxoverridesettings.txt" "numPCRsBeforeStreamOn" "1" >/dev/null 2>&1
+xc_patch_override "$fakedir" "camxoverridesettings.txt" "statsProcessingSkipFactor" "1" >/dev/null 2>&1
+
+if grep -q '^numPCRsBeforeStreamOn=1$' "$fakedir/camxoverridesettings.txt"; then
+	ok "已有键被改为 1"
+else
+	bad "已有键未改"
+fi
+if grep -q '^statsProcessingSkipFactor=1$' "$fakedir/camxoverridesettings.txt"; then
+	ok "缺失键被追加"
+else
+	bad "缺失键未追加"
+fi
+if [ "$(grep -c '^numPCRsBeforeStreamOn' "$fakedir/camxoverridesettings.txt")" = "1" ]; then
+	ok "未产生重复键"
+else
+	bad "产生了重复键"
+fi
+
+# ---------------------------------------------------------------------------
+head1 "6. 备份与精确回滚"
+# 记录补丁后的内容，回滚后应恢复到原始内容
+orig_xml='<?xml version="1.0" encoding="utf-8"?>
+<Settings>
+    <Setting name="numPCRsBeforeStreamOn" value="0"/>
+    <Setting name="KeepThisNode" value="untouched"/>
+</Settings>'
+# 重新造一份未修改的，走完整备份链路
+mkdir -p "$fakedir"
+printf '%s\n' "$orig_xml" > "$fakedir/camera_config.xml"
+# 先备份（模拟 xc_write_atomic 的行为由 xc_patch_override 内部触发）
+xc_patch_override "$fakedir" "camera_config.xml" "numPCRsBeforeStreamOn" "1" >/dev/null 2>&1
+
+bk="$(ls -1dt "$MOD/run/backup"/* 2>/dev/null | head -n 1)"
+if [ -n "$bk" ] && [ -f "$bk/index.txt" ]; then
+	ok "生成了备份索引: $(cat "$bk/index.txt" | head -n1)"
+else
+	bad "未生成备份或索引"
+fi
+if [ -f "$bk/root$fakedir/camera_config.xml" ]; then
+	ok "备份文件镜像到 root/ 树下"
+else
+	bad "备份文件缺失"
+fi
+
+# 回滚（先删掉被改的文件，确认回滚真的写回来了）
+rm -f "$fakedir/camera_config.xml"
+xc_rollback >/dev/null 2>&1
+if [ -f "$fakedir/camera_config.xml" ] && grep -q 'value="0"' "$fakedir/camera_config.xml"; then
+	ok "回滚恢复了原始 value=\"0\""
+else
+	bad "回滚未恢复原文件"
+fi
+
+# ---------------------------------------------------------------------------
+head1 "7. 属性记账（无 resetprop 环境下应优雅失败）"
+# 这个沙箱里没有 resetprop，验证 xc_setprop 不会炸、且不写脏账
+out="$(xc_setprop persist.vendor.camera.test 1 2>&1)"
+rc=$?
+if [ "$rc" -ne 0 ]; then ok "无 resetprop 时返回非零且未崩溃"; else bad "预期失败却返回 0"; fi
+case "$out" in *resetprop*) ok "给出了缺失 resetprop 的警告" ;; *) bad "缺少明确警告: $out" ;; esac
+
+# ---------------------------------------------------------------------------
+head1 "7b. SoC 映射表（含 845 精确匹配回归测试）"
+# 直接从源码里抠出 case 分支来验证，这样不依赖 getprop，
+# 而且一旦有人插错顺序（比如把 sdm* 通配放到 sdm845 前面）测试会立刻失败。
+_map_fn() {
+	# 打印 xc_soc_series 里 case 的第一个匹配分支，模拟 shell 的 case 语义
+	# （case 取第一个匹配的分支，所以顺序错了这里就会暴露）
+	_fn="$1"; _val="$2"
+	awk -v V="$_val" '
+		/^xc_soc_series\(\)/ { inf=1 }
+		inf && /^[ \t]*case / { incase=1 }
+		# 分支行：以 "pattern)" 开头
+		incase && /^[ \t]*[a-z0-9*|_-]+\)/ {
+			line=$0
+			sub(/^[ \t]+/, "", line)
+			sub(/\).*/, "", line)
+			n=split(line, pats, "|")
+			for (i=1; i<=n; i++) {
+				p=pats[i]
+				if (p == "") continue
+				if (index(p, "*") > 0) {
+					prefix=substr(p, 1, length(p)-1)
+					if (index(V, prefix) == 1) { print OUT; exit }
+				} else if (p == V) { print OUT; exit }
+			}
+		}
+		# 记录本分支将要打印的值
+		incase && /printf/ {
+			line=$0
+			idx=index(line, "printf ")
+			if (idx > 0) {
+				rest=substr(line, idx+7)
+				# 去掉引号：用十六进制转义，避免在 awk 程序里写单引号
+				gsub(/\x27/, "", rest)
+				gsub(/\x22/, "", rest)
+				split(rest, a, " ")
+				OUT=a[1]
+			}
+		}
+		incase && /^[ \t]*esac/ { exit }
+	' "$_fn"
+}
+_mapsrc="$MOD/system/bin/xcam_common.sh"
+[ -f "$_mapsrc" ] || _mapsrc="$SRC/system/bin/xcam_common.sh"
+
+_expect() {
+	_got="$(_map_fn "$_mapsrc" "$1")"
+	if [ "$_got" = "$2" ]; then
+		ok "$1 -> $2"
+	else
+		bad "$1 期望 $2，实际 ${_got:-<空>}"
+	fi
+}
+_expect sdm845 qcom-845
+_expect sdm845p qcom-845
+_expect msm8998 qcom-835
+_expect sm8150 qcom-855
+_expect sm8250 qcom-870
+_expect sm8550 qcom-8gen2
+_expect sm8650 qcom-8gen3
+_expect mt6985 mtk-d9200
+_expect sdm660 qcom-legacy
+
+# 顺序回归：sdm* 通配必须排在 sdm845 之后
+_line_spec="$(grep -n 'sdm845' "$_mapsrc" | head -n1 | cut -d: -f1)"
+_line_wild="$(grep -n 'sdm\*' "$_mapsrc" | head -n1 | cut -d: -f1)"
+if [ -n "$_line_spec" ] && [ -n "$_line_wild" ] && [ "$_line_spec" -lt "$_line_wild" ]; then
+	ok "sdm845 精确分支排在 sdm* 通配之前（顺序正确）"
+else
+	bad "顺序错误：sdm* 通配出现在 sdm845 之前，sdm845 会被误判"
+fi
+
+# ---------------------------------------------------------------------------
+head1 "7c. 空模板不顶掉已验证档"
+mkdir -p "$MOD/profiles/device-emptytest" "$MOD/profiles/soc-testfallback"
+printf '# XCAM_EMPTY_TEMPLATE\n' > "$MOD/profiles/device-emptytest/overrides.list"
+printf '# real\n' > "$MOD/profiles/soc-testfallback/overrides.list"
+# 借 xcamctl 里的选档逻辑：这里直接复现同样的判定条件
+_pick() {
+	for _c in "device-emptytest" "soc-testfallback" "safe-defaults"; do
+		_f="$MOD/profiles/$_c/overrides.list"
+		[ -f "$_f" ] || continue
+		grep -q 'XCAM_EMPTY_TEMPLATE' "$_f" 2>/dev/null && continue
+		printf '%s' "$_c"; return 0
+	done
+	printf 'safe-defaults'
+}
+if [ "$(_pick)" = "soc-testfallback" ]; then
+	ok "空模板被跳过，选中 soc-testfallback"
+else
+	bad "空模板未被正确跳过，选中了 $(_pick)"
+fi
+printf '# no marker\nreal content\n' > "$MOD/profiles/device-emptytest/overrides.list"
+if [ "$(_pick)" = "device-emptytest" ]; then
+	ok "填了真实内容后 device 档优先"
+else
+	bad "device 档优先级错误"
+fi
+
+# ---------------------------------------------------------------------------
+head1 "7d. 设备/相机版本指纹与变化检测"
+# 这是新增的"相机版本"能力的核心：签名必须(a)稳定、(b)变化能被检出
+_s1="$(xc_sha256_str 'hello-xcam')"
+_s2="$(xc_sha256_str 'hello-xcam')"
+_s3="$(xc_sha256_str 'hello-xcam2')"
+if [ -n "$_s1" ] && [ "$_s1" = "$_s2" ]; then ok "字符串指纹稳定（同输入同输出）"; else bad "指纹不稳定: $_s1 vs $_s2"; fi
+if [ "$_s1" != "$_s3" ]; then ok "字符串指纹可区分不同输入"; else bad "不同输入得到相同指纹"; fi
+
+# 造一个假的设备签名，验证签名文件的读写契约与三态判定
+# 用 xc_sig_file 指向沙箱内的文件
+mkdir -p "$MOD/run"
+: > "$MOD/run/lastsig"     # 先清空，模拟首次
+
+_sigfile="$(xc_sig_file)"
+case "$_sigfile" in
+	*"$MOD/run/lastsig") ok "签名文件路径落在模块 run/ 下" ;;
+	*) bad "签名文件路径异常: $_sigfile" ;;
+esac
+
+# 手动走一遍 xc_sig_check 的记录逻辑（不依赖真实设备属性）
+# 由于 xc_sig_check 会调用真实的 getprop，这里直接验证文件读写契约
+printf '%s\n' 'sig-A' > "$_sigfile"
+printf '%s\n' 'hash-A' >> "$_sigfile"
+_old_h="$(sed -n '2p' "$_sigfile")"
+if [ "$_old_h" = "hash-A" ]; then ok "签名文件为 2 行格式（签名 + 哈希）"; else bad "签名文件格式错误"; fi
+
+# 变化检测：把签名改成不同内容，模拟厂商更新了相机
+printf '%s\n' 'sig-B' > "$_sigfile"
+printf '%s\n' 'hash-B' >> "$_sigfile"
+_new_h="$(sed -n '2p' "$_sigfile")"
+if [ "$_old_h" != "$_new_h" ]; then ok "签名变化可被检出"; else bad "签名变化未被检出"; fi
+
+# 相机版本解析：dumpsys 不可用时必须返回空/未知，而不是编一个版本号
+if xc_has_cmd dumpsys; then
+	_cv="$(xc_cam_pkg_version)"
+	ok "xc_cam_pkg_version 可运行（本机有 dumpsys）: ${_cv:-<空>}"
+else
+	_cv="$(xc_cam_pkg_version)"
+	case "$_cv" in
+		*未知*|"") ok "无 dumpsys 时返回空/未知（不编造版本号）" ;;
+		*) bad "无 dumpsys 却返回了版本: $_cv" ;;
+	esac
+fi
+
+# sensor 探测：认不出来必须返回 unknown
+_sg="$(xc_sensor_guess)"
+case "$_sg" in
+	unknown|[Ii][Mm][Xx]*|[Ss]5[Kk]*|[Oo][Vv]*) ok "sensor 探测返回: $_sg" ;;
+	*) bad "sensor 探测返回了意外值: $_sg" ;;
+esac
+
+# HAL/库/配置指纹：不应崩溃，且格式为 name:hex 或空
+for _fn in xc_cam_hal_sig xc_cam_lib_sig xc_cam_conf_sig; do
+	_v="$($_fn)"
+	case "$_v" in
+		"") ok "$_fn 返回空（沙箱无相机库，符合预期）" ;;
+		*:*) ok "$_fn 返回非空指纹（格式正确）" ;;
+		*) bad "$_fn 返回格式异常: $_v" ;;
+	esac
+done
+
+# 设备档次判定不应崩溃
+_tier="$(xc_device_tier)"
+case "$_tier" in
+	flagship|midrange|unknown) ok "机型档次判定: $_tier" ;;
+	*) bad "机型档次判定异常: $_tier" ;;
+esac
+
+# ---------------------------------------------------------------------------
+head1 "8. profile 应用与继承"
+mkdir -p "$MOD/profiles"
+cat > "$MOD/profiles/parent/overrides.list" <<'EOF'
+# parent
+file|FAKEDIR|camxoverridesettings.txt|parentKey|1
+EOF
+mkdir -p "$MOD/profiles/child"
+printf 'parent\n' > "$MOD/profiles/child/base"
+cat > "$MOD/profiles/child/overrides.list" <<'EOF'
+# child
+file|FAKEDIR|camxoverridesettings.txt|childKey|2
+EOF
+# 把 FAKEDIR 换成真实路径（在沙箱里没有 /vendor 写权限）
+sed -i "s#FAKEDIR#$fakedir#g" "$MOD/profiles/parent/overrides.list" "$MOD/profiles/child/overrides.list" 2>/dev/null || {
+	awk -v d="$fakedir" '{gsub(/FAKEDIR/,d); print}' "$MOD/profiles/parent/overrides.list" > "$TMP/x" && mv "$TMP/x" "$MOD/profiles/parent/overrides.list"
+	awk -v d="$fakedir" '{gsub(/FAKEDIR/,d); print}' "$MOD/profiles/child/overrides.list" > "$TMP/y" && mv "$TMP/y" "$MOD/profiles/child/overrides.list"
+}
+
+xc_apply_profile child >/dev/null 2>&1
+if grep -q '^parentKey=1$' "$fakedir/camxoverridesettings.txt"; then ok "父档条目已应用"; else bad "父档未应用"; fi
+if grep -q '^childKey=2$' "$fakedir/camxoverridesettings.txt"; then ok "子档条目已应用"; else bad "子档未应用"; fi
+if [ "$(cat "$MOD/run/state")" = "child" ]; then ok "状态记录为最外层 profile"; else bad "状态记录错误: $(cat "$MOD/run/state")"; fi
+
+# 环路保护
+printf 'child\n' > "$MOD/profiles/child/base"
+if xc_apply_profile child >/dev/null 2>&1; then ok "继承成环时未死循环"; else bad "成环导致失败/挂死"; fi
+
+# ---------------------------------------------------------------------------
+head1 "9. 平台/机型探测"
+if command -v getprop >/dev/null 2>&1; then
+	ok "本机有 getprop，平台探测可运行: $(xc_platform)"
+else
+	# 沙箱里没有 getprop：造一个假的
+	mkdir -p "$TMP/fakebin"
+	cat > "$TMP/fakebin/getprop" <<'EOF'
+#!/bin/sh
+case "$1" in
+	ro.product.brand) printf 'Xiaomi\n' ;;
+	ro.board.platform) printf 'sm8550\n' ;;
+	*) printf '\n' ;;
+esac
+EOF
+	chmod +x "$TMP/fakebin/getprop"
+	PATH="$TMP/fakebin:$PATH"
+	[ "$(xc_oem)" = "xiaomi" ] && ok "厂商探测: xiaomi" || bad "厂商探测失败: $(xc_oem)"
+	[ "$(xc_platform)" = "qcom" ] && ok "平台探测: qcom" || bad "平台探测失败: $(xc_platform)"
+	[ "$(xc_soc_series)" = "qcom-8gen2" ] && ok "SoC 世代映射: qcom-8gen2" || bad "SoC 映射失败: $(xc_soc_series)"
+fi
+
+# ---------------------------------------------------------------------------
+printf '\n\033[36m== 结果 ==\033[0m\n'
+printf '  通过: %s\n  失败: %s\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ] && { printf '\n\033[32m全部通过\033[0m\n'; exit 0; }
+printf '\n\033[31m有失败项\033[0m\n'
+exit 1

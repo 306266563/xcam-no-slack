@@ -1,0 +1,3 @@
+ro.product.device=xaga
+ro.board.platform=mt6895
+ro.product.cpu.abi=arm64-v8a

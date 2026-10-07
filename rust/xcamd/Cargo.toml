@@ -1,0 +1,28 @@
+[package]
+name = "xcamd"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "XCam device identification, camera fingerprint, and profile resolution for Xiaomi camera tuning modules"
+license = "MIT"
+
+# 零第三方依赖是刻意的，不是省事：
+#   1. 不引依赖 = 没有供应链风险、没有版本漂移、离线可构建
+#   2. 纯 std 意味着核心逻辑是纯函数 + 文件抽象，将来平移 C++ 可以一对一翻译
+#   3. 二进制更小（老机型存储和内存都紧张）
+[dependencies]
+
+[lib]
+name = "xcamd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "xcamd"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"     # 优先体积：这是个跑在手机上的小工具
+lto = true
+codegen-units = 1
+panic = "abort"     # 不引入 unwinding，二进制更小
+strip = true

@@ -1,0 +1,135 @@
+# =============================================================================
+# fast-camera —— 快门就绪提速档
+#
+# 目标：缩短「相机界面出来了，但快门键还是灰的、点不动」的等待。
+#
+# 注意这和"启动慢"不是一回事。启动慢是 App/HAL 初始化慢；
+# 快门灰着通常是下面两类原因：
+#
+#   ① HAL 初始化与日志开销
+#      相机起来时要初始化 sensor、读 tuning 表、建预览流，全程写日志。
+#      日志密集时 IO 会拖慢这一段。关掉它省下的是这部分时间。
+#      量级：几十到几百毫秒。用 prop-if-exists，本机没有的键自动跳过。
+#
+#   ② 3A 收敛门槛
+#      不少实现会让 HAL 等到 AE 收敛才认为"可以拍"，快门在此之前是灰的。
+#      低光环境收敛慢，所以这个症状在暗处更明显。
+#      关掉这个门槛能让快门提前可用 —— 代价是可能在曝光没稳时拍下去。
+#
+# 用法（先量基线，再量优化后）：
+#     xcamctl boot 3
+#     xcamctl apply fast-camera
+#     xcamctl boot 3
+#
+# 撤销：xcamctl rollback
+# =============================================================================
+
+# ---- ① 日志：关掉逐帧日志与性能日志 ----
+prop-if-exists|persist.vendor.camera.logVerboseMask|0x0
+prop-if-exists|persist.vendor.camera.logInfoMask|0x0
+prop-if-exists|persist.vendor.camera.logWarningMask|0x0
+prop-if-exists|persist.vendor.camera.logPerfInfoMask|0x0
+prop-if-exists|persist.vendor.camera.enableFPSLog|FALSE
+
+# ---- ① 调试转储：启动时不要 dump 图像与统计数据 ----
+prop-if-exists|persist.vendor.camera.imageDumpMask|0x0
+prop-if-exists|persist.vendor.camera.autoImageDump|0
+prop-if-exists|persist.vendor.camera.offlineImageDumpOnly|0
+prop-if-exists|persist.vendor.camera.reprocessDump|0
+
+# ---- ① 补充日志开关（来源：高通平台 Camera 调试文档，均有属性形式）----
+# 与上面那组同类，都是纯日志开销，厂商默认可能开着。
+prop-if-exists|persist.vendor.camera.logEntryExitMask|0x0
+prop-if-exists|persist.vendor.camera.logDRQEnable|FALSE
+prop-if-exists|persist.vendor.camera.traceGroupsEnable|0x0
+prop-if-exists|persist.vendor.camera.assertMask|0x0
+prop-if-exists|persist.vendor.camera.systemLogEnable|FALSE
+
+# ---- ① tuning 转储缓冲（与 debugDataSize 同一类调试缓冲）----
+# 出厂常用 IFE=5000 / BPS=20000 / IPE=150000 字节。
+file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|2048
+file|/odm/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|2048
+file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeBPS|8192
+file|/odm/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeBPS|8192
+file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|32768
+file|/odm/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|32768
+
+# ---- ② 对焦全行程扫描（默认关闭，会改变对焦行为）----
+#
+# afFullsweep 控制对焦是否走完整段行程：
+#     0 = 关      1 = 远到近      2 = 近到远      3 = 双向
+# 全行程扫描更可靠但慢得多，直接拖长"快门可点"的等待时间。
+# 关掉能明显缩短等待；代价是低反差/逆光场景可能对不上焦。
+#
+# 想试就取消注释，然后 xcamctl overlay build 并重启。
+# file|/vendor/etc/camera|camxoverridesettings.txt|afFullsweep|0
+# file|/odm/etc/camera/camxoverridesettings.txt|afFullsweep|0
+
+# ---- ① MTK 专有：相机日志等级与 ulog/olog ----
+# 等级数字越小日志越少（语义来自社区资料，MTK 未公开）。
+# 本机没有这些键时整段自动跳过，所以高通机型上这几行不起作用也无害。
+prop-if-exists|persist.vendor.mtk.camera.log_level|1
+prop-if-exists|vendor.debug.camera.ulog.mode|0
+prop-if-exists|vendor.debug.camera.olog.mode|0
+
+# ---- ① CamX 日志详细度（文件键）----
+# 出厂配置里 overrideLogLevels=7，是最高详细度。
+# 改成 1 只留错误级，日志写盘量显著下降 —— 这是纯 IO 开销，不影响成像。
+# 两个目录都写：不同 ROM 把 camxoverridesettings.txt 放在不同位置。
+file|/vendor/etc/camera|camxoverridesettings.txt|overrideLogLevels|1
+file|/odm/etc/camera|camxoverridesettings.txt|overrideLogLevels|1
+
+# ---- ① 调试缓冲：减小采集缓冲，省内存与拷贝 ----
+# 出厂值 AEC=6000 / AWB=650000 / AF=70000 字节，AWB 那个有 650KB。
+# 这些是调试数据缓冲，日常不开调试时只占内存。
+# 三个一起降，别只降其中两个 —— 同组的漏一个没有意义。
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|2048
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|2048
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|65536
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|65536
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAF|16384
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAF|16384
+
+# ---- ② ZSL（零延迟快门）—— 直接对应"打开就能拍" ----
+#
+# 这是澎湃OS/各家"打开相机立即拍照"背后的机制：
+#   sensor 持续把帧写进环形缓冲，按快门只是取回其中一帧，
+#   不需要重新走一遍对焦+曝光+读出。快门因此可以立刻可用。
+#
+# overrideDisableZSL=0 的含义是"不要关掉 ZSL"。
+# 出厂多半就是 0，写它等于没变（无害）；
+# 如果厂商为了省电/省内存把它设成了 1，这一条就能把快门恢复成
+# 立即可用 —— 收益正是你要的那 0.5~1 秒。
+#
+# 代价：ZSL 会持续占用一点内存与功耗（换来的是快门速度）。
+# 只在 RISK_LEVEL 不是 safe 时生效。
+file|/vendor/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
+file|/odm/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
+
+# ---- ③ 3A 收敛门槛（默认关闭，因为会改变成像）----
+#
+# disableAECconvergeDependency 在高通 CamX 上是真实存在的键
+# （出厂配置写的是 FALSE，即"快门要等 AE 收敛"）。
+# 改成 TRUE = 不等收敛就放行快门。
+#
+# 打开它的代价：
+#   · 快门能更早点动，但按下时曝光可能还没稳 —— 成片可能偏亮/偏暗。
+#   · 暗光下风险最大，因为那正是收敛最慢的时候。
+#
+# 想试就取消下面两行注释，然后 xcamctl overlay build 并重启。
+# file|/vendor/etc/camera|camxoverridesettings.txt|disableAECconvergeDependency|TRUE
+# file|/odm/etc/camera|camxoverridesettings.txt|disableAECconvergeDependency|TRUE
+
+# =============================================================================
+# 如果量完发现没变化
+#
+# 说明卡点不在上面两条。剩下的可能，本模块都碰不到：
+#   · 卡在 App 自己的逻辑（等 AI 场景识别、等美颜引擎初始化）
+#   · 卡在 sensor 上电与 tuning 表读取（MTK 的 dwp 表很大）
+#   · 机身发热降频，或内存紧张导致 provider 每次都要重新拉起
+#     这种情况 xcamctl boot 的"最慢值/最快值"差距会很大
+#
+# 定位数据发回来：
+#     xcamctl diag
+#     xcamctl boot 3
+# =============================================================================

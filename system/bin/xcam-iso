@@ -1,0 +1,208 @@
+#!/system/bin/sh
+# ============================================================================
+#  xcam-iso —— 拍摄条件随机化基准脚本
+#
+#  为什么需要它：
+#    相机的噪声和色彩表现高度依赖光照强度与色温。如果你"改之前"是下午拍的、
+#    "改之后"是晚上拍的，对比结论就是错的 —— 这是相机调参里最容易犯的错。
+#
+#  这个脚本做一件事：在固定的 ISO / 曝光时间 / 焦距下拍一组照片，
+#  并把当时的真实 metadata 记下来，让你的 A/B 对比站得住脚。
+#
+#  做法（推荐，不用第三方 App）：
+#    1. 装 Open Camera 或 MotionCam（都能手动锁 ISO / 快门）
+#    2. 手动设成：ISO 800 / 1/30s / 主摄 / 关闪光灯 / 关防抖 / 2s 定时
+#    3. 用本脚本记录并归档这一组文件
+#
+#  用法：
+#    xcam-iso start <标签>     开始一次基准（清空暂存目录）
+#    xcam-iso shoot <序号>     把最近拍摄的照片归档到本次基准里
+#    xcam-iso finish           汇总 metadata 到报告，并给出对比指引
+#    xcam-iso compare <A> <B>  对比两次基准
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+BASE="$MODDIR/run/bench"
+REPORT="$BASE/report.txt"
+
+die() { printf '错误: %s\n' "$*" >&2; exit 1; }
+
+# 找相机输出目录（不同 ROM 位置不同）
+find_dcim() {
+	for d in /sdcard/DCIM/Camera /sdcard/DCIM /storage/emulated/0/DCIM/Camera; do
+		[ -d "$d" ] && { printf '%s' "$d"; return 0; }
+	done
+	return 1
+}
+
+cmd_start() {
+	_label="${1:-baseline-$(date '+%m%d-%H%M' 2>/dev/null)}"
+	mkdir -p "$BASE" || die "无法创建 $BASE"
+	printf '%s' "$_label" > "$BASE/current"
+	mkdir -p "$BASE/$_label"
+	printf '基准已开始: %s\n' "$_label"
+	printf '目录: %s/%s\n' "$BASE" "$_label"
+	cat <<'EOF'
+
+拍摄要求（务必固定，否则对比无效）：
+  · 相机 App 用手动/专业模式，锁 ISO 800、快门 1/30s
+  · 主摄，关闪光灯、关防抖、关美颜、关 HDR 自动（先测纯夜景噪点）
+  · 2 秒定时器，避免手抖差异
+  · 同一机位、同一构图、同一光源，拍 3 张
+  · 对焦固定到同一位置（不要自动对焦后再拍）
+
+拍完执行：xcam-iso shoot 1     （重复 shoot 2 / shoot 3）
+EOF
+}
+
+cmd_shoot() {
+	_idx="${1:-1}"
+	_label="$(cat "$BASE/current" 2>/dev/null)"
+	[ -n "$_label" ] || die "请先执行 xcam-iso start <标签>"
+	_dst="$BASE/$_label"
+	src="$(find_dcim)" || die "找不到 DCIM 目录"
+	# 取最近 5 分钟内的新文件
+	_n=0
+	for f in $(ls -1t "$src"/*.jpg "$src"/*.dng "$src"/*.JPG 2>/dev/null | head -n 8); do
+		[ -f "$f" ] || continue
+		_ts="$(stat -c %Y "$f" 2>/dev/null || printf 0)"
+		_now="$(date +%s 2>/dev/null || printf 0)"
+		[ $((_now - _ts)) -le 300 ] || continue
+		_b="$_label-${_idx}-$(basename "$f")"
+		cp -f "$f" "$_dst/$_b" 2>/dev/null && {
+			printf '  归档 %s -> %s\n' "$(basename "$f")" "$_b"
+			_n=$((_n + 1))
+		}
+		[ "$_n" -ge 3 ] && break
+	done
+	[ "$_n" -gt 0 ] || printf '  未找到新照片（5 分钟内），确认拍摄后重试\n'
+	printf '  本次归档 %s 个文件\n' "$_n"
+	# 顺手抓一份相机相关的属性快照
+	getprop 2>/dev/null | grep -iE 'camera|camx|chi' >> "$_dst/metadata.txt"
+	printf '\n--- %s ---\n' "$(date 2>/dev/null)" >> "$_dst/metadata.txt"
+	ls -la "$_dst" >> "$_dst/metadata.txt" 2>/dev/null
+}
+
+# 从 JPEG EXIF 里抠 ISO / 曝光 / 光圈 / 焦距。
+# 不依赖 exiftool：直接按 JPEG 段结构找 APP1(Exif)，再在 IFD0/ExifIFD 里取 tag。
+# 这段是纯 sh + od 实现，慢但零依赖。
+exif_get() {
+	_f="$1"
+	command -v od >/dev/null 2>&1 || return 1
+	# 抓 ISO(0x8827) / ExposureTime(0x829A) / FNumber(0x829D) / FocalLength(0x920A)
+	#
+	# 诚实说明：在纯 shell 里从 JPEG 的 APP1/Exif 段按字节偏移抠 tag 是不可靠的
+	# （IFD 偏移、大小端、value 内联 vs 偏移引用都要处理）。与其给你一个会算错的
+	# 数字，不如在能拿到 exiftool 时用它，拿不到就明确说"读不了"。
+	if command -v exiftool >/dev/null 2>&1; then
+		exiftool -s -ISO -ExposureTime -FNumber -FocalLength -Aperture -Model "$_f" 2>/dev/null \
+			| sed 's/^/  /'
+		return 0
+	fi
+	# 兜底：只报可靠拿到的 JPEG 尺寸（从 SOF 段读，简单且不会错）
+	_dims=""
+	if command -v od >/dev/null 2>&1; then
+		# 在文件头 64KB 里找 SOF0(FFC0)/SOF2(FFC2) 标记，后跟 长度(2)+精度(1)+高(2)+宽(2)
+		_h="$(od -An -tx1 -v -N 65536 "$_f" 2>/dev/null | tr -d ' \n')"
+		for _sof in ffc0 ffc2; do
+			_pos="$(printf '%s' "$_h" | grep -bo "$_sof" 2>/dev/null | head -n1 | cut -d: -f1)"
+			[ -n "$_pos" ] || continue
+			# 字符偏移 -> 字节偏移，要除以 2，再跳过 标记(1B)+长度(2B)+精度(1B)
+			_byte=$((_pos / 2))
+			_start=$(( (_byte + 5) * 2 ))
+			_hi="$(printf '%s' "$_h" | cut -c$((_start + 1))-$((_start + 4)))"
+			_wi="$(printf '%s' "$_h" | cut -c$((_start + 5))-$((_start + 8)))"
+			# 大端 16 位转十进制
+			_hd=$((0x${_hi}))
+			_wd=$((0x${_wi}))
+			_dims="${_wd}x${_hd}"
+			break
+		done
+	fi
+	if [ -n "$_dims" ]; then
+		printf '  分辨率: %s\n' "$_dims"
+		printf '  ISO/曝光/光圈: 需要 exiftool 才能读（本机未安装）\n'
+	else
+		printf '  EXIF: 本机无 exiftool，无法读取（不影响对比，光看画质即可）\n'
+	fi
+	return 0
+}
+
+cmd_finish() {
+	_label="$(cat "$BASE/current" 2>/dev/null)"
+	[ -n "$_label" ] || die "没有进行中的基准"
+	_dst="$BASE/$_label"
+	{
+		printf '===== 基准 %s =====\n' "$_label"
+		printf '时间: %s\n' "$(date 2>/dev/null)"
+		printf '设备: %s %s / %s / SDK%s\n' \
+			"$(getprop ro.product.brand 2>/dev/null)" "$(getprop ro.product.model 2>/dev/null)" \
+			"$(getprop ro.board.platform 2>/dev/null)" "$(getprop ro.build.version.sdk 2>/dev/null)"
+		printf '\n--- EXIF 抽查 ---\n'
+		for f in "$_dst"/*.jpg "$_dst"/*.JPG; do
+			[ -f "$f" ] || continue
+			printf '%s:\n' "$(basename "$f")"
+			exif_get "$f"
+		done
+		printf '\n--- 文件大小 ---\n'
+		ls -la "$_dst"/*.jpg "$_dst"/*.JPG 2>/dev/null | awk '{printf "  %8s  %s\n", $5, $NF}'
+		printf '\n--- 属性快照 ---\n'
+		getprop 2>/dev/null | grep -iE 'camera|camx|chi' | sort
+	} >> "$REPORT"
+	printf '已写入报告: %s\n' "$REPORT"
+	printf '\n对比指引（关键）:\n'
+	printf '  1. 在电脑/另一台色彩准确的设备上看，别用本机屏幕下结论（本机屏可能偏冷或过饱和）\n'
+	printf '  2. 只比同一位置、同一构图、同一光照的照片\n'
+	printf '  3. 噪点：放大 100%% 看暗部平坦区域（墙面、夜空），对比彩噪颗粒\n'
+	printf '  4. 泛白：看直方图是否堆积在右侧；看中灰区域（灰卡/水泥墙）是否偏亮\n'
+	printf '  5. 用 xcam-iso compare <基准A> <基准B> 汇总两次数值\n'
+}
+
+cmd_compare() {
+	_a="$1"; _b="$2"
+	[ -n "$_a" ] && [ -n "$_b" ] || die "用法: xcam-iso compare <基准A> <基准B>"
+	[ -d "$BASE/$_a" ] || die "不存在基准: $_a"
+	[ -d "$BASE/$_b" ] || die "不存在基准: $_b"
+	printf 'A = %s   B = %s\n\n' "$_a" "$_b"
+	for grp in "$_a" "$_b"; do
+		printf '--- %s 文件大小（越大通常细节/噪声越多，不是越大越好）---\n' "$grp"
+		ls -l "$BASE/$grp"/*.jpg 2>/dev/null | awk '{s+=$5; n++} END {if(n>0) printf "  平均 %d 字节 / %d 张\n", s/n, n}'
+	done
+	printf '\n提示：文件大小只能当参考。真正的判据是"暗部彩噪是否减少"和\n'
+	printf '"中灰是否回到正确亮度"。建议同一组照片用同一款看图软件、同一缩放比例比较。\n'
+}
+
+case "${1:-}" in
+	start)   shift; cmd_start "$@" ;;
+	shoot)   shift; cmd_shoot "$@" ;;
+	finish)  cmd_finish ;;
+	compare) shift; cmd_compare "$@" ;;
+	*)
+		cat <<'EOF'
+xcam-iso —— 拍摄条件随机化基准
+
+  xcam-iso start <标签>      开始一次基准（记录当前属性快照）
+  xcam-iso shoot <序号>      把最近拍的照片归档进本次基准
+  xcam-iso finish            汇总 EXIF 与属性到报告
+  xcam-iso compare <A> <B>   对比两次基准
+
+目的：让你在"改之前/改之后"用完全相同的拍摄参数拍照，
+      否则噪声和泛白的对比结论都会被光照变化掩盖掉。
+EOF
+		;;
+esac

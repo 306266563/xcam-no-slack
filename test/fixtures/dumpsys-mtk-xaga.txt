@@ -1,0 +1,71 @@
+Number of camera devices: 5
+== Camera device 0 information ==
+  Camera ID: 0
+  Facing: Back
+  Hardware level: LIMITED
+  android.lens.info.availableApertures (90000): float[1]
+    [1.88999999]
+  android.lens.info.availableFocalLengths (90002): float[1]
+    [5.42999983]
+  android.sensor.info.physicalSize (90003): float[2]
+    [7.40000010 5.59999990]
+  android.sensor.info.pixelArraySize (90004): int[2]
+    [4640 3472]
+  android.sensor.info.sensitivityRange (f0001): int32[2]
+    [50 6400]
+== Camera device 1 information ==
+  Camera ID: 1
+  Facing: Front
+  Hardware level: LIMITED
+  android.lens.info.availableApertures (90000): float[1]
+    [2.45000005]
+  android.lens.info.availableFocalLengths (90002): float[1]
+    [3.25999999]
+  android.sensor.info.physicalSize (90003): float[2]
+    [4.69999981 3.54999995]
+  android.sensor.info.pixelArraySize (90004): int[2]
+    [2304 1728]
+  android.sensor.info.sensitivityRange (f0001): int32[2]
+    [50 800]
+== Camera device 2 information ==
+  Camera ID: 2
+  Facing: Back
+  Hardware level: LIMITED
+  android.lens.info.availableApertures (90000): float[1]
+    [2.40000010]
+  android.lens.info.availableFocalLengths (90002): float[1]
+    [1.98000002]
+  android.sensor.info.physicalSize (90003): float[2]
+    [2.79999995 2.09999990]
+  android.sensor.info.pixelArraySize (90004): int[2]
+    [1600 1200]
+  android.sensor.info.sensitivityRange (f0001): int32[2]
+    [50 775]
+== Camera device 3 information ==
+  Camera ID: 3
+  Facing: Back
+  Hardware level: LIMITED
+  android.lens.info.availableApertures (90000): float[1]
+    [2.20000005]
+  android.lens.info.availableFocalLengths (90002): float[1]
+    [1.64999998]
+  android.sensor.info.physicalSize (90003): float[2]
+    [3.66000009 2.74000001]
+  android.sensor.info.pixelArraySize (90004): int[2]
+    [3264 2448]
+  android.sensor.info.sensitivityRange (f0001): int32[2]
+    [50 2000]
+== Camera device 4 information ==
+  Camera ID: 4
+  Facing: Back
+  Hardware level: LIMITED
+  android.lens.info.availableApertures (90000): float[1]
+    [1.78999996]
+  android.lens.info.availableFocalLengths (90002): float[1]
+    [4.71000004]
+  android.sensor.info.physicalSize (90003): float[2]
+    [6.40000010 4.80000019]
+  android.sensor.info.pixelArraySize (90004): int[2]
+    [4640 3472]
+  android.sensor.info.sensitivityRange (f0001): int32[2]
+    [100 16000]

@@ -1,0 +1,335 @@
+#!/system/bin/sh
+# ============================================================================
+#  xcam-fw —— 固件相机配置版本比对与选用
+#
+#  【为什么需要它：真实案例】
+#
+#   社区有大量实证反馈：厂商固件升级会把某个机型的拍照"改差"。
+#   例：小米 14 Ultra 升到 2.0.200 系列后，用户实测反馈"数码味浓、涂抹感强、
+#   发白发灰"，降级回 1.0 后恢复通透。也有用户投诉"升级后拍照严重劣化，
+#   官方拒绝降级恢复"。（来源见 docs/FIRMWARE-HISTORY.md）
+#
+#   这说明"哪个版本拍照好"是真实存在的差异，值得处理。
+#
+#  【但必须走对路子 —— 这是本工具存在的全部意义】
+#
+#    ✗ 错误做法：拿别的机型的参数来用。
+#       决定画质的 tuning 参数表是每颗 sensor 在工厂单独标定的，
+#       还引用你 sensor 的 OTP/EEPROM（暗角补偿、AF 行程、AWB 色温曲线）。
+#       跨机型搬参数 = 用别人的镜头标定算你的照片 = 必然偏色偏亮。
+#       换 .so 库同理 —— 画质差异不在库里，库与参数表不配套只会更差。
+#
+#    ✓ 正确做法：同一机型不同固件版本之间比对厂商相机配置。
+#       同一个 sensor、同一套标定，把"好版本"的配置拿来用。
+#       这才是唯一能真正复现"降级回好版本"效果的软件手段
+#       （不用降级整个系统）。
+#
+#  【本工具做什么】
+#    1. 从任意来源（解包的固件包）比对相机配置与当前系统的差异
+#    2. 建立本机各版本的指纹基线，便于判断"哪一版确实不同"
+#    3. 把选定版本的配置生成为候选档位，走正常流程应用（有备份、可回滚）
+#
+#  【本工具不做什么】
+#    · 不下载固件、不提供任何厂商二进制（版权与体积都不允许）
+#    · 不跨机型推荐参数（见上面的 ✗）
+#    · 不自动应用 —— 生成候选档位后由你决定
+#
+#  用法：
+#    xcam-fw baseline <版本标签>        记录当前配置为某版本的基线
+#    xcam-fw diff <目录A> <目录B>       比对两份相机配置目录
+#    xcam-fw compare <版本标签>         当前系统 vs 已记录的某版本基线
+#    xcam-fw history                    列出所有已记录的版本基线
+#    xcam-fw make-profile <版本标签> <档位名>
+#                                       按某版本基线生成候选档位（不改系统）
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+XC_STAGE="runtime"
+export XC_STAGE
+XC_LOG="$MODDIR/run/xcam.log"
+export XC_LOG
+
+if [ -f "$MODDIR/system/bin/xcam_common.sh" ]; then
+	. "$MODDIR/system/bin/xcam_common.sh"
+	. "$MODDIR/system/bin/xcam_apply.sh" 2>/dev/null
+	xc_conf_init 2>/dev/null
+fi
+
+FW_ROOT="$MODDIR/local/firmware"
+
+# 相机配置目录（要比对的目标）
+fw_targets() {
+	cat <<'EOF'
+vendor/etc/camera
+odm/etc/camera
+system/etc/camera
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# 记录基线：把当前系统的相机配置指纹存下来，作为某个版本的代表
+# ---------------------------------------------------------------------------
+cmd_baseline() {
+	_tag="$1"
+	[ -n "$_tag" ] || { printf '用法: xcam-fw baseline <版本标签>\n例如: xcam-fw baseline miui-v1.0.15\n'; return 1; }
+	# 标签只允许字母数字与 - _
+	case "$_tag" in
+		*[!A-Za-z0-9_-]*) printf '版本标签只允许字母数字与 - _\n'; return 1 ;;
+	esac
+
+	_out="$FW_ROOT/$_tag"
+	mkdir -p "$_out" 2>/dev/null || { printf '无法创建 %s\n' "$_out"; return 1; }
+
+	printf '== 记录版本基线: %s ==\n\n' "$_tag"
+	_n=0
+	{
+		printf '# XCam 固件相机配置基线\n'
+		printf '# 版本标签: %s\n' "$_tag"
+		printf '# 记录时间: %s\n' "$(date 2>/dev/null)"
+		printf '# 设备: %s %s (%s)\n' \
+			"$(getprop ro.product.brand 2>/dev/null)" \
+			"$(getprop ro.product.model 2>/dev/null)" \
+			"$(xc_device_code 2>/dev/null)"
+		printf '# 固件: %s\n' "$(getprop ro.build.display.id 2>/dev/null)"
+		printf '# 相机: %s\n' "$(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"
+		printf '#\n# 格式: <sha256前16位>  <绝对路径>  <字节数>\n'
+	} > "$_out/manifest.txt"
+
+	for _t in $(fw_targets); do
+		_d="/$_t"
+		[ -d "$_d" ] || continue
+		for _f in "$_d"/*; do
+			[ -f "$_f" ] || continue
+			_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
+			_h="$(xc_sha256 "$_f" 2>/dev/null | cut -c1-16)"
+			printf '%s  %s  %s\n' "$_h" "$_f" "$_sz" >> "$_out/manifest.txt"
+			_n=$((_n + 1))
+		done
+	done
+
+	# 同时把配置文件内容拷一份（若干文件很小，值得留底以便 diff）
+	mkdir -p "$_out/files" 2>/dev/null
+	for _t in $(fw_targets); do
+		_d="/$_t"
+		[ -d "$_d" ] || continue
+		for _f in "$_d"/*; do
+			[ -f "$_f" ] || continue
+			case "$_f" in
+				*.txt|*.xml|*.json|*.conf|*.cfg)
+					# 只留小于 2MB 的文本配置
+					_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
+					[ "${_sz:-0}" -lt 2097152 ] && cp -f "$_f" "$_out/files/$(printf '%s' "${_f#/}" | tr '/' '_')" 2>/dev/null
+					;;
+			esac
+		done
+	done
+
+	printf '已记录 %s 个配置文件的指纹\n' "$_n"
+	printf '基线目录: %s\n' "$_out"
+	printf '\n以后想比对：xcam-fw compare %s\n' "$_tag"
+}
+
+# ---------------------------------------------------------------------------
+# 列出所有基线
+# ---------------------------------------------------------------------------
+cmd_history() {
+	printf '== 已记录的版本基线 ==\n\n'
+	if [ ! -d "$FW_ROOT" ]; then
+		printf '  （还没有记录任何基线）\n'
+		printf '  用法: xcam-fw baseline <版本标签>\n'
+		return 0
+	fi
+	_found=0
+	for _d in "$FW_ROOT"/*/; do
+		[ -d "$_d" ] || continue
+		_tag="$(basename "$_d")"
+		_m="$_d/manifest.txt"
+		_n=0
+		[ -f "$_m" ] && _n=$(grep -c '^[0-9a-f]' "$_m" 2>/dev/null)
+		_at="$(grep '^# 记录时间:' "$_m" 2>/dev/null | cut -d: -f2- | tr -d ' ')"
+		_fw="$(grep '^# 固件:' "$_m" 2>/dev/null | sed 's/^# 固件: //')"
+		_cam="$(grep '^# 相机:' "$_m" 2>/dev/null | sed 's/^# 相机: //')"
+		printf '  %-22s %3s 个文件  固件=%s\n' "$_tag" "$_n" "${_fw:-?}"
+		printf '  %-22s               相机=%s\n' "" "${_cam:-?}"
+		_found=1
+	done
+	[ "$_found" = "0" ] && printf '  （还没有记录任何基线）\n'
+	printf '\n'
+}
+
+# ---------------------------------------------------------------------------
+# 比对两个目录（通用 diff）
+# ---------------------------------------------------------------------------
+cmd_diff() {
+	_a="$1"; _b="$2"
+	[ -n "$_a" ] && [ -n "$_b" ] || { printf '用法: xcam-fw diff <目录A> <目录B>\n'; return 1; }
+	[ -d "$_a" ] || { printf '目录不存在: %s\n' "$_a"; return 1; }
+	[ -d "$_b" ] || { printf '目录不存在: %s\n' "$_b"; return 1; }
+
+	printf '== 比对 ==\nA: %s\nB: %s\n\n' "$_a" "$_b"
+	for _fa in "$_a"/*; do
+		[ -f "$_fa" ] || continue
+		_bn="$(basename "$_fa")"
+		_fb="$_b/$_bn"
+		if [ ! -f "$_fb" ]; then
+			printf '  只在 A 存在: %s\n' "$_bn"
+			continue
+		fi
+		_ha="$(xc_sha256 "$_fa" 2>/dev/null | cut -c1-16)"
+		_hb="$(xc_sha256 "$_fb" 2>/dev/null | cut -c1-16)"
+		if [ "$_ha" = "$_hb" ]; then
+			printf '  相同    : %s\n' "$_bn"
+		else
+			printf '  ★ 不同  : %s\n' "$_bn"
+			if command -v diff >/dev/null 2>&1; then
+				diff -u "$_fa" "$_fb" 2>/dev/null | head -n 40 | sed 's/^/      /'
+			else
+				printf '      A: %s 字节 / B: %s 字节\n' \
+					"$(wc -c < "$_fa" | tr -d ' ')" "$(wc -c < "$_fb" | tr -d ' ')"
+			fi
+		fi
+	done
+}
+
+# ---------------------------------------------------------------------------
+# 当前系统 vs 某版本基线
+# ---------------------------------------------------------------------------
+cmd_compare() {
+	_tag="$1"
+	[ -n "$_tag" ] || { printf '用法: xcam-fw compare <版本标签>\n先看有哪些：xcam-fw history\n'; return 1; }
+	_m="$FW_ROOT/$_tag/manifest.txt"
+	[ -f "$_m" ] || { printf '找不到该版本的基线: %s\n' "$_tag"; return 1; }
+
+	printf '== 当前系统 vs 基线 %s ==\n\n' "$_tag"
+	_cur_dev="$(xc_device_code 2>/dev/null)"
+	_base_dev="$(grep '^# 设备:' "$_m" 2>/dev/null | sed 's/.*(\(.*\))/\1/')"
+	if [ -n "$_base_dev" ] && [ "$_cur_dev" != "$_base_dev" ]; then
+		printf '  ⚠ 基线记录的设备代号是 %s，当前是 %s\n' "$_base_dev" "$_cur_dev"
+		printf '    跨机型比对没有意义 —— tuning 参数引用各自的 sensor 标定与 OTP。\n'
+		printf '    本工具只支持同机型不同版本之间比对。\n\n'
+		return 1
+	fi
+
+	_same=0; _diff=0; _missing=0
+	while IFS= read -r _line; do
+		case "$_line" in ''|'#'*) continue ;; esac
+		_h="${_line%%  *}"; _rest="${_line#*  }"
+		_p="${_rest%%  *}"
+		[ -f "$_p" ] || { printf '  [已不存在] %s\n' "$_p"; _missing=$((_missing + 1)); continue; }
+		_now="$(xc_sha256 "$_p" 2>/dev/null | cut -c1-16)"
+		if [ "$_now" = "$_h" ]; then
+			_same=$((_same + 1))
+		else
+			printf '  ★ 与基线不同: %s\n' "$_p"
+			printf '      基线 %s  当前 %s\n' "$_h" "$_now"
+			_diff=$((_diff + 1))
+		fi
+	done < "$_m"
+
+	printf '\n  相同 %s / 不同 %s / 已消失 %s\n' "$_same" "$_diff" "$_missing"
+	if [ "$_diff" -gt 0 ]; then
+		printf '\n  说明：这些文件在你记录基线之后被改动过（固件升级或相机更新）。\n'
+		printf '        若你确认"基线那个版本拍照更好"，可以据此生成候选档位：\n'
+		printf '          xcam-fw make-profile %s restore-%s\n' "$_tag" "$_tag"
+	else
+		printf '\n  当前系统与该基线一致。\n'
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# 按基线生成候选档位
+#
+# 注意：生成的是"档位文件"，不会自动应用。理由：
+#   回退到旧版配置会改变厂商的成像策略，必须由用户显式决定并承担验证成本。
+# ---------------------------------------------------------------------------
+cmd_make_profile() {
+	_tag="$1"; _name="$2"
+	[ -n "$_tag" ] && [ -n "$_name" ] || { printf '用法: xcam-fw make-profile <版本标签> <档位名>\n'; return 1; }
+	case "$_name" in *[!A-Za-z0-9._-]*) printf '档位名只允许字母数字与 . _ -\n'; return 1 ;; esac
+
+	_m="$FW_ROOT/$_tag/manifest.txt"
+	[ -f "$_m" ] || { printf '找不到基线: %s\n' "$_tag"; return 1; }
+	_d="$FW_ROOT/$_tag/files"
+	if [ ! -d "$_d" ] || [ -z "$(ls -1 "$_d" 2>/dev/null)" ]; then
+		printf '该基线没有留存文件内容，无法生成档位。\n'
+		printf '（只有指纹。重新用 xcam-fw baseline 记录一次会同时留存文本配置。）\n'
+		return 1
+	fi
+
+	_od="$MODDIR/profiles/$_name"
+	mkdir -p "$_od" 2>/dev/null || { printf '无法创建档位目录\n'; return 1; }
+
+	{
+		printf '# ============================================================\n'
+		printf '#  %s —— 由固件版本基线 %s 生成\n' "$_name" "$_tag"
+		printf '#  生成时间: %s\n' "$(date 2>/dev/null)"
+		printf '#\n'
+		printf '#  ⚠ 本档位是把某个"拍照更好的旧版本"的相机配置回退回来。\n'
+		printf '#     · 只对同一机型有意义（参数引用你自己的 sensor 标定与 OTP）\n'
+		printf '#     · 应用前务必先做对照拍摄，确认确实更好\n'
+		printf '#     · 这是第②层（写文件），不是零风险层\n'
+		printf '#\n'
+		printf '#  应用: xcamctl set RISK_LEVEL file && xcamctl apply %s\n' "$_name"
+		printf '#  撤销: xcamctl rollback\n'
+		printf '# ============================================================\n\n'
+	} > "$_od/overrides.list"
+
+	# 逐文件生成 copy| 指令（把基线留存的文件装回原路径）
+	_n=0
+	while IFS= read -r _line; do
+		case "$_line" in ''|'#'*) continue ;; esac
+		_rest="${_line#*  }"
+		_p="${_rest%%  *}"
+		_bn="$(printf '%s' "${_p#/}" | tr '/' '_')"
+		_src="$FW_ROOT/$_tag/files/$_bn"
+		[ -f "$_src" ] || continue
+		printf '# 回退 %s\ncopy|%s|%s\n' "$_p" "$_src" "$_p" >> "$_od/overrides.list"
+		_n=$((_n + 1))
+	done < "$_m"
+
+	printf '已生成候选档位: profiles/%s\n' "$_name"
+	printf '  包含 %s 个文件的回退指令\n\n' "$_n"
+	printf '下一步（三步走，别跳）：\n'
+	printf '  1) 先留底:      xcamctl diag\n'
+	printf '  2) 做对照拍摄:  xcam-iso start before\n'
+	printf '     （固定 ISO/快门各拍一组，别用"随手拍"对比 —— 参数不同没有对比意义）\n'
+	printf '  3) 应用并复拍:  xcamctl set RISK_LEVEL file && xcamctl apply %s\n' "$_name"
+	printf '     xcam-iso start after && xcam-iso compare before after\n'
+	printf '\n想撤销: xcamctl rollback\n'
+}
+
+case "${1:-}" in
+	baseline)     shift; cmd_baseline "$@" ;;
+	history|list) cmd_history ;;
+	diff)         shift; cmd_diff "$@" ;;
+	compare)      shift; cmd_compare "$@" ;;
+	make-profile) shift; cmd_make_profile "$@" ;;
+	*)
+		printf 'xcam-fw —— 固件相机配置版本比对与选用\n\n'
+		printf '  xcam-fw baseline <版本标签>          记录当前配置为某版本基线\n'
+		printf '  xcam-fw history                      列出已记录的版本基线\n'
+		printf '  xcam-fw diff <目录A> <目录B>         比对两份相机配置目录\n'
+		printf '  xcam-fw compare <版本标签>           当前系统 vs 某版本基线\n'
+		printf '  xcam-fw make-profile <标签> <档位名> 按基线生成候选档位\n\n'
+		printf '为什么只能同机型比对：\n'
+		printf '  tuning 参数表是每颗 sensor 在工厂单独标定的，还引用你 sensor 的\n'
+		printf '  OTP/EEPROM（暗角、AF 行程、AWB 色温曲线）。跨机型搬参数必然偏色。\n'
+		printf '  换 .so 库同理 —— 画质差异不在库代码里。\n\n'
+		printf '真实案例与依据见: docs/FIRMWARE-HISTORY.md\n'
+		;;
+esac

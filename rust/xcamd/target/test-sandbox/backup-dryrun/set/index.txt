@@ -1,0 +1,2 @@
+VERSION=2
+h  /vendor/etc/camera/nonexistent.txt

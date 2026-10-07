@@ -1,0 +1,3 @@
+ro.product.device=alioth
+ro.board.platform=sm8250
+ro.product.cpu.abi=arm64-v8a

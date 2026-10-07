@@ -1,0 +1,84 @@
+# ============================================================================
+#  _base-qcom —— 高通 CamX 通用基底
+#
+#  所有 soc-qcom-* 世代档都继承本档，包括：
+#    soc-qcom-870     = 骁龙865 + 骁龙870（平台串同为 sm8250，无法区分）
+#    soc-qcom-8gen1   = 骁龙8 Gen 1 + 骁龙8+ Gen 1（sm8450 / sm8475）
+#
+#  ┌─ 本档包含「能触碰的算法层」三项技术 ───────────────────────────────┐
+#  │ 技术① 降低 HAL 自身开销   → 第 1 节                                │
+#  │ 技术② 打开多帧降噪        → 第 2 节                                │
+#  │ 技术③ 提高管线性能档位    → 第 3 节                                │
+#  │ 附带：调试 dump 清零      → 第 4 节（不做会让 IO 拖慢多帧连拍）     │
+#  └────────────────────────────────────────────────────────────────────┘
+#
+#  为什么这三项能影响画质：多帧合成 = 连拍N张 + 对齐 + 合成。
+#    · HAL 日志/统计占用 CPU 与 IO → 连拍掉帧 → 合成帧数不足 → 降噪打折
+#    · 厂商为省电把 MFNR 关掉或压到 1 帧 → 夜景退化为单帧硬扛 → 噪点多
+#    · 管线性能档位偏低 → 帧率不稳 → 多帧间位移变大 → 对齐失败 → 合成变糊
+#  它们不改算法本身，但决定算法能不能跑完 —— 这就是"能触碰的那一点"。
+# ============================================================================
+
+# ============================================================================
+#  技术① 降低 HAL 自身开销（最确定的一项）
+# ============================================================================
+# 关掉 verbose 日志、性能统计、FPS 日志。它们与成像毫无关系，却占用
+# CPU 与 IO —— 省下来的直接让给合成管线。
+#
+# 用 prop-if-exists 而不是 prop：只有本机确实存在该属性时才写入。
+# 若某机型根本没有这个键，prop 会创建一个「半生效」的属性，可能被 HAL
+# 读到非预期值；prop-if-exists 则完全不碰，更安全。
+prop-if-exists|persist.vendor.camera.logVerboseMask|0x0
+prop-if-exists|persist.vendor.camera.logPerfInfoMask|0x0
+prop-if-exists|persist.vendor.camera.enableFPSLog|FALSE
+
+# 显式固定 PDAF 状态（防止被其它魔改包关掉导致失焦）
+prop-if-exists|persist.vendor.camera.disablePDAF|0
+
+# ============================================================================
+#  技术② 打开多帧降噪（夜景噪点最直接相关）
+# ============================================================================
+# 厂商为省电与提高快门响应，常把多帧帧数压到 1 或干脆关掉合成。
+# 这条是幂等的：默认已开 → 写入无变化；被砍过 → 打开即恢复多帧。
+# 联发科机型没有这个键（MTK 的多帧策略在 dwp 里），本档也不给 MTK 继承。
+prop-if-exists|persist.vendor.camera.overrideEnableMFNR|1
+
+# ============================================================================
+#  技术③ 提高相机管线性能档位（最容易被忽略的一项）
+# ============================================================================
+# 不同机型对这个提示的命名不同，所以几个都写上，存在哪个用哪个。
+prop-if-exists|persist.vendor.camera.perf.mode|1
+prop-if-exists|persist.vendor.camera.performance.mode|1
+prop-if-exists|persist.vendor.camera.highperf|1
+prop-if-exists|vendor.camera.perf.level|2
+
+# ============================================================================
+#  附带：调试 dump 清零（IO 被占会拖慢多帧连拍）
+# ============================================================================
+prop-if-exists|persist.vendor.camera.imageDumpMask|0x0
+prop-if-exists|persist.vendor.camera.autoImageDump|0
+prop-if-exists|persist.vendor.camera.offlineImageDumpOnly|0
+prop-if-exists|persist.vendor.camera.reprocessDump|0
+
+# ============================================================================
+#  EIS 硬件防抖开关（高通专属）
+# ============================================================================
+# 855 之后的世代普遍支持 EIS v2/v3。写入不存在则空转，无副作用。
+prop-if-exists|persist.vendor.camera.eisv2enable|1
+prop-if-exists|persist.vendor.camera.eisv3enable|1
+
+# ============================================================================
+#  CamX 覆盖文件：先给 3A 多一点收敛时间
+#
+#  ⚠ 这一节属于第②层（写文件），只有在 RISK_LEVEL != safe 时才生效。
+#    默认 RISK_LEVEL=safe 时会被引擎整段跳过 —— 上面的属性项不受影响。
+# ============================================================================
+# stream on 前多跑 1 帧。代价是首帧延迟 +1 帧，换来曝光/白平衡更稳。
+# 目录不存在时自动跳过，所以跨机型共用是安全的。
+file|/vendor/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
+file|/odm/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
+
+# 3A 统计不跳帧：让 AEC/AWB 每帧都收敛，避免曝光忽明忽暗造成的"发灰"。
+# 写 1 是显式固定，防止某些魔改包把它改成 2/3 导致 3A 迟滞。
+file|/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
+file|/odm/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1

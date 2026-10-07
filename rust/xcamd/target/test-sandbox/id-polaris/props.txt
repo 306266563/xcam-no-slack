@@ -1,0 +1,3 @@
+ro.product.device=polaris
+ro.board.platform=sdm845
+ro.product.cpu.abi=arm64-v8a

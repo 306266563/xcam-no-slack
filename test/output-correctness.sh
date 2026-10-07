@@ -1,0 +1,207 @@
+#!/bin/sh
+# ============================================================================
+#  test/output-correctness.sh —— 校验用户看到的输出**内容对不对**
+#
+#  为什么需要（这是根因级的一道门）：
+#    之前的门禁只断言"命令不崩、输出里出现某个关键词"。
+#    所以下面这类 bug 全能溜过去，只能靠真机反馈一轮一轮暴露：
+#      · 数据源用错：xcam-night 硬件规格那节走 sensor 型号，
+#        联发科拿不到型号 -> 整节只剩主摄一行（而 Camera2 有 5 颗）
+#      · 格式串了：多值字段被 tr -d ' ' 粘成一个数（"7.40 5.60" -> "7.405.60"）
+#      · 该报的数不对：拿逻辑 ID 数跟物理 sensor 数比 -> 假警报
+#
+#  本测试用两台真机的完整样本，断言**每一项的具体内容**。
+#  样本放 test/fixtures/，逻辑保持通用。
+#
+#  用法: sh test/output-correctness.sh [仓库根目录]
+# ============================================================================
+
+SRC="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); printf '  [ok]   %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  [FAIL] %s\n' "$1"; }
+
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT INT TERM
+mkdir -p "$T/mod/run" "$T/mod/config" "$T/mod/system/bin" "$T/fb"
+cp "$SRC/config/"*.list "$T/mod/config/" 2>/dev/null
+cp "$SRC/config/xcam.conf" "$T/mod/config/" 2>/dev/null
+cp "$SRC/profiles" -r "$T/mod/" 2>/dev/null
+cp "$SRC/system/bin/"* "$T/mod/system/bin/" 2>/dev/null
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.1\n' > "$T/mod/module.prop"
+
+# ---------------------------------------------------------------------------
+# 场景 A：联发科（xaga）。特点：dumpsys 不含任何 sensor 型号；
+#         5 个摄像头规格齐全；没有 morpho 配置。
+# ---------------------------------------------------------------------------
+cat > "$T/mtk.txt" <<'EOF'
+0|Back|1.88999999 |5.42999983 |7.40000010 5.59999990 |4640 3472 |50 6400 |LIMITED
+1|Front|2.45000005 |3.25999999 |4.69999981 3.54999995 |2304 1728 |50 800 |LIMITED
+2|Back|2.40000010 |1.98000002 |2.79999995 2.09999990 |1600 1200 |50 775 |LIMITED
+3|Back|2.20000005 |1.64999998 |3.66000009 2.74000001 |3264 2448 |50 2000 |LIMITED
+4|Back|1.78999996 |4.71000004 |6.40000010 4.80000019 |4640 3472 |100 16000 |LIMITED
+EOF
+
+# ---------------------------------------------------------------------------
+# 场景 B：高通（polaris）。特点：有 tuning 表、逻辑 ID 比物理多、有 morpho
+# ---------------------------------------------------------------------------
+cat > "$T/qc.txt" <<'EOF'
+0|Back|1.79999995|4.21600008|5.64480019 4.23360014|4032 3024|100 3200|
+1|Front|2.00000000|3.85999990|2.90303993 2.17727995|2592 1944|100 1550|
+2|Back|2.40000010|5.19999981|4.03200006 3.02399993|4032 3024|100 3200|
+3|Back|1.79999995|4.21600008|5.64480019 4.23360014|4032 3024|100 3200|
+4|Back|1.79999995|4.21600008|5.64480019 4.23360014|4032 3024|100 3200|
+EOF
+
+# 假 getprop / dumpsys
+#
+# ⚠ 用假 dumpsys 而不是"替换 xc_camera_list 函数"：
+#   xcam-night 会自己重新 source 公共库，函数桩会被覆盖掉 ——
+#   那样测的就不是真实代码路径了（第一版就踩了这个，
+#   结果是测试假失败，而真机上是好的）。
+#   放假 dumpsys 让真实解析器跑，更忠实。
+cat > "$T/fb/getprop" <<EOF
+#!/bin/sh
+case "\$1" in
+  ro.product.device)   printf 'xaga\\n' ;;
+  ro.board.platform)   printf 'mt6895\\n' ;;
+  ro.product.model)    printf '22041216C\\n' ;;
+  ro.product.brand)    printf 'Redmi\\n' ;;
+  ro.build.version.sdk) printf '33\\n' ;;
+  *) printf '\\n' ;;
+esac
+EOF
+chmod +x "$T/fb/getprop"
+printf '#!/bin/sh\nexit 0\n' > "$T/fb/sleep"; chmod +x "$T/fb/sleep"
+PATH="$T/fb:$PATH"; export PATH
+
+# 切换场景：写一个假 dumpsys，media.camera 返回指定 fixture
+_use_fixture() {
+	_f="$1"
+	cat > "$T/fb/dumpsys" <<EOF
+#!/bin/sh
+case "\$1" in
+  media.camera) cat "$_f" ;;
+  *) exit 0 ;;
+esac
+EOF
+	chmod +x "$T/fb/dumpsys"
+}
+
+# 跑一条命令（真实代码路径）
+_run() {
+	MODDIR="$T/mod" XC_LOG="$T/mod/run/a.log" \
+	sh -c '
+		. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+		xc_conf_init
+		'"$*" 2>&1
+}
+
+printf '\n== 输出正确性校验（两台真机样本）==\n\n'
+
+# ---------------------------------------------------------------------------
+# A1. xcam-night 硬件规格必须列出**全部**摄像头，不能只有主摄
+# ---------------------------------------------------------------------------
+_use_fixture "$SRC/test/fixtures/dumpsys-mtk-xaga.txt"
+_out="$(_run '. "$MODDIR/system/bin/xcam-night"')"
+_ncam_listed="$(printf '%s\n' "$_out" | grep -c '▶ ')"
+if [ "$_ncam_listed" -ge 5 ]; then
+	ok "xcam-night 列出全部 5 颗摄像头（旧实现只剩 1 颗主摄）"
+else
+	bad "xcam-night 只列出 $_ncam_listed 颗（应为 5）—— 数据源可能又退回 sensor 型号驱动"
+	printf '%s\n' "$_out" | sed -n '1,12p' | while IFS= read -r l; do printf '         %s\n' "$l"; done
+fi
+
+# ---------------------------------------------------------------------------
+# A2. 底尺寸/像素是两个数，中间空格必须保留（不能被 tr -d ' ' 粘连）
+# ---------------------------------------------------------------------------
+if printf '%s' "$_out" | grep -q '7\.40000010 5\.59999990'; then
+	ok "底尺寸保留宽×高两个数（未被粘连）"
+else
+	bad "底尺寸格式错 —— 宽高被粘在一起了"
+	printf '%s\n' "$_out" | grep '底尺寸' | head -2 | while IFS= read -r l; do printf '         %s\n' "$l"; done
+fi
+if printf '%s' "$_out" | grep -q '4640 3472'; then
+	ok "像素阵列保留两个数"
+else
+	bad "像素阵列格式错"
+fi
+
+# ---------------------------------------------------------------------------
+# A3. 联发科上没有 morpho：不能报"N 颗 sensor 未识别"式的假警报
+# ---------------------------------------------------------------------------
+if printf '%s' "$_out" | grep -q '颗的 sensor 型号未能识别'; then
+	bad "联发科上报了「N 颗 sensor 未识别」—— 平台不暴露型号，这是假警报"
+else
+	ok "联发科上不报 sensor 缺失假警报"
+fi
+
+# ---------------------------------------------------------------------------
+# A4. 主摄必须按 sensor 面积判定（id 0 的底最大）
+# ---------------------------------------------------------------------------
+_use_fixture "$SRC/test/fixtures/dumpsys-mtk-xaga.txt"
+_rm="$(_run 'xc_cam_role_map')"
+if printf '%s\n' "$_rm" | grep -q '^0|主摄|'; then
+	ok "联发科主摄判为 id 0（sensor 面积最大那颗）"
+else
+	bad "联发科主摄判错：$(printf '%s\n' "$_rm" | grep 主摄)"
+fi
+
+# ---------------------------------------------------------------------------
+# B1. 高通：逻辑 ID 5 个、物理 3 颗，不能报假警报
+# ---------------------------------------------------------------------------
+_logical="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_camera_count_logical')"
+_physical="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_camera_count')"
+if [ "$_logical" = "5" ] && [ "$_physical" = "3" ]; then
+	ok "高通物理/逻辑计数正确（物理 3 / 逻辑 5）"
+else
+	bad "计数错：逻辑='$_logical'（期望 5）物理='$_physical'（期望 3）"
+fi
+_sens="$(_run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_sensor_all | grep -c .')"
+if [ "$_sens" = "3" ]; then
+	ok "高通识别 3 颗 sensor 型号（default 兜底表已剔除）"
+else
+	bad "高通 sensor 识别数错：$_sens（期望 3）"
+fi
+if _run "$T/qc.txt" "default primax_ov5675 semco_imx363 semco_s5k3m3" 'xc_sensor_coverage' >/dev/null 2>&1; then
+	ok "高通 sensor 覆盖完整，不报假警报"
+else
+	bad "高通报了假警报（3 颗 sensor / 3 颗物理摄像头，本应完整）"
+fi
+
+# ---------------------------------------------------------------------------
+# B2. 高通主摄判定（真机 fixture 是权威样本）
+# ---------------------------------------------------------------------------
+_rmq="$(_run "$SRC/test/fixtures/role/camera-list-mix2s.txt" "" 'xc_cam_role_map')"
+if printf '%s\n' "$_rmq" | grep -q '^0|主摄|' && printf '%s\n' "$_rmq" | grep -q '^2|长焦|'; then
+	ok "高通主摄=0 / 长焦=2（真机 fixture）"
+else
+	bad "高通角色判定错：$(printf '%s\n' "$_rmq" | tr '\n' ' ')"
+fi
+
+# ---------------------------------------------------------------------------
+# C1. sensor 型号匹配：15 个真机型号必须全中
+# ---------------------------------------------------------------------------
+_pat="$(MODDIR="$T/mod" sh -c '. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1; xc_sensor_pattern')"
+_miss=""
+for m in IMX363 IMX586 S5KHM2 S5KHM6 S5KGW1 S5K3M3 S5KGD1 OV5675 OV50H OV32B GC02M1 SC201 HI846 OV02B10 IMX989; do
+	printf '%s' "$m" | grep -qiE "$_pat" || _miss="$_miss $m"
+done
+if [ -z "$_miss" ]; then
+	ok "15 个真机 sensor 型号全部匹配"
+else
+	bad "未匹配的型号:$_miss"
+fi
+# 反向：普通词不该命中
+_fp=""
+for w in camera sensor video4linux registry default unknown module; do
+	printf '%s' "$w" | grep -qiE "$_pat" && _fp="$_fp $w"
+done
+if [ -z "$_fp" ]; then
+	ok "普通词不误判为 sensor 型号"
+else
+	bad "误判为型号的词:$_fp"
+fi
+
+printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ] && exit 0
+exit 1

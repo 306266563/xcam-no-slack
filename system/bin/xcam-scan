@@ -1,0 +1,359 @@
+#!/system/bin/sh
+# ============================================================================
+#  xcam-scan —— 厂商相机文件扫描器
+#
+#  存在意义（这是"扫描本地库找算法"的实际形态）：
+#    决定画质的 tuning 参数是每颗 sensor 单独标定的二进制数据，不存在
+#    可以自动搜索出来的"最优解"。冒充能做到这点的工具都是在骗人。
+#
+#    真正有用的是把"本机到底有什么可调"扫清楚 —— 因为：
+#      · 同一个键在不同 SoC 世代 / 不同 MIUI 版本上不一定存在
+#      · 写了不存在的键不会报错，只会静默不生效
+#      · 你以为调过了，其实什么都没发生 —— 这是调参路上最大的坑
+#
+#    本工具输出三类事实：
+#      A. 厂商相机目录里真实存在什么文件（含大小与 sha 前 12 位）
+#      B. 这些文件里真实存在哪些键名/设置项（只读，不改）
+#      C. 当前相机相关属性的实际值（区分"已设置"与"未设置"）
+#
+#  用法：
+#    xcam-scan              全量扫描（目录 + 键名 + 属性）
+#    xcam-scan files        只列文件清单
+#    xcam-scan keys         只列厂商配置里的键名
+#    xcam-scan props        只列相机相关属性
+#    xcam-scan report       生成完整报告到 /sdcard/xcam-scan-<时间>.txt
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+XC_STAGE="runtime"
+export XC_STAGE
+XC_LOG="$MODDIR/run/xcam.log"
+export XC_LOG
+
+# 独立可用：公共库在就加载（拿平台判断），不在也能跑
+if [ -f "$MODDIR/system/bin/xcam_common.sh" ]; then
+	. "$MODDIR/system/bin/xcam_common.sh"
+	xc_conf_init 2>/dev/null
+fi
+
+# ---------------------------------------------------------------------------
+# 相机相关目录（按重要性排序：vendor > odm > system）
+# ---------------------------------------------------------------------------
+scan_dirs() {
+	cat <<'EOF'
+/vendor/etc/camera
+/vendor/etc/camera/config
+/odm/etc/camera
+/odm/etc/camera/config
+/system/etc/camera
+/vendor/lib64/camera
+/odm/lib64/camera
+/vendor/lib/camera
+EOF
+}
+
+# 相机核心库所在目录（这些是"算法本体"，只读不改）
+scan_libdirs() {
+	cat <<'EOF'
+/vendor/lib64/hw
+/odm/lib64/hw
+/vendor/lib64
+/odm/lib64
+EOF
+}
+
+# 相机核心库文件名模式（用于从库目录里挑出相机相关 .so）
+lib_patterns() {
+	cat <<'EOF'
+camera.*
+libcamx*
+libchi*
+libmtkcam*
+libmmcamera*
+libQCamera*
+libsnpe*
+libarcsoft*
+libais*
+libimage*
+libtuning*
+libengine*
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# A. 文件清单
+# ---------------------------------------------------------------------------
+scan_files() {
+	printf '===== A. 厂商相机配置文件清单 =====\n'
+	scan_dirs | while IFS= read -r d; do
+		[ -d "$d" ] || continue
+		_n=$(ls -1 "$d" 2>/dev/null | wc -l | tr -d ' ')
+		printf '\n[%s]  %s 个文件\n' "$d" "$_n"
+		for f in "$d"/*; do
+			[ -e "$f" ] || continue
+			if [ -f "$f" ]; then
+				_sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+				_h=""
+				if command -v sha256sum >/dev/null 2>&1; then
+					_h=$(sha256sum "$f" 2>/dev/null | cut -c1-12)
+				elif command -v busybox >/dev/null 2>&1; then
+					_h=$(busybox sha256sum "$f" 2>/dev/null | cut -c1-12)
+				fi
+				printf '  %-52s %8s  %s\n' "$(basename "$f")" "$_sz" "$_h"
+			elif [ -d "$f" ]; then
+				printf '  %-52s %8s  <目录>\n' "$(basename "$f")" "-"
+			fi
+		done
+	done
+	printf '\n'
+}
+
+# 相机算法库清单（只读，展示"算法本体的体积"）
+scan_libs() {
+	printf '===== 相机算法库（只读，模块不会修改这些文件）=====\n'
+	scan_libdirs | while IFS= read -r d; do
+		[ -d "$d" ] || continue
+		_found=0
+		for pat in $(lib_patterns); do
+			for f in "$d"/$pat; do
+				[ -f "$f" ] || continue
+				_sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+				_kb=$((_sz / 1024))
+				[ "$_kb" -lt 8 ] && continue          # 跳过过小的占位
+				printf '  %-56s %8s KB\n' "$f" "$_kb"
+				_found=$((_found + 1))
+			done
+		done
+		[ "$_found" -gt 0 ] && printf '\n'
+	done
+	printf '说明：这些 .so 是各家算法的二进制本体（CamX/CHI、ArcSoft、SNPE 等）。\n'
+	printf '      它们每颗 sensor 单独标定，不存在可替换的"更优版本"，\n'
+	printf '      任何声称能靠换库文件提升画质的说法都需要你高度怀疑。\n\n'
+}
+
+# ---------------------------------------------------------------------------
+# B. 键名清单 —— 这是本工具最有价值的部分
+#
+# 支持三种厂商配置格式：
+#   1. key=value        （camxoverridesettings.txt 风格）
+#   2. <Setting name="X" value="Y"/>  （XML 风格）
+#   3. "key": value     （JSON 风格）
+# ---------------------------------------------------------------------------
+scan_keys() {
+	printf '===== B. 厂商配置里真实存在的可调项 =====\n'
+	printf '（只有这里列出来的键，改起来才可能生效）\n\n'
+	_any=0
+	scan_dirs | while IFS= read -r d; do
+		[ -d "$d" ] || continue
+		for f in "$d"/*; do
+			[ -f "$f" ] || continue
+			case "$f" in
+				*.txt|*.xml|*.json|*.conf|*.cfg) ;;
+				*) continue ;;
+			esac
+			_n=0
+			_out=""
+			# 格式 1：key=value（排除纯注释行）
+			_k1=$(grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*=' "$f" 2>/dev/null \
+				| sed 's/[[:space:]]*=$//' | sed 's/^[[:space:]]*//' | sort -u)
+			# 格式 2：XML name="..."
+			_k2=$(grep -oE 'name="[A-Za-z_][A-Za-z0-9_.]*"' "$f" 2>/dev/null \
+				| sed 's/name="//; s/"$//' | sort -u)
+			# 格式 3：JSON "key":
+			_k3=$(grep -oE '"[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*:' "$f" 2>/dev/null \
+				| sed 's/".*//' | sort -u)
+			_n1=$(printf '%s\n' "$_k1" | grep -c . 2>/dev/null)
+			_n2=$(printf '%s\n' "$_k2" | grep -c . 2>/dev/null)
+			_n3=$(printf '%s\n' "$_k3" | grep -c . 2>/dev/null)
+			_n=$((_n1 + _n2 + _n3))
+			[ "$_n" -eq 0 ] && continue
+			_any=1
+			printf '--- %s  (%s 个键)\n' "$f" "$_n"
+			[ "$_n1" -gt 0 ] && printf '%s\n' "$_k1" | grep . | sed 's/^/    /'
+			[ "$_n2" -gt 0 ] && printf '%s\n' "$_k2" | grep . | sed 's/^/    /'
+			[ "$_n3" -gt 0 ] && printf '%s\n' "$_k3" | grep . | sed 's/^/    /'
+			printf '\n'
+		done
+	done
+	if [ "$_any" = "0" ]; then
+		printf '  未在厂商配置目录里找到可解析的键名。\n'
+		printf '  可能原因：\n'
+		printf '    · 本平台没有文本形式的调参文件（例如联发科用 dwp 二进制参数表）\n'
+		printf '    · 相机配置在别的路径下（用 xcam-scan files 看实际目录）\n\n'
+	fi
+}
+
+# 把扫描到的键名和模块档位里用到的键做对照：哪些键真的存在
+scan_keys_vs_profile() {
+	_prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
+	[ -z "$_prof" ] && _prof="$(cat "$MODDIR/run/applied.conf" 2>/dev/null | grep '^ACTIVE_PROFILE=' | cut -d= -f2)"
+	[ -z "$_prof" ] && return 0
+	_ov="$MODDIR/profiles/$_prof/overrides.list"
+	[ -f "$_ov" ] || return 0
+
+	printf '===== C. 当前档位 vs 本机实际键名 对照 =====\n'
+	printf '档位: %s\n\n' "$_prof"
+
+	# 收集本机所有已存在的键
+	_allkeys=""
+	for d in $(scan_dirs); do
+		[ -d "$d" ] || continue
+		for f in "$d"/*; do
+			[ -f "$f" ] || continue
+			case "$f" in *.txt|*.xml|*.json|*.conf|*.cfg) ;; *) continue ;; esac
+			_allkeys="$_allkeys
+$(grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*=' "$f" 2>/dev/null | sed 's/[[:space:]]*=$//;s/^[[:space:]]*//')
+$(grep -oE 'name="[A-Za-z_][A-Za-z0-9_.]*"' "$f" 2>/dev/null | sed 's/name="//;s/"$//')"
+		done
+	done
+	_allkeys="$(printf '%s\n' "$_allkeys" | grep . | sort -u)"
+
+	_ok=0; _miss=0
+	while IFS= read -r _line; do
+		case "$_line" in ''|'#'*) continue ;; esac
+		_kind="${_line%%|*}"
+		case "$_kind" in
+			file)
+				_rest="${_line#*|}"
+				_rest="${_rest#*|}"; _rest="${_rest#*|}"
+				_key="${_rest%%|*}"
+				;;
+			prop|prop-if-exists)
+				_key="$(printf '%s' "$_line" | cut -d'|' -f2)"
+				;;
+			*) continue ;;
+		esac
+		[ -z "$_key" ] && continue
+		case "$_kind" in
+			file)
+				if printf '%s\n' "$_allkeys" | grep -qxF "$_key"; then
+					printf '  [厂配键存在] %s\n' "$_key"; _ok=$((_ok + 1))
+				else
+					printf '  [厂配键缺失] %s  ← 这条不会生效，可考虑注释掉\n' "$_key"; _miss=$((_miss + 1))
+				fi
+				;;
+			prop|prop-if-exists)
+				_cur="$(getprop "$_key" 2>/dev/null)"
+				if [ -n "$_cur" ]; then
+					printf '  [属性存在]   %s = %s\n' "$_key" "$_cur"; _ok=$((_ok + 1))
+				else
+					printf '  [属性不存在] %s  ← prop-if-exists 会自动跳过\n' "$_key"; _miss=$((_miss + 1))
+				fi
+				;;
+		esac
+	done < "$_ov"
+
+	printf '\n  小计: %s 项可生效 / %s 项在本机不存在\n' "$_ok" "$_miss"
+	printf '  说明："厂配键缺失"不是错误 —— 跨机型共用档位时必然出现，\n'
+	printf '        模块会静默跳过。但如果你希望档位干净，可以把这些行注释掉。\n\n'
+}
+
+# ---------------------------------------------------------------------------
+# C. 相机相关属性现状
+# ---------------------------------------------------------------------------
+scan_props() {
+	printf '===== 相机相关属性现状 =====\n'
+	printf '（"未设置"= 本机没有这个属性，写它不会生效）\n\n'
+	# 按前缀分组输出，便于看出本机到底有哪几族属性
+	for _pfx in \
+		persist.vendor.camera \
+		persist.vendor.mtk.camera \
+		persist.camera \
+		vendor.debug.camera \
+		vendor.debug.aaa \
+		debug.cam \
+		camera \
+		ro.camera
+	do
+		_hits="$(getprop 2>/dev/null | grep -E "^\[${_pfx}\." )"
+		_n=$(printf '%s\n' "$_hits" | grep -c . 2>/dev/null)
+		[ "$_n" -eq 0 ] && continue
+		printf '--- %s.*  (%s 项，本机存在)\n' "$_pfx" "$_n"
+		printf '%s\n' "$_hits" | sed 's/^/    /'
+		printf '\n'
+	done
+
+	printf '--- 关键特性属性 ---\n'
+	for _k in \
+		ro.board.platform ro.hardware ro.product.device ro.product.model \
+		ro.product.cpu.abi ro.build.version.sdk ro.miui.ui.version.name \
+		ro.camera.hardware.level persist.vendor.camera.hardware.level \
+		persist.vendor.camera.overrideEnableMFNR persist.vendor.camera.overrideDisableZSL
+	do
+		_v="$(getprop "$_k" 2>/dev/null)"
+		if [ -n "$_v" ]; then
+			printf '  %-48s = %s\n' "$_k" "$_v"
+		else
+			printf '  %-48s   未设置\n' "$_k"
+		fi
+	done
+	printf '\n'
+}
+
+# ---------------------------------------------------------------------------
+_cmd="${1:-all}"
+case "$_cmd" in
+	files)
+		scan_files
+		scan_libs
+		;;
+	keys)
+		scan_keys
+		scan_keys_vs_profile
+		;;
+	props)
+		scan_props
+		;;
+	report)
+		_out="/sdcard/xcam-scan-$(date '+%Y%m%d-%H%M%S' 2>/dev/null).txt"
+		{
+			printf 'XCam 厂商相机扫描报告\n'
+			printf '生成时间: %s\n' "$(date 2>/dev/null)"
+			printf '机型: %s %s (%s)\n' \
+				"$(getprop ro.product.brand 2>/dev/null)" \
+				"$(getprop ro.product.model 2>/dev/null)" \
+				"$(getprop ro.product.device 2>/dev/null)"
+			printf '平台: %s\n\n' "$(getprop ro.board.platform 2>/dev/null)"
+			scan_files
+			scan_libs
+			scan_keys
+			scan_props
+			scan_keys_vs_profile
+		} > "$_out" 2>&1
+		printf '扫描报告已生成: %s\n' "$_out"
+		printf '把它发出来即可让别人看到你机器上真实的可调项。\n'
+		;;
+	all|"")
+		scan_files
+		scan_libs
+		scan_keys
+		scan_props
+		scan_keys_vs_profile
+		;;
+	*)
+		printf 'xcam-scan —— 厂商相机文件扫描器\n\n'
+		printf '  xcam-scan              全量扫描\n'
+		printf '  xcam-scan files        文件与算法库清单\n'
+		printf '  xcam-scan keys         厂商配置里的键名（重点）\n'
+		printf '  xcam-scan props        相机相关属性现状\n'
+		printf '  xcam-scan report       生成完整报告到 /sdcard/\n\n'
+		printf '为什么要先扫描：写了不存在的键不会报错，只会静默不生效。\n'
+		printf '先确认键真实存在，再写进档位，否则你会以为已经调过了。\n'
+		exit 2
+		;;
+esac

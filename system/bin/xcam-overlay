@@ -1,0 +1,285 @@
+#!/system/bin/sh
+# ============================================================================
+#  xcam-overlay —— 用 Magisk magic mount 叠加厂商配置文件
+#
+#  【这是只读分区机型上唯一正确的改配置方式】
+#
+#  问题：现代 Android（含 HyperOS）的 /vendor 通常是 EROFS 只读，
+#        直接覆盖 /vendor/etc/camera/ 下的原文件会失败，严重时损坏文件。
+#
+#  原理：Magisk 启动时会把模块目录下的 system/vendor/... 叠加挂载到
+#        真实路径。/vendor 的 HAL 打开文件时看到的是我们叠加的那份，
+#        但底下的 EROFS 分区一字未动：
+#          · 生效 —— HAL 读到的是改后的内容
+#          · 可逆 —— 删掉叠加文件即完全恢复，不用碰原分区
+#          · 可验证 —— 原文件还在，随时能对比
+#
+#  为什么不在运行时直接写 /vendor：
+#        magic mount 的叠加层在部分机型/部分分区上是 tmpfs 可写的，
+#        但重启即失效；而直接写 EROFS 会失败。所以正确做法是
+#        预先把改好的文件放进模块目录，交给 Magisk 下次开机挂载。
+#
+#  代价：需要重启一次才生效（叠加发生在启动阶段，无法热插拔）。
+#
+#  用法：
+#    xcam-overlay build       按当前档位生成叠加层（幂等，可反复执行）
+#    xcam-overlay list        查看叠加层里有哪些文件与改动
+#    xcam-overlay clear       清除叠加层（下次开机即恢复原状）
+#    xcam-overlay diff <路径> 对比叠加文件与原文件的差异
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+XC_STAGE="runtime"
+export XC_STAGE
+XC_LOG="$MODDIR/run/xcam.log"
+export XC_LOG
+
+[ -f "$MODDIR/system/bin/xcam_common.sh" ] || {
+	printf '错误: 找不到 xcam_common.sh，模块可能安装不完整\n'
+	exit 1
+}
+. "$MODDIR/system/bin/xcam_common.sh"
+. "$MODDIR/system/bin/xcam_apply.sh"
+xc_conf_init
+
+# 叠加层的根：Magisk 会把这个目录下的结构叠加到真实路径
+OVERLAY_ROOT="$MODDIR/system/vendor"
+
+overlay_path_of() {
+	# /vendor/etc/camera/x.txt -> <OVERLAY_ROOT>/etc/camera/x.txt
+	# （Magisk 的 system/vendor 叠加对应真实的 /vendor）
+	_p="$1"
+	case "$_p" in
+		/vendor/*)   printf '%s%s' "$OVERLAY_ROOT" "${_p#/vendor}" ;;
+		/odm/*)      printf '%s%s' "$OVERLAY_ROOT" "${_p#/odm}" ;;
+		/system/*)   printf '%s%s' "$OVERLAY_ROOT" "${_p#/system}" ;;
+		*)           printf '' ;;
+	esac
+}
+
+# ---------------------------------------------------------------------------
+# 生成叠加层
+# ---------------------------------------------------------------------------
+cmd_build() {
+	_prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
+	[ -z "$_prof" ] && _prof="$(cat "$MODDIR/run/applied.conf" 2>/dev/null | grep '^ACTIVE_PROFILE=' | cut -d= -f2)"
+	if [ -z "$_prof" ]; then
+		_prof="$(xc_best_profile)"
+		printf '未找到已应用的档位，改用推荐档: %s\n' "$_prof"
+	fi
+	_ov="$MODDIR/profiles/$_prof/overrides.list"
+	[ -f "$_ov" ] || { printf '错误: 档位不存在: %s\n' "$_prof"; exit 1; }
+
+	printf '== 生成叠加层 ==\n'
+	printf '档位: %s\n' "$_prof"
+
+	if [ "$(xc_conf ENABLE_XML true)" != "true" ]; then
+		printf '⚠ ENABLE_XML=false，配置文件补丁已关闭，不生成叠加层。\n'
+		printf '  （属性注入不受影响，仍会生效）\n'
+		exit 0
+	fi
+
+	_n_file=0; _n_skip=0; _n_new=0
+	while IFS= read -r _line; do
+		case "$_line" in ''|'#'*) continue ;; esac
+		_kind="${_line%%|*}"
+		[ "$_kind" = "file" ] || continue
+
+		_rest="${_line#*|}"
+		_dir="${_rest%%|*}"; _rest="${_rest#*|}"
+		_glob="${_rest%%|*}"; _rest="${_rest#*|}"
+		_key="${_rest%%|*}"; _val="${_rest#*|}"
+
+		for _f in "$_dir"/$_glob; do
+			# 原文件不存在时，Magisk 叠加仍可创建新文件 —— 这对
+			# "厂商没提供 camxoverridesettings.txt 但 HAL 会读"的
+			# 情况很有用，所以这里不跳过，而是新建。
+			_dst="$(overlay_path_of "$_f")"
+			if [ -z "$_dst" ]; then
+				printf '  ⚠ 无法映射到叠加路径，跳过: %s\n' "$_f"
+				_n_skip=$((_n_skip + 1))
+				continue
+			fi
+
+			mkdir -p "$(dirname "$_dst")" 2>/dev/null
+
+			# 幂等：叠加层里已存在就基于它改，不存在就从原文件拷一份
+			if [ ! -f "$_dst" ]; then
+				if [ -f "$_f" ]; then
+					cp -f "$_f" "$_dst" 2>/dev/null || {
+						printf '  ✗ 拷贝失败: %s\n' "$_f"
+						_n_skip=$((_n_skip + 1))
+						continue
+					}
+				else
+					# 原文件不存在：新建一个只含我们要写的键的文件
+					: > "$_dst"
+					_n_new=$((_n_new + 1))
+				fi
+			fi
+
+			# 就地改值（与 apply 引擎同样的三种格式识别）
+			_tmp="$_dst.xcam.tmp"
+			if grep -qE "name=\"${_key}\"" "$_dst" 2>/dev/null; then
+				sed -E "s#(name=\"${_key}\"[^>]*value=\")[^\"]*#\1${_val}#" "$_dst" > "$_tmp" 2>/dev/null
+			elif grep -qE "^[[:space:]]*${_key}=" "$_dst" 2>/dev/null; then
+				sed -E "s#^[[:space:]]*${_key}=.*#${_key}=${_val}#" "$_dst" > "$_tmp" 2>/dev/null
+			else
+				case "$_dst" in
+					*.xml|*.json)
+						# XML/JSON 不追加键（会破坏结构），只报告
+						printf '  ⚠ %s 里没有键 %s，且 XML/JSON 不追加，跳过\n' "$(basename "$_dst")" "$_key"
+						rm -f "$_tmp"; _n_skip=$((_n_skip + 1)); continue
+						;;
+				esac
+				cp -f "$_dst" "$_tmp" 2>/dev/null
+				# 追加前查重，防止反复 build 堆积重复行
+				if tail -n 20 "$_dst" 2>/dev/null | grep -qE "^[[:space:]]*${_key}="; then
+					rm -f "$_tmp"; continue
+				fi
+				printf '\n%s=%s\n' "$_key" "$_val" >> "$_tmp"
+			fi
+
+			if [ -s "$_tmp" ]; then
+				mv -f "$_tmp" "$_dst" 2>/dev/null
+				printf '  ✅ %s : %s=%s\n' "$(basename "$_dst")" "$_key" "$_val"
+				_n_file=$((_n_file + 1))
+			else
+				# sed 无输出 = 该文件里没有这个键，保留原样
+				rm -f "$_tmp"
+				printf '  · %s : 无键 %s（未改动）\n' "$(basename "$_dst")" "$_key"
+			fi
+		done
+	done < "$_ov"
+
+	printf '\n'
+	if [ "$_n_file" -eq 0 ]; then
+		printf '结果: 没有产生任何叠加文件。\n'
+		printf '原因通常是：该档位的 file| 条目对应的文件在本机不存在，\n'
+		printf '或键不在文件里。跑 `xcam-scan keys` 看真实有哪些键。\n'
+		exit 0
+	fi
+
+	printf '结果: 生成 %s 处改动（其中新建文件 %s 个，跳过 %s 处）\n' "$_n_file" "$_n_new" "$_n_skip"
+	printf '叠加目录: %s\n' "$OVERLAY_ROOT"
+	printf '\n'
+	printf '⚠ 需要重启一次才生效 —— 叠加挂载发生在启动阶段，无法热生效。\n'
+	printf '  重启后原分区仍然只读未动，但 HAL 会读到叠加后的版本。\n'
+	printf '  想撤销：xcam-overlay clear 后重启。\n'
+	printf '\n'
+
+	# 确认模块目录在 Magisk 的挂载范围内
+	if [ -d "$MODDIR/system/vendor" ]; then
+		printf '✅ 叠加层位置正确（Magisk 会自动挂载 system/vendor 下的结构）\n'
+	else
+		printf '⚠ 未创建 system/vendor 目录，叠加不会生效\n'
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# 列出叠加层内容
+# ---------------------------------------------------------------------------
+cmd_list() {
+	if [ ! -d "$OVERLAY_ROOT" ]; then
+		printf '叠加层为空（还没生成过）。执行: xcam-overlay build\n'
+		return 0
+	fi
+	printf '== 叠加层内容 ==\n'
+	printf '目录: %s\n\n' "$OVERLAY_ROOT"
+	_n=0
+	find "$OVERLAY_ROOT" -type f 2>/dev/null | while IFS= read -r _f; do
+		_rel="${_f#$OVERLAY_ROOT}"
+		_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
+		# 原文件是否还在（能对比说明没破坏原分区）
+		_orig=""
+		case "$_rel" in
+			/etc/*) _orig="/vendor$_rel"; [ -f "$_orig" ] || _orig="/odm$_rel" ;;
+		esac
+		_origst="原文件不存在"
+		[ -n "$_orig" ] && [ -f "$_orig" ] && _origst="原文件仍在: $_orig"
+		printf '  %-46s %6s B   %s\n' "$_rel" "$_sz" "$_origst"
+	done
+	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
+	printf '\n共 %s 个叠加文件\n' "$_n"
+}
+
+# ---------------------------------------------------------------------------
+# 清除叠加层
+# ---------------------------------------------------------------------------
+cmd_clear() {
+	if [ ! -d "$OVERLAY_ROOT" ]; then
+		printf '叠加层本来就是空的。\n'
+		return 0
+	fi
+	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
+	rm -rf "$OVERLAY_ROOT" 2>/dev/null
+	printf '已清除叠加层（%s 个文件）。\n' "$_n"
+	printf '⚠ 需要重启后原配置才真正恢复（叠加挂载在启动时建立）。\n'
+}
+
+# ---------------------------------------------------------------------------
+# 对比某个叠加文件与原文件
+# ---------------------------------------------------------------------------
+cmd_diff() {
+	_rel="$1"
+	[ -n "$_rel" ] || { printf '用法: xcam-overlay diff <相对路径，如 etc/camera/x.txt>\n'; return 1; }
+	# 只接受相对路径，防止穿越
+	case "$_rel" in
+		/*|*..*) printf '拒绝: 只接受不含 .. 的相对路径\n'; return 1 ;;
+	esac
+	_new="$OVERLAY_ROOT/$_rel"
+	[ -f "$_new" ] || { printf '叠加层里没有: %s\n' "$_new"; return 1; }
+	_old=""
+	for _c in "/vendor/$_rel" "/odm/$_rel" "/system/$_rel"; do
+		[ -f "$_c" ] && { _old="$_c"; break; }
+	done
+	if [ -z "$_old" ]; then
+		printf '原文件不存在（这是叠加层新建的文件），内容如下:\n\n'
+		cat "$_new"
+		return 0
+	fi
+	printf '原文件 : %s\n叠加文件: %s\n\n' "$_old" "$_new"
+	if command -v diff >/dev/null 2>&1; then
+		diff -u "$_old" "$_new" && printf '（内容相同）\n'
+	else
+		printf '原文件行数: %s\n叠加文件行数: %s\n' \
+			"$(wc -l < "$_old" | tr -d ' ')" "$(wc -l < "$_new" | tr -d ' ')"
+	fi
+}
+
+case "${1:-}" in
+	build) shift; cmd_build "$@" ;;
+	list)  cmd_list ;;
+	clear) cmd_clear ;;
+	diff)  shift; cmd_diff "$@" ;;
+	*)
+		cat <<'EOF'
+xcam-overlay —— 用 Magisk magic mount 叠加厂商配置文件
+
+  xcam-overlay build        按当前档位生成叠加层（可反复执行，幂等）
+  xcam-overlay list         查看叠加层内容
+  xcam-overlay clear        清除叠加层（重启后恢复原状）
+  xcam-overlay diff <路径>  对比叠加文件与原文件
+
+为什么需要它：/vendor 通常是 EROFS 只读，直接改原文件会失败。
+叠加挂载让 HAL 读到改后的内容，而底下的原分区一字未动 ——
+既生效又可逆。代价是需要重启一次。
+EOF
+		exit 2
+		;;
+esac

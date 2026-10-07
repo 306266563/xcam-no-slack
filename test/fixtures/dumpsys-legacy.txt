@@ -1,0 +1,16 @@
+Device 0 information:
+    Facing: Back
+    Available apertures: [1.75]
+    Available focal lengths: [3.94]
+    Physical size: 5.64x4.23
+    Pixel array size: 4032x3024
+    Sensitivity range: [100 12800]
+    Hardware level: FULL
+Device 1 information:
+    Facing: Front
+    Available apertures: [2.2]
+    Available focal lengths: [3.5]
+    Physical size: 3.6x2.7
+    Pixel array size: 2560x1920
+    Sensitivity range: [100 3200]
+    Hardware level: LEGACY

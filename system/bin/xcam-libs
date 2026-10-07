@@ -1,0 +1,286 @@
+#!/system/bin/sh
+# ============================================================================
+#  xcam-libs —— 相机 HAL 库清点与替换风险评估
+#
+#  【先说清楚为什么这个工具是"评估"而不是"自动替换"】
+#
+#   1. "最优 so 库"不存在于任何可验证的来源。厂商相机库是闭源、按
+#      「机型 + SoC + Android 大版本 + 固件版本」单独编译的，没有公开仓库
+#      提供"某机型最优库"。唯一来源是从另一版固件提取 —— 而那是为别的
+#      机型/别的 sensor 标定编译的。
+#
+#   2. 换库不会提升画质。 决定噪点/影调/色彩的 tuning 参数不在 .so 里，
+#      它们在独立参数表里（高通 tuning bin、MTK dwp）。换库只换代码逻辑，
+#      参数还对不上，结果通常更差。
+#
+#   3. 后果是变砖级别。相机 HAL 与内核驱动、固件 blob、ABI 版本强绑定，
+#      不匹配的典型表现：相机打不开、开机卡 logo、bootloop。
+#
+#   所以本工具做的是：把本机库清点出来、记录指纹、并在替换前给出
+#   依赖与 ABI 层面的风险判定。替换与否由你决定，工具不代劳。
+#
+#  用法：
+#    xcam-libs                清点本机相机 HAL 库
+#    xcam-libs check <文件>   评估某个库文件替换的风险
+#    xcam-libs list           只看会被模块考虑替换的路径
+# ============================================================================
+
+# 定位模块目录：验证 module.prop + 逐级向上找。
+# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
+# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
+	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
+	[ -n "$_d" ] || _d="$PWD"
+	_n=0
+	while [ -n "$_d" ] && [ "$_d" != "/" ] && [ "$_n" -lt 8 ]; do
+		if [ -f "$_d/module.prop" ]; then MODDIR="$_d"; break; fi
+		_d="${_d%/*}"
+		_n=$((_n + 1))
+	done
+	unset _d _n
+fi
+[ -f "$MODDIR/module.prop" ] || MODDIR="/data/adb/modules/xcam_no_slack"
+export MODDIR
+XC_STAGE="runtime"
+export XC_STAGE
+XC_LOG="$MODDIR/run/xcam.log"
+export XC_LOG
+
+if [ -f "$MODDIR/system/bin/xcam_common.sh" ]; then
+	. "$MODDIR/system/bin/xcam_common.sh"
+	xc_conf_init 2>/dev/null
+fi
+
+# 相机 HAL / 算法库所在的候选目录（按重要性）
+lib_dirs() {
+	cat <<'EOF'
+/vendor/lib64/hw
+/vendor/lib64
+/odm/lib64/hw
+/odm/lib64
+/vendor/lib/hw
+/vendor/lib
+EOF
+}
+
+# 与相机直接相关的库文件名模式
+lib_patterns() {
+	cat <<'EOF'
+camera.*
+libcamx*
+libchi*
+libmtkcam*
+libmmcamera*
+libQCamera*
+libsnpe*
+libarcsoft*
+libais*
+libimage*
+libtuning*
+libengine*
+libAlgo*
+libdepth*
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# ELF 基础信息（不依赖 readelf，直接读文件头字节）
+# ---------------------------------------------------------------------------
+elf_info() {
+	_f="$1"
+	[ -f "$_f" ] || { printf 'missing'; return; }
+	# ELF 头布局（小端）：
+	#   [0-3]   magic 7f 45 4c 46
+	#   [4]     class：01=32位 02=64位
+	#   [5]     data ：01=小端
+	#   [18-19] e_machine（小端两字节）
+	# ⚠ 字节序极易搞错：小端下 e_machine 是 "低字节 高字节"。
+	#   我第一版按 "高字节低字节" 拼，结果把 AArch64 判成 0x00b7 匹配不上，
+	#   会让合法库被误判为架构不匹配而拒绝。所以这里直接取两个字节分别比。
+	_h="$(od -An -tx1 -N 20 -v "$_f" 2>/dev/null | tr -d ' \n')"
+	[ -z "$_h" ] && { printf 'unknown'; return; }
+
+	_magic="$(printf '%s' "$_h" | cut -c1-8)"
+	[ "$_magic" != "7f454c46" ] && { printf 'not-elf'; return; }
+
+	_class="$(printf '%s' "$_h" | cut -c9-10)"       # 02 = 64位
+	_b18="$(printf '%s' "$_h" | cut -c37-38)"        # e_machine 低字节
+	_b19="$(printf '%s' "$_h" | cut -c39-40)"        # e_machine 高字节
+
+	case "${_b18}${_b19}" in
+		b700) _mach="AArch64" ;;
+		2800) _mach="ARM" ;;
+		3e00) _mach="x86-64" ;;
+		*)    _mach="machine:${_b18}${_b19}" ;;
+	esac
+	case "$_class" in
+		02) _bits="64位" ;;
+		01) _bits="32位" ;;
+		*)  _bits="?" ;;
+	esac
+	printf '%s/%s' "$_mach" "$_bits"
+}
+
+# 从 ELF 的 .dynstr 里粗取 SONAME 与 NEEDED（grep 可见字符串，够用）
+elf_needed() {
+	_f="$1"
+	[ -f "$_f" ] || return
+	# 抽前 512KB 里的字符串，找 .so 名字
+	od -An -c -N 524288 -v "$_f" 2>/dev/null \
+		| tr -s ' ' '\n' \
+		| grep -oE 'lib[A-Za-z0-9_]+\.so[0-9.]*' 2>/dev/null \
+		| sort -u | head -n 14
+}
+
+cmd_list_all() {
+	printf '== 本机相机 HAL / 算法库清点 ==\n\n'
+	printf '设备: %s %s  ABI=%s\n' \
+		"$(getprop ro.product.brand 2>/dev/null)" \
+		"$(getprop ro.product.model 2>/dev/null)" \
+		"$(getprop ro.product.cpu.abi 2>/dev/null)"
+	printf '平台: %s  →  %s\n\n' "$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series 2>/dev/null)"
+
+	_total=0
+	for _d in $(lib_dirs); do
+		[ -d "$_d" ] || continue
+		_hit=0
+		for _pat in $(lib_patterns); do
+			for _f in "$_d"/$_pat; do
+				[ -f "$_f" ] || continue
+				case "$_f" in *.so|*.so.*) ;; *) continue ;; esac
+				# 跳过软链（取真实文件即可，避免重复计数）
+				[ -L "$_f" ] && continue
+				if [ "$_hit" = "0" ]; then
+					printf '[%s]  挂载=%s  可写=%s\n' "$_d" \
+						"$(xc_mount_opts "$_d" 2>/dev/null)" \
+						"$(xc_can_write "$_d" 2>/dev/null && printf yes || printf no)"
+					_hit=1
+				fi
+				_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
+				_kb=$((_sz / 1024))
+				[ "$_kb" -lt 8 ] && continue
+				_sha=""
+				if command -v sha256sum >/dev/null 2>&1; then
+					_sha="$(sha256sum "$_f" 2>/dev/null | cut -c1-12)"
+				elif command -v busybox >/dev/null 2>&1; then
+					_sha="$(busybox sha256sum "$_f" 2>/dev/null | cut -c1-12)"
+				fi
+				printf '  %-42s %7s KB  %-14s %s\n' "$(basename "$_f")" "$_kb" "$(elf_info "$_f")" "$_sha"
+				_total=$((_total + 1))
+			done
+		done
+		[ "$_hit" = "1" ] && printf '\n'
+	done
+	printf '共 %s 个库文件\n\n' "$_total"
+	printf '说明：上面的 sha256 前 12 位是"指纹"。以后若怀疑厂商更新过相机栈，\n'
+	printf '      跑 xcamctl sig 对比即可 —— 那比逐个文件看大小可靠。\n\n'
+}
+
+# ---------------------------------------------------------------------------
+# 替换风险评估
+# ---------------------------------------------------------------------------
+cmd_check() {
+	_new="$1"
+	[ -n "$_new" ] || { printf '用法: xcam-libs check <库文件路径>\n'; return 1; }
+	[ -f "$_new" ] || { printf '文件不存在: %s\n' "$_new"; return 1; }
+
+	_base="$(basename "$_new")"
+	printf '== 替换风险评估 ==\n\n'
+	printf '候选文件: %s\n' "$_new"
+	printf '大小    : %s KB\n' "$(( $(wc -c < "$_new" 2>/dev/null | tr -d ' ') / 1024 ))"
+	printf '架构    : %s\n' "$(elf_info "$_new")"
+	printf '指纹    : %s\n\n' "$(command -v sha256sum >/dev/null 2>&1 && sha256sum "$_new" 2>/dev/null | cut -c1-16)"
+
+	# 1) 架构必须与本机 ABI 一致 —— 这一条不满足，装上必崩
+	_abi="$(getprop ro.product.cpu.abi 2>/dev/null)"
+	_mine="$(elf_info "$_new")"
+	case "$_abi" in
+		arm64*) _want="AArch64/64位" ;;
+		armeabi*) _want="ARM/32位" ;;
+		x86_64*) _want="x86-64/64位" ;;
+		*) _want="" ;;
+	esac
+	printf '▶ 架构校验\n'
+	if [ -n "$_want" ] && [ "$_mine" = "$_want" ]; then
+		printf '  ✅ 与本机 ABI 一致（%s）\n' "$_mine"
+	else
+		printf '  ❌ 不匹配！本机 %s 需要 %s，此文件是 %s\n' "$_abi" "${_want:-?}" "$_mine"
+		printf '     装上必定无法加载（相机打不开或开机异常），不要替换。\n'
+	fi
+
+	# 2) 与本机同名库对比
+	printf '\n▶ 与本机同名库对比\n'
+	_found=""
+	for _d in $(lib_dirs); do
+		[ -f "$_d/$_base" ] && { _found="$_d/$_base"; break; }
+	done
+	if [ -z "$_found" ]; then
+		printf '  ℹ 本机没有同名库。这通常意味着：\n'
+		printf '     · 机型不对（该库属于别的 SoC 世代），或\n'
+		printf '     · 文件名写错了\n'
+		printf '     若强行放进系统目录，它不会被任何程序加载 —— 白忙一场。\n'
+	else
+		_sz1=$(wc -c < "$_found" 2>/dev/null | tr -d ' ')
+		_sz2=$(wc -c < "$_new" 2>/dev/null | tr -d ' ')
+		printf '  本机: %s  %s KB  %s\n' "$_found" "$((_sz1 / 1024))" "$(elf_info "$_found")"
+		if [ "$_sz1" = "$_sz2" ]; then
+			printf '  ⚠ 大小完全相同 —— 请确认你换的到底是不是同一个文件\n'
+		else
+			printf '  大小差异: %s KB vs %s KB\n' "$((_sz1 / 1024))" "$((_sz2 / 1024))"
+		fi
+
+		# 3) 依赖库是否本机都有 —— 缺依赖是"装了打不开"的主要原因
+		printf '  ▶ 依赖检查（此文件引用的其它 .so 是否本机都有）\n'
+		_missing=""
+		for _dep in $(elf_needed "$_new"); do
+			case "$_dep" in
+				"$_base") continue ;;
+			esac
+			_ok=0
+			for _d2 in $(lib_dirs); do
+				[ -e "$_d2/$_dep" ] && { _ok=1; break; }
+			done
+			[ "$_ok" = "0" ] && _missing="$_missing $_dep"
+		done
+		if [ -z "$_missing" ]; then
+			printf '    ✅ 引用的库本机都能找到\n'
+		else
+			printf '    ❌ 以下依赖在本机缺失：%s\n' "$_missing"
+			printf '       缺依赖 = 加载失败 = 相机打不开。这是换库最常见的失败原因。\n'
+		fi
+	fi
+
+	# 4) 无法验证、但必须由人判断的部分
+	printf '\n▶ 工具无法替你判断的部分（这些才是决定性因素）\n'
+	printf '  · 这个库是为哪颗 sensor 标定的？参数表在独立文件里，\n'
+	printf '    库与参数表不配套时，结果通常比原厂更差。\n'
+	printf '  · 它与内核驱动、固件 blob 的版本是否配套？（换库不换驱动经常不兼容）\n'
+	printf '  · 来源是否可信？（本工具不做签名校验，因为厂商库本就没有公开签名）\n'
+	printf '\n'
+	printf '▶ 如果仍要替换（风险自担）\n'
+	printf '  1) 先留底：xcamctl diag\n'
+	printf '  2) 把文件放进模块的 local/ 目录\n'
+	printf '  3) 在 device-<你的代号>/overrides.list 里加：\n'
+	printf '       copy|你的文件名|<目标绝对路径>\n'
+	printf '  4) 开启该能力：xcamctl set ENABLE_LIB true\n'
+	printf '  5) 重启。开不了机就进恢复模式删掉 local/ 下那个文件\n'
+	printf '\n'
+	printf '  ⚠ 明说：本模块不提供、也不推荐任何"优化版相机库"。\n'
+	printf '    不是因为保守，而是前面三个事实决定了这件事没有可靠的做法。\n'
+}
+
+case "${1:-}" in
+	list)  cmd_list_all ;;
+	check) shift; cmd_check "$@" ;;
+	*)
+		printf 'xcam-libs —— 相机 HAL 库清点与替换风险评估\n\n'
+		printf '  xcam-libs                清点本机相机 HAL / 算法库\n'
+		printf '  xcam-libs check <文件>   评估某个库文件替换的风险\n'
+		printf '  xcam-libs list           同第一个\n\n'
+		printf '为什么是"评估"而不是"自动替换"：\n'
+		printf '  · 决定画质的 tuning 参数不在 .so 里，换库不提升画质\n'
+		printf '  · 相机库按机型单独编译，跨机型替换会崩（变砖级别）\n'
+		printf '  · 不存在可信的"最优库"来源\n'
+		printf '详见 README「关于替换 so 库」一节。\n'
+		;;
+esac

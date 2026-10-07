@@ -1,0 +1,35 @@
+# ============================================================================
+#  逐条验证区（默认关闭）
+#
+#  为什么默认不开：这些项会改变成像策略，效果与代价都因机型而异。
+#  正确用法是一次只放开一条，用 xcam-iso 固定 ISO/快门做前后对比，
+#  有效再放开下一条。
+#
+#  放开前先跑：xcamctl scan keys
+#  确认该键在你机器上真实存在 —— 写了不存在的键不会报错，只会静默失效。
+#
+#  注：技术①②③（降 HAL 开销 / 多帧降噪 / 管线性能）已由父档 _base-qcom
+#      提供，此处不必重复声明。
+# ============================================================================
+
+# [1] 零延迟快门（抓拍成功率）
+#     ⚠ 部分平台上 ZSL 与 MFNR 互斥，先只开一个做对比。
+# file|/vendor/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
+
+# [2] EIS 边距（0.4 常为默认）
+#     调小 = 裁切更少、视角更广；调大 = 防抖更稳。与成像质量无关。
+# prop-if-exists|persist.vendor.camera.eisv2margin|0.3
+# prop-if-exists|persist.vendor.camera.eisv3margin|0.3
+
+# [3] AdvancedCameraUsecase
+#     ⚠ 改动面最大，可能直接导致相机黑屏/闪退。
+#     务必先 xcamctl diag 留底，改坏立刻 xcamctl rollback。
+# prop-if-exists|persist.vendor.camera.overrideUseAdvancedUsecase|1
+
+# ============================================================================
+#  调参验证（临时打开，验证完注释回去）
+# file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
+# file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
+# file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|6000
+# file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|550000
+# ============================================================================

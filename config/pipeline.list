@@ -1,0 +1,101 @@
+# ============================================================================
+#  相机处理管线算法清单
+#
+#  来源：小米 MIX 2S（polaris / sdm845）出厂 Android 17 固件
+#        vendor 分区实测提取（vendor.img -> ext4）
+#        路径 /vendor/lib/camera/components/ 与 /vendor/lib/
+#
+#  ⚠ 这是一台机器的实测结果，不是所有机型都长这样。
+#    不同世代（888 / 8Gen1 / 8Gen3 / 至尊版）节点会增减，
+#    MTK 机型走的完全是另一套（mtkcam/Imagiq，没有这些 .so）。
+#    所以本表用来回答"管线里可能有什么"，不承诺"你的机器一定有"。
+#
+#  ⚠ 本表只读。模块不改这些文件（.so 是编译好的算法，
+#    改它需要 schema，而厂商不公开 —— 详见 README「能碰什么」）。
+#    列在这里的价值是：让你分清"算法本身"和"算法的运行条件"，
+#    后者才是本模块的作用域。
+#
+#  格式：功能|节点或库|说明|模块能否影响
+#    功能        多帧 / 降噪 / 夜景 / 解析力 / HDR / 防抖 / 3A / 人像 / 辅助
+#    模块能否影响 能（间接）  = 通过改配置数值影响它的运行条件
+#                 不能        = 编译进 .so 的算法本体，碰不到
+# ============================================================================
+
+# ---- 多帧合成：夜景降噪与解析力的核心 ----
+# 这条链路决定"一张照片由几帧合成"。帧数多 -> 随机噪声按 1/√N 下降、有效细节上升。
+多帧|com.arcsoft.node.capturefusion.so|拍摄融合节点：把连拍的多帧对齐后合成（多帧合成的执行者）|不能
+多帧|com.qti.node.swregistration.so|软件配准：帧间位移对齐。对齐失败 -> 合成变糊|不能
+多帧|libarcsoft_supernight.so|超级夜景算法库（3.5 MB）|不能
+多帧|morpho_lowlight4.0.xml|Morpho 低光算法配置：按 摄像头×ISO 给出 mergenumber（帧数由它决定）|能
+
+# ---- 降噪：分类别，分别有各自的可调参数 ----
+降噪|morpho_lowlight4.0.xml|亮度降噪 y_nr_level / 色度降噪 c_nr_level / 亮噪点抑制 spike_noise_level|能
+降噪|com.arcsoft.node.superlowlight.so|ArcSoft 超低光节点（夜间专用降噪通路）|不能
+降噪|libarcsoft_low_light_hdr.so|低光 HDR 库（3.0 MB）：暗部提亮与降噪联合处理|不能
+降噪|com.qti.stats.awbwrapper.so|AWB 包装：色噪与白平衡耦合，色噪处理受它影响|不能
+
+# ---- 夜景 ----
+夜景|libarcsoft_supernight.so|超级夜景（多帧 + 降噪 + 影调）|不能
+夜景|com.arcsoft.node.superlowlight.so|超低光节点：夜景模式的调度入口|不能
+夜景|morpho_lowlight4.0_adrc_high.xml|HDR-ADRC 变体配置（高动态场景用）|能
+夜景|morpho_lowlight4.0_adrc_high_1.xml|HDR-ADRC 变体配置（第二份）|能
+
+# ---- 解析力 / 清晰度 ----
+解析力|morpho_lowlight4.0.xml|sharpness 锐化强度（实测主摄=0 关闭、前置=100 满值）|能
+解析力|morpho_lowlight4.0.xml|sharpness_thres 锐化触发阈值（调高=更难触发=更不锐）|能
+解析力|com.qti.node.sr.so|Super Resolution 超分辨率节点|不能
+解析力|com.qti.node.gpu.so|GPU 处理节点：部分锐化/降噪在 GPU 上跑|不能
+
+# ---- HDR / 动态范围 ----
+HDR|com.arcsoft.node.hdr.so|HDR 合成节点|不能
+HDR|com.arcsoft.node.hdrchecker.so|HDR 场景判定：决定这次要不要走 HDR|不能
+HDR|libarcsoft_high_dynamic_range.so|HDR 算法库（4.0 MB）|不能
+
+# ---- 防抖 ----
+防抖|com.qti.node.eisv2.so|高通 EIS v2 电子防抖节点|不能
+防抖|com.qti.node.eisv3.so|高通 EIS v3 电子防抖节点|不能
+防抖|com.vidhance.node.eis.so|Vidhance 第三方防抖（部分机型视频用）|不能
+防抖|com.qti.stats.pdlib.so|PDAF 相位对焦库：防抖与对焦共用传感器数据|不能
+
+# ---- 3A（自动曝光/对焦/白平衡）：决定成片基调 ----
+3A|com.qti.stats.aec.so|自动曝光控制（AEC）：曝光收敛快慢影响"忽明忽暗"|不能
+3A|com.qti.stats.awb.so|自动白平衡（AWB）：色彩还原的核心|不能
+3A|com.qti.stats.af.so|自动对焦（AF）|不能
+3A|com.qti.stats.afd.so|自动闪烁检测（AFD）：日光灯下防频闪条纹|不能
+3A|com.qti.stats.asd.so|自动场景检测（ASD）：识别场景后切换参数组|不能
+3A|com.qti.stats.pdlibsony.so|Sony 传感器 PDAF 专用库|不能
+3A|camxoverridesettings.txt|CamX 覆盖设置：numPCRsBeforeStreamOn / statsProcessingSkipFactor 等 27 键|能
+
+# ---- 人像 / 辅助 ----
+人像|com.arcsoft.node.capturebokeh.so|拍摄后虚化（景深合成）|不能
+人像|com.arcsoft.node.realtimebokeh.so|实时预览虚化|不能
+人像|com.xiaomi.node.mibokeh.so|小米虚化节点|不能
+人像|libarcsoft_portrait_lighting.so|人像光效库（15 MB）|不能
+人像|com.arcsoft.node.skinbeautifier.so|美颜节点|不能
+辅助|com.qti.node.watermark.so|水印合成（4.9 MB，最大节点之一）|不能
+辅助|com.qti.node.xiaomigenderage.so|性别年龄识别（美颜参数选择用）|不能
+辅助|com.mi.node.aiasd.so|小米 AI 场景检测|不能
+辅助|com.qti.hvx.binning.so|HVX(DSP) 像素合并：用 DSP 做 binning 降低读出噪声|不能
+辅助|com.qti.hvx.addconstant.so|HVX 常量叠加（黑电平校正类）|不能
+辅助|fdconfigpreview.bin|人脸检测配置（预览）|不能
+辅助|fdconfigvideo.bin|人脸检测配置（录像）|不能
+
+# ============================================================================
+#  从这份清单能读出的三个结论
+#
+#  ① 降噪和解析力是一对矛盾，且都在同一份配置里
+#       morpho_lowlight4.0.xml 同时管 y_nr_level（降噪强度）
+#       和 sharpness（锐化强度）。降噪调高 -> 细节被抹 -> 锐化再高也救不回来。
+#       所以"只抬高不降低"的语义在这里很重要：不要为了锐度去降噪。
+#
+#  ② 多帧是唯一能同时改善「降噪」和「解析力」的手段
+#       capturefusion + swregistration 把 N 帧对齐合成：
+#         噪声 ~1/√N 下降，而真实细节被保留甚至增强
+#       这不是"调参数调出来的效果"，是统计意义上的必然。
+#       代价：拍摄时间变长、会动的题材更容易糊。
+#
+#  ③ 算法本体（37 个 .so）模块一个也碰不到
+#       它们是编译好的机器码，改它需要 schema，厂商不公开。
+#       模块能碰的只有「配置数值」—— 也就是上面标"能"的那 6 行。
+#       这不是能力不足，是架构边界：模块在拍照管线之外。
+# ============================================================================

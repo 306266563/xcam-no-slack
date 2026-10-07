@@ -1,0 +1,1 @@
+com.android.camera|6.0.0|600000

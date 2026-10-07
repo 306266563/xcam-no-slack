@@ -1,0 +1,10 @@
+# 构建产物
+dist/
+rust/target/
+rust/out/
+# 本机运行时数据
+run/
+local/
+# 临时
+*.tmp
+*.bak

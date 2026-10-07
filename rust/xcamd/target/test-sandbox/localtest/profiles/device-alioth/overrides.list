@@ -1,0 +1,4 @@
+# 测试档位
+file|C:/Users/1/Documents/deepseek-harness/default-workspace/xcam-isp/rust/xcamd/target/test-sandbox/localtest/fakeroot/vendor/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
+file|C:/Users/1/Documents/deepseek-harness/default-workspace/xcam-isp/rust/xcamd/target/test-sandbox/localtest/fakeroot/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
+file|C:/Users/1/Documents/deepseek-harness/default-workspace/xcam-isp/rust/xcamd/target/test-sandbox/localtest/fakeroot/vendor/etc/camera|camxoverridesettings.txt|someVendorKey|xyz
