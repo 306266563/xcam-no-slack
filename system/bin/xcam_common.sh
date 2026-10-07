@@ -610,42 +610,12 @@ xc_sensor_all() {
 			esac
 		done
 	done
-	# ②b 不经 dumpsys 的文件源
-	#
-	# 为什么需要这一步：MTK 的 dumpsys 完全不暴露 sensor 型号
-	#   （实测 xaga 8954 行全文搜 IMX/S5K/OV/GC/SC/HI：零命中）。
-	#   所以对 MTK 只能试这几个位置 —— 找到就报，找不到就如实说没有，
-	#   绝不拿"注册表猜的主摄型号"冒充"列出了全部 sensor"。
-	#
-	# 只扫小文本文件，不做全盘 grep（.so/.bin 二进制扫描太慢，
-	# 且会在低配机上拖住安装检测）。
-	for _p in /sys/bus/i2c/devices/*/name \
-	          /sys/class/video4linux/*/name \
-	          /proc/device-tree/model; do
-		[ -f "$_p" ] || continue
-		_hits="$(grep -ohiE "$_pat" "$_p" 2>/dev/null | sort -u)"
-		[ -n "$_hits" ] || continue
-		for _s in $_hits; do
-			_s="$(xc_sensor_strip_prefix "$_s")"
-			[ -n "$_s" ] || continue
-			case "$_out" in
-				*"|$_s|"*) ;;
-				*) _out="$_out|$_s|" ;;
-			esac
-		done
-	done
-	# 内核模块文件名（MTK sensor 驱动有时以 .ko 形式存在，名字带型号）
-	if [ -d /vendor/lib/modules ] || [ -d /lib/modules ]; then
-		_hits="$(ls -1 /vendor/lib/modules /lib/modules 2>/dev/null | grep -oiE "$_pat" | sort -u)"
-		for _s in $_hits; do
-			_s="$(xc_sensor_strip_prefix "$_s")"
-			[ -n "$_s" ] || continue
-			case "$_out" in
-				*"|$_s|"*) ;;
-				*) _out="$_out|$_s|" ;;
-			esac
-		done
-	fi
+	# 说明：这里刻意不扫 /sys/bus/i2c/devices/*/name、/proc/device-tree、
+	#   /vendor/lib/modules 这些位置。
+	#   曾加过一段去扫，结果把充电 IC 的 I2C 设备名 sc8561 / sc8551 当成了
+	#   sensor 型号报出来 —— 那两颗是南芯的充电芯片，不是摄像头。
+	#   I2C 上挂着大量非摄像头设备，按名字模式匹配根本分不清，
+	#   与其报假的，不如如实说"识别不出"。
 	# ③ 注册表兜底（只能给一颗 —— 主摄）
 	if [ -z "$_out" ]; then
 		_g="$(xc_sensor_guess 2>/dev/null)"
@@ -1170,6 +1140,13 @@ xc_cam_role_map() {
 			return tolower(_f[i]) "|" _a[i] "|" _fl[i] "|" _p[i] "|" _x[i]
 		}
 		# sensor 面积（宽 × 高）。读不到返回 0。
+		# 像素阵列的乘积 = 分辨率。用来区分微距（1~2MP）与超广角（8MP+）。
+		function res(i,   arr, k) {
+			if (dx[i] == "") return 0
+			k = split(dx[i], arr, " ")
+			if (k >= 2) return (arr[1] + 0) * (arr[2] + 0)
+			return 0
+		}
 		function area(p,   arr, k) {
 			k = split(p, arr, " ")
 			if (k >= 2 && arr[1] + 0 > 0 && arr[2] + 0 > 0) return arr[1] * arr[2]
@@ -1187,7 +1164,7 @@ xc_cam_role_map() {
 				seen[sig(i)] = 1
 				nd++
 				did[nd] = _id[i]; df[nd] = _f[i]; da[nd] = _a[i]; dfl[nd] = _fl[i]
-				dp[nd] = _p[i]
+				dp[nd] = _p[i]; dx[nd] = _x[i]
 			}
 			# ---- ② 主摄判定 ----
 			# 以 sensor 面积最大为准，面积读不到才退回"光圈最快"。
@@ -1229,7 +1206,15 @@ xc_cam_role_map() {
 				if (dfl[i] == mainfl && da[i] == da[mi]) {
 					printf "%s|主摄|%s|%s\n", did[i], dfl[i], da[i]
 				} else if (dfl[i] < mainfl * 0.7) {
-					printf "%s|超广角|%s|%s\n", did[i], dfl[i], da[i]
+					# 短焦 + 极低分辨率 = 微距/辅助，不是超广角。
+					# 实测（xaga）：id 2 是 1600×1200 = 1.9MP，被判成超广角；
+					# 而真正的超广角是 id 3（3264×2448 = 8MP）。
+					# 判据用分辨率而不是焦距：两者焦距都远短于主摄，
+					# 只有分辨率能把"微距"和"超广角"分开。
+					if (res(i) > 0 && res(i) < 3000000)
+						printf "%s|微距（辅助）|%s|%s\n", did[i], dfl[i], da[i]
+					else
+						printf "%s|超广角|%s|%s\n", did[i], dfl[i], da[i]
 				} else if (dfl[i] > mainfl * 1.15) {
 					printf "%s|长焦|%s|%s\n", did[i], dfl[i], da[i]
 				} else {
@@ -1411,9 +1396,24 @@ xc_camera_list() {
 		_dump="$(dumpsys media.camera 2>/dev/null)"
 	fi
 	_out="$(printf '%s\n' "$_dump" | awk '
+		# 数值格式化：dumpsys 给的是 float32 原始值，直接打印会得到
+		# 1.88999999 / 5.42999983 这种 —— 看着像坏了。
+		# 统一round到 2 位小数，在解析层做，所有消费者
+		# （xcamctl cams / xcam-night / 角色映射）一起受益。
+		function r2(x) {
+			if (x == "") return ""
+			return sprintf("%.2f", x + 0)
+		}
+		# "7.40000010 5.59999990" -> "7.40 5.60"（保留两个数，不合并）
+		function r2pair(s,   a, k) {
+			if (s == "") return ""
+			k = split(s, a, " ")
+			if (k >= 2) return sprintf("%.2f %.2f", a[1] + 0, a[2] + 0)
+			return r2(a[1])
+		}
 		function flush() {
 			if (!active) return
-			printf "%s|%s|%s|%s|%s|%s|%s|%s\n", id, face, ap, fl, psz, px, iso, lvl
+			printf "%s|%s|%s|%s|%s|%s|%s|%s\n", id, face, r2(ap), r2(fl), r2pair(psz), px, iso, lvl
 		}
 		# 显式 ID（一般出现在每个摄像头块里、Facing 之前）
 		/^[ \t]*Camera[ \t]+ID[ \t]*:/ {
@@ -1508,6 +1508,28 @@ xc_camera_list() {
 		/^[ \t]*Facing[ \t]*:/ { want = "" }
 		/^[ \t]*(Hardware level|Info supported hardware level)[ \t]*:/ {
 			v = $0; sub(/.*:[ \t]*/, "", v); if (lvl == "") lvl = v; next
+		}
+		# android.info.supportedHardwareLevel 是数值枚举，值在下一行：
+		#     android.info.supportedHardwareLevel (150000): byte[1]
+		#       [3 ]
+		# 实测设备用这个格式（不是 "Hardware level: LIMITED" 文本），
+		# 所以之前那一栏全是 "?"。数值映射按 Android 官方定义。
+		/^[ \t]*android\.info\.supportedHardwareLevel[ \t]*\(/ {
+			wantlvl = 1
+			next
+		}
+		wantlvl && /^[ \t]*\[[ \t]*[0-9]+[ \t]*\]/ {
+			v = $0; sub(/^[ \t]*\[[ \t]*/, "", v); sub(/[ \t]*\].*$/, "", v)
+			name = ""
+			if (v == "0") name = "LIMITED"
+			else if (v == "1") name = "FULL"
+			else if (v == "2") name = "LEGACY"
+			else if (v == "3") name = "LEVEL_3"
+			else if (v == "4") name = "EXTERNAL"
+			else name = "级别 " v
+			if (lvl == "") lvl = name
+			wantlvl = 0
+			next
 		}
 		END { flush() }
 	')"

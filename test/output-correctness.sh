@@ -115,11 +115,29 @@ fi
 # ---------------------------------------------------------------------------
 # A2. 底尺寸/像素是两个数，中间空格必须保留（不能被 tr -d ' ' 粘连）
 # ---------------------------------------------------------------------------
-if printf '%s' "$_out" | grep -q '7\.40000010 5\.59999990'; then
-	ok "底尺寸保留宽×高两个数（未被粘连）"
+if printf '%s' "$_out" | grep -q '7\.40 5\.60'; then
+	ok "底尺寸已round且保留两个数（7.40 5.60）"
 else
 	bad "底尺寸格式错 —— 宽高被粘在一起了"
 	printf '%s\n' "$_out" | grep '底尺寸' | head -2 | while IFS= read -r l; do printf '         %s\n' "$l"; done
+fi
+# 小数精度：float32 原始值不能原样显示（真机反馈：f/1.88999999 像坏了）
+if printf '%s' "$_out" | grep -q '1\.88999999'; then
+	bad "光圈仍是 float32 原始精度（应显示 1.89）"
+else
+	ok "光圈已round到两位小数"
+fi
+if printf '%s' "$_out" | grep -q '5\.42999983'; then
+	bad "焦距仍是原始精度（应显示 5.43）"
+else
+	ok "焦距已round"
+fi
+# I2C 上挂着充电 IC 等非摄像头设备。曾扫 i2c 设备名，
+# 结果把 sc8561 / sc8551（南芯充电芯片）当成 sensor 报出来（真机实测）。
+if printf '%s' "$_out" | grep -qiE 'sc85[0-9]{2}'; then
+	bad "把充电 IC 当成 sensor 报出来了（sc85xx）"
+else
+	ok "未把非摄像头 I2C 设备误报为 sensor"
 fi
 if printf '%s' "$_out" | grep -q '4640 3472'; then
 	ok "像素阵列保留两个数"
