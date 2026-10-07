@@ -469,7 +469,7 @@ miro|Redmi K80 Pro|sm8750|qcom-8elite|flagship|OV50E|骁龙8至尊版
 pudding,nezha|Xiaomi 17|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5（SM8850-AC，SoC代号canoe/kaanapali）；⚠ 本世代尚无实地验证的参数，先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论
 pandora|Xiaomi 17 Pro|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
 popsicle|Xiaomi 17 Pro Max|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
-xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KHM2|天玑8100；走联发科Imagiq链（非CamX），dwp参数表闭源，画质参数改不了，本模块在此机型只提供诊断留证
+xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；走联发科Imagiq链（非CamX），dwp参数表闭源，画质参数改不了，本模块在此机型只提供诊断留证。注：本机型有两个版本且主摄不同 —— Note 11T Pro 是 64MP（S5KGW1），Pro+ 是 108MP（S5KHM2）；此处填销量更大的 Pro，实际以底尺寸反推为准
 EOF
 }
 
@@ -678,6 +678,43 @@ xc_sensor_strip_prefix() {
 			;;
 	esac
 	return 0
+}
+
+# ---------------------------------------------------------------------------
+# 按 sensor 底尺寸反推型号
+#
+# 为什么需要：联发科机型的 dumpsys 完全不暴露型号，厂商配置文件里也没有
+#   （实测 xaga 两万行 dumpsys 全文搜型号样式：零命中）。
+#   但 Camera2 一定报出每颗摄像头的底尺寸，而底尺寸 = 像素数 × 单像素尺寸，
+#   是型号的物理指纹 —— 拿它匹配就能给出候选型号，
+#   而且对任何机型都成立，不是照机型表猜的。
+#
+# 入参：宽 高（mm，可以是 "7.40" "5.60"）
+# 输出：候选型号（逗号分隔），找不到输出空
+# 容差：面积相对误差 8% 以内算匹配（实测各机型报的尺寸有轻微出入）
+# ---------------------------------------------------------------------------
+xc_sensor_by_size() {
+	_w="$1"; _h="$2"
+	case "$_w$_h" in ''|*[!0-9.]*) printf ''; return 0 ;; esac
+	_l="${MODDIR:-.}/config/sensor-sizes.list"
+	[ -f "$_l" ] || { printf ''; return 0; }
+	awk -F'|' -v w="$_w" -v h="$_h" '
+		BEGIN { target = w * h; best = 0; out = "" }
+		/^[ \t]*#/ || NF < 2 { next }
+		{
+			n = split($1, a, "x")
+			if (n != 2) next
+			area = (a[1] + 0) * (a[2] + 0)
+			if (area <= 0) next
+			# 相对误差
+			d = (area > target) ? (area - target) / area : (target - area) / target
+			if (d <= 0.08) {
+				if (out == "") { out = $2; best = d }
+				else if (d < best - 0.001) { out = $2; best = d }
+			}
+		}
+		END { printf "%s", out }
+	' "$_l" 2>/dev/null
 }
 
 # 统一取"本机代号"：优先 ro.product.device，其次 ro.build.product

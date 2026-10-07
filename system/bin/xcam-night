@@ -282,7 +282,19 @@ if [ -n "$_cams" ]; then
 		if [ -n "$_sm" ]; then
 			printf '      传感器: %s  %s\n' "$_sm" "$(xc_sensor_desc "$_sm" 2>/dev/null)"
 		else
-			printf '      传感器: 型号未识别（厂商未放在可读位置）\n'
+			# 型号读不到 -> 用底尺寸反推候选。
+			# 底尺寸是型号的物理指纹（像素数 × 单像素尺寸），
+			# 而 Camera2 一定会报出它，所以这条路在任何机型上都成立。
+			# 多颗 sensor 规格相同时列出全部候选（如 800 万 @1.12µm 有四颗），
+			# 不挑一个假装确定。
+			_sw="$(printf '%s' "$_ps" | awk '{print $1}')"
+			_sh="$(printf '%s' "$_ps" | awk '{print $2}')"
+			_cand="$(xc_sensor_by_size "$_sw" "$_sh" 2>/dev/null)"
+			if [ -n "$_cand" ]; then
+				printf '      传感器: 按底尺寸反推 -> %s\n' "$_cand"
+			else
+				printf '      传感器: 型号未识别（厂商未放在可读位置）\n'
+			fi
 		fi
 		printf '\n'
 	done

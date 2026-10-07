@@ -8,6 +8,27 @@ $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# 只枚举模块自己的文件。
+# 不要用 `Get-ChildItem -Recurse` 从仓库根扫全树：rust/ 里有 1878 个文件，
+# 占了全仓库的九成，扫完再用 Where-Object 过滤掉纯属浪费 ——
+# 实测那样一次排查要 10.6 秒，改成按目录枚举后降到 1 秒级。
+function ModuleFiles([string[]]$Include) {
+	$dirs = @('system', 'config', 'profiles', 'test', 'tools', 'docs', 'project-docs')
+	$found = @()
+	foreach ($d in $dirs) {
+		if (-not (Test-Path $d)) { continue }
+		# project-docs 是项目文档，不进包也不算模块代码
+		if ($d -eq 'project-docs') { continue }
+		$found += Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue
+	}
+	# 仓库根下的一级文件
+	$found += Get-ChildItem . -File -ErrorAction SilentlyContinue
+	if ($Include) {
+		$found = $found | Where-Object { $Include -contains $_.Extension -or $Include -contains $_.Name }
+	}
+	$found | Where-Object { $_.FullName -notmatch '\\target\\' }
+}
+
 $fail = 0
 function Fail($msg) { Write-Host "  [✘] $msg" -ForegroundColor Red; $script:fail++ }
 function Ok($msg)   { Write-Host "  [✓] $msg" -ForegroundColor Green }
@@ -24,18 +45,11 @@ $devScripts = @(
 )
 
 # ---------------------------------------------------------------- 1 语法
-Head '1. shell 语法（真 bash -n）'
+# 语法检查**刻意不在这里做**：build.ps1 的 bash-check.ps1 已经用真 bash
+# 对同一批文件跑过 sh -n。Windows 上每次起 bash 进程约 0.3 秒，
+# 16 个文件重复跑一遍就是 5 秒白等。本脚本只做静态排查。
 $bash = @('D:\Git\bin\bash.exe','D:\Git\usr\bin\bash.exe','C:\Program Files\Git\bin\bash.exe') |
 	Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $bash) { Warn '未找到 bash，跳过（打包脚本里会强制要求）' }
-else {
-	foreach ($f in $devScripts) {
-		if (-not (Test-Path $f)) { Fail "缺失: $f"; continue }
-		& $bash -n ($f -replace '\\','/') 2>&1 | Out-Null
-		if ($LASTEXITCODE -ne 0) { Fail "语法错误: $f" }
-	}
-	if ($fail -eq 0) { Ok "全部 $($devScripts.Count) 个脚本语法正确" }
-}
 
 # ------------------------------------------------- 2 toybox 兼容性
 Head '2. toybox 不支持的 GNU 专有写法'
@@ -187,7 +201,7 @@ Head '8. 版本号一致性'
 $ver = (Select-String -Path module.prop -Pattern '^version=').Line -replace 'version=',''
 $vc  = (Select-String -Path module.prop -Pattern '^versionCode=').Line -replace 'versionCode=',''
 Ok "module.prop: $ver / $vc"
-Get-ChildItem -Recurse -File -Include *.sh,*.ps1,xcamctl,xcamweb | Where-Object { $_.FullName -notmatch '\\target\\|\\dist\\' } | ForEach-Object {
+ModuleFiles @('.sh','.ps1','xcamctl','xcamweb') | ForEach-Object {
 	$i = 0
 	foreach ($ln in (Get-Content $_.FullName -Encoding UTF8 -EA SilentlyContinue)) {
 		$i++
@@ -200,8 +214,8 @@ Get-ChildItem -Recurse -File -Include *.sh,*.ps1,xcamctl,xcamweb | Where-Object 
 # ------------------------------------------------------- 9 AI 痕迹
 Head '9. AI 痕迹'
 $ai = 0
-Get-ChildItem -Recurse -File -Include *.sh,*.ps1,*.list,*.conf,xcamctl,xcamweb,index.html |
-	Where-Object { $_.FullName -notmatch '\\target\\|\\dist\\|strip-ai-style|full-audit|toybox-compat' } | ForEach-Object {
+ModuleFiles @('.sh','.ps1','.list','.conf','xcamctl','xcamweb','index.html') |
+	Where-Object { $_.FullName -notmatch 'strip-ai-style|full-audit|toybox-compat' } | ForEach-Object {
 	$c = Get-Content $_.FullName -Raw -Encoding UTF8 -EA SilentlyContinue
 	$n = ([regex]::Matches($c, '\*\*|【|】')).Count
 	if ($n -gt 0) { Fail "$($_.FullName.Replace($root+'\','')): $n 处"; $ai += $n }
@@ -213,7 +227,7 @@ Head '10. 包内容'
 $include = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
 	'docs','config','profiles','system','tools')
 foreach ($it in $include) { if (-not (Test-Path $it)) { Fail "打包清单里的 $it 不存在" } }
-$md = Get-ChildItem -Recurse -File -Filter *.md | Where-Object { $_.FullName -notmatch '\\project-docs\\|\\target\\|\\dist\\|\\rust\\' }
+$md = ModuleFiles @('.md')
 if ($md) { $md | ForEach-Object { Fail "模块内有 .md: $($_.FullName.Replace($root+'\',''))" } } else { Ok '模块内无 .md' }
 
 # 第 11 节（角色/平台/审计的行为回归）**刻意不在这里跑**：
