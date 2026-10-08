@@ -1,0 +1,69 @@
+# =============================================================================
+# perf-thread —— 抬高相机 HAL 线程优先级（默认不启用）
+#
+# 要解决什么：
+#   相机 HAL 有四个关键线程：request（下发请求）、result（回收帧）、
+#   3A（测光/对焦/白平衡收敛）、合成（多帧对齐与合并）。
+#   多帧合成最吃 CPU，也最怕被抢占 —— 后台有 App 抢 CPU 时，
+#   合成线程排队，帧间隔抖动变大，表现就是连拍不顺、夜景偶尔掉帧。
+#   抬高优先级减少调度延迟，让相机线程在负载下仍能先跑。
+#
+#   ---------------------------------------------------------------
+#   收益是"更稳"不是"更快"：
+#     减少帧间隔抖动、保障合成线程及时拿到 CPU。
+#     不会提升画质本身，也不会让进光量变大。
+#
+#   代价（很轻，但要说清）：
+#     · 相机活跃时，后台任务会更明显地让路（后台 App 可能变卡）
+#     · 功耗略增（相机线程占用 CPU 时间更集中）
+#     · 极少数调度实现下，过高的优先级反而会导致
+#       "优先级反转"，让 HAL 卡住 —— 所以这里只用中等偏上级别，
+#       不写实时优先级（不要用 FIFO/RR）
+#   ---------------------------------------------------------------
+#
+# 为什么用 prop-if-exists 而不是 prop：
+#   线程优先级键名在各厂商/各代 HAL 上不一致，很多机器根本没有这个键。
+#   prop-if-exists 的语义是"键已存在才写"——
+#   没有这个键就自动跳过，不会凭空造一个没人读的属性，
+#   也不会在日志里假装成功。
+#   所以本档位在不同机器上生效的条目数会不一样，这是正常的。
+#
+# 查本机到底有哪些相机优先级键：
+#     xcamctl scan keys | grep -i priority
+#   方括号里带值的是本机真实存在的键。
+#
+# 撤销：xcamctl rollback
+# =============================================================================
+
+# --- 高通 CamX / CHI：厂商常把 HAL 线程优先级放在这几个键下 ---------------
+# 中等偏上（数值含义依厂商实现，这里取厂商文档里常见的"偏高"档）
+prop-if-exists|persist.vendor.camera.hal.thread.priority|1
+prop-if-exists|persist.vendor.camera.thread.priority|1
+prop-if-exists|vendor.camera.hal.thread.priority|1
+# 3A 与合成线程单独分组的机型
+prop-if-exists|persist.vendor.camera.hal.thread.priority.3a|1
+prop-if-exists|persist.vendor.camera.hal.thread.priority.result|1
+prop-if-exists|persist.vendor.camera.hal.thread.priority.request|1
+# 部分机型用 "nice" 值语义（越小越优先，-20..19）
+prop-if-exists|persist.vendor.camera.hal.thread.nice|-5
+prop-if-exists|persist.vendor.camera.thread.nice|-5
+
+# --- 联发科 mtkcam：键名风格不同 -----------------------------------------
+prop-if-exists|vendor.debug.camera.thread.priority|1
+prop-if-exists|persist.vendor.mtk.camera.thread.priority|1
+prop-if-exists|persist.vendor.mtk.camera.hal.thread.priority|1
+
+# --- 通用 AOSP 相机服务侧 -----------------------------------------------
+# CameraService 的请求处理线程（framework 侧，非 HAL）
+prop-if-exists|persist.camera.thread.priority|1
+
+# =============================================================================
+# 如果一条都没生效（日志里全是"跳过"）
+#
+# 说明本机 HAL 把线程优先级硬编码在代码里，没有暴露成属性 ——
+# 这在多数机型上是常态，不是故障，也不影响任何功能。
+# 用 xcamctl scan keys 确认一下有没有相关键即可。
+#
+# 刻意不做的事：不改内核调度器参数（sched_*）、不动 cgroup/cpuset。
+# 那些是全局调度策略，影响面远超相机，模块不该碰。
+# =============================================================================

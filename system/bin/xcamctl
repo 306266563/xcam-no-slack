@@ -482,9 +482,64 @@ xc_cmd_scan() {
 	# 只接受固定子命令，避免把任意参数透传下去
 	case "${1:-all}" in
 		all|files|keys|props|report|"") ;;
-		*) xc_err "用法: xcamctl scan [files|keys|props|report]"; return 1 ;;
+		sysfs) xc_cmd_scan_sysfs; return $? ;;
+		*) xc_err "用法: xcamctl scan [files|keys|props|sysfs|report]"; return 1 ;;
 	esac
 	MODDIR="$MODDIR" sh "$_scanner" "${1:-all}"
+}
+
+# ---------------------------------------------------------------------------
+# 相机相关的 sysfs / V4L2 节点探测（只读）
+#
+# 为什么要有这个：曾打算做一档"抬高 sensor 曝光/增益上限"，
+# 思路是往 sysfs 里写数字。查证后确认这条路走不通：
+#   · Android 相机的曝光/增益走 V4L2 ioctl，不是 sysfs 文件节点
+#   · shell 脚本发不了 ioctl
+#   · 相机打开时 HAL 独占 sensor 设备，第二个进程拿不到
+# 所以不提供那个档位。本命令的作用是用本机实据确认这个判断 ——
+# 如果哪天真有机器暴露了可写的相关节点，这里会显示出来。
+# ---------------------------------------------------------------------------
+xc_cmd_scan_sysfs() {
+	printf '\n相机 sysfs / V4L2 节点探测（只读）\n'
+	printf '  说明：曝光与增益由 V4L2 ioctl 控制，不是 sysfs 文件，\n'
+	printf '        shell 改不了。本命令用来确认本机到底暴露了什么。\n\n'
+
+	printf '  video4linux 设备:\n'
+	_v=0
+	for _d in /sys/class/video4linux/video* ; do
+		[ -d "$_d" ] || continue
+		_v=$((_v + 1))
+		_n="$(cat "$_d/name" 2>/dev/null)"
+		printf '    %-14s %s\n' "$(basename "$_d")" "${_n:-（无名）}"
+	done
+	[ "$_v" -gt 0 ] || printf '    （无 —— 相机不通过标准 V4L2 暴露）\n'
+
+	printf '\n  相机相关 sysfs 节点（可写性已标注）:\n'
+	_found=0
+	for _p in /sys/kernel/camera /sys/class/camera /sys/devices/virtual/camera \
+	          /sys/module/*cam* /sys/bus/i2c/devices/*/name ; do
+		[ -e "$_p" ] || continue
+		_found=$((_found + 1))
+		if [ -w "$_p" ]; then _w="可写"; else _w="只读"; fi
+		printf '    [%s] %s\n' "$_w" "$_p"
+	done
+	[ "$_found" -gt 0 ] || printf '    （无）\n'
+
+	printf '\n  sensor 的 I2C 设备（只列名，名字不是型号，别当型号用）:\n'
+	_i=0
+	for _p in /sys/bus/i2c/devices/*/name ; do
+		[ -f "$_p" ] || continue
+		_i=$((_i + 1))
+		printf '    %s = %s\n' "$(basename "$(dirname "$_p")")" "$(cat "$_p" 2>/dev/null)"
+	done
+	[ "$_i" -gt 0 ] || printf '    （无）\n'
+
+	printf '\n  结论：\n'
+	printf '    上面可写的节点里有没有曝光/增益控制？如果有，请把这一整段\n'
+	printf '    回传 —— 那说明这台机器能做"抬高曝光上限"的档位。\n'
+	printf '    如果只有只读节点，就确认了：这台机器改不了，\n'
+	printf '    这是平台限制，不是模块没做。\n\n'
+	return 0
 }
 
 xc_cmd_enable() {

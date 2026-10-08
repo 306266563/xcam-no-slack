@@ -525,6 +525,18 @@ xc_patch_thermal() {
 	[ -f "$_f" ] || return 1
 	case "$_delta$_cap" in *[!0-9]*) return 1 ;; esac
 	[ "$_delta" -gt 0 ] || return 1
+	# 防护 1：只读分区直接放弃（/vendor 常是 EROFS，裸写会失败甚至损坏文件）。
+	#   与 xc_patch_override 用同一套判据，不自己另写一套。
+	#   少了这一步的后果：往只读分区丢一个 .xcamtmp 残file，
+	#   日志只报"修改失败"，看不出真正原因。
+	_d="$(dirname "$_f")"
+	if command -v xc_can_write >/dev/null 2>&1 && ! xc_can_write "$_d"; then
+		xc_warn "目录只读，跳过 thermal-raise: $_d"
+		xc_warn "  （挂载选项: $(xc_mount_opts "$_d" 2>/dev/null)；只读机型请用 xcamctl overlay build 生成叠加层后重启）"
+		return 1
+	fi
+	# 防护 2 前半：记录改动前状态，改完核对
+	_before="$(command -v xc_stat_sig >/dev/null 2>&1 && xc_stat_sig "$_f" 2>/dev/null)"
 	# 备份（与其它改动共用同一套备份机制，rollback 能一起还原）
 	command -v xc_backup_file >/dev/null 2>&1 && xc_backup_file "$_f" >/dev/null 2>&1
 	awk -v d="$_delta" -v cap="$_cap" '
@@ -554,7 +566,24 @@ xc_patch_thermal() {
 		rm -f "$_f.xcamtmp" 2>/dev/null
 		return "$_rc"
 	}
-	mv "$_f.xcamtmp" "$_f" || return 1
+	# 防护 2 后半：改后核对 —— 确认没变成 0 字节。
+	#   thermal 配置被写坏会导致热管理失效，比不生效严重得多，
+	#   所以宁可回滚这次改动也不能留下半截文件。
+	if [ ! -s "$_f.xcamtmp" ]; then
+		xc_warn "thermal 改写结果为空，已放弃（原文件未动）: $_f"
+		rm -f "$_f.xcamtmp" 2>/dev/null
+		return 1
+	fi
+	# 行数不能少 —— 少了说明把配置段吃掉了
+	_nb="$(wc -l < "$_f" 2>/dev/null | tr -d ' ')"
+	_na="$(wc -l < "$_f.xcamtmp" 2>/dev/null | tr -d ' ')"
+	if [ -n "$_nb" ] && [ -n "$_na" ] && [ "$_na" -lt "$_nb" ]; then
+		xc_warn "thermal 改写后行数变少（$_nb -> $_na），已放弃（原文件未动）: $_f"
+		rm -f "$_f.xcamtmp" 2>/dev/null
+		return 1
+	fi
+	# 防护 3：原子替换
+	mv "$_f.xcamtmp" "$_f" || { rm -f "$_f.xcamtmp" 2>/dev/null; return 1; }
 	return 0
 }
 

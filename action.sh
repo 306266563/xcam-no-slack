@@ -209,7 +209,13 @@ echo "         但照片更噪。厂商较早降频，一部分原因正是保�
 echo "      只改 CPU 降频点，不碰电池/LCD/热插拔等系统保护。"
 echo "      抬高量固定 +4 度、上限 55 度，不可调更大。"
 echo ""
-echo "  night-multiframe   多帧帧数 / 降噪 / 锐化（实验档）"
+echo "  perf-thread        抬高相机 HAL 线程优先级
+      减少多帧合成被后台任务抢占导致的掉帧。收益是"更稳"不是"更快"，
+      不提升画质。代价：相机活跃时后台更明显让路、功耗略增。
+      用 prop-if-exists，本机没有对应键的条目自动跳过（多数机型没有，
+      属正常）。查本机有哪些键：xcamctl scan keys
+
+  night-multiframe   多帧帧数 / 降噪 / 锐化（实验档）"
 echo "      改厂商低光配置里的数值，效果不保证，需自己 A/B 对比。"
 echo ""
 echo "  启用方式：xcamctl apply <档位名>    撤销：xcamctl rollback"
