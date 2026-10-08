@@ -502,7 +502,11 @@ xc_cmd_scan() {
 xc_cmd_scan_sysfs() {
 	printf '\n相机 sysfs / V4L2 节点探测（只读）\n'
 	printf '  说明：曝光与增益由 V4L2 ioctl 控制，不是 sysfs 文件，\n'
-	printf '        shell 改不了。本命令用来确认本机到底暴露了什么。\n\n'
+	printf '        shell 改不了。本命令用来确认本机到底暴露了什么。\n'
+	printf '  另：高通量产版内核可能把 debugfs 整个编掉了\n'
+	printf '      （CONFIG_DEBUG_FS=n，见 arch/arm64/configs/vendor/debugfs.config），\n'
+	printf '      此时 /sys/kernel/debug/ 下的节点在正式固件上不存在，\n'
+	printf '      只有 eng/userdebug 版才有。下面先判断 debugfs 挂没挂载，再如实列出。\n\n'
 
 	printf '  video4linux 设备:\n'
 	_v=0
@@ -514,16 +518,158 @@ xc_cmd_scan_sysfs() {
 	done
 	[ "$_v" -gt 0 ] || printf '    （无 —— 相机不通过标准 V4L2 暴露）\n'
 
+	# media controller 设备：cam_req_mgr 与 cam_sync 各注册一个
+	# 出处：drivers/media/media-devnode.c（bus 名 "media"，设备名 media%d）
+	printf '\n  media 控制器设备:\n'
+	_md=0
+	for _d in /sys/bus/media/devices/media* ; do
+		[ -e "$_d" ] || continue
+		_md=$((_md + 1))
+		printf '    %s\n' "$(basename "$_d")"
+	done
+	[ "$_md" -gt 0 ] || printf '    （无）\n'
+
 	printf '\n  相机相关 sysfs 节点（可写性已标注）:\n'
 	_found=0
 	for _p in /sys/kernel/camera /sys/class/camera /sys/devices/virtual/camera \
-	          /sys/module/*cam* /sys/bus/i2c/devices/*/name ; do
+	          /sys/class/cam-hyp-intf /sys/module/*cam* /sys/bus/i2c/devices/*/name ; do
 		[ -e "$_p" ] || continue
 		_found=$((_found + 1))
 		if [ -w "$_p" ]; then _w="可写"; else _w="只读"; fi
 		printf '    [%s] %s\n' "$_w" "$_p"
 	done
 	[ "$_found" -gt 0 ] || printf '    （无）\n'
+
+	# V4L2 子设备：一次枚举出相机拓扑（有没有 OIS、闪光灯、CSIPHY 几路）
+	# 节点名来自高通内核源码的 subdev 注册字符串（cam_ois_dev.c 的 "cam-ois" 等）
+	printf '\n  V4L2 子设备（相机内部拓扑）:\n'
+	_sd=0
+	for _d in /sys/class/video4linux/v4l-subdev* ; do
+		[ -d "$_d" ] || continue
+		_sd=$((_sd + 1))
+		printf '    %-18s %s\n' "$(basename "$_d")" "$(cat "$_d/name" 2>/dev/null)"
+	done
+	[ "$_sd" -gt 0 ] || printf '    （无）\n'
+
+	# 闪光灯/手电筒：高通平台上唯一能直接调的相机参数
+	# 出处：leds-qpnp-flash-v2.c、led-class.c
+	printf '\n  闪光灯 / 手电筒（唯一可直接调的相机参数）:\n'
+	_ld=0
+	for _d in /sys/class/leds/* ; do
+		[ -d "$_d" ] || continue
+		case "$(basename "$_d")" in
+			*flash*|*torch*|*led:flash*|*led:torch*|*led:switch*)
+				_ld=$((_ld + 1))
+				_b="$(cat "$_d/brightness" 2>/dev/null)"
+				_m="$(cat "$_d/max_brightness" 2>/dev/null)"
+				printf '    %-22s 当前 %s / 最大 %s\n' "$(basename "$_d")" "${_b:-?}" "${_m:-?}"
+				# max_current 只读：这颗灯可用的最大电流（mA）
+				if [ -f "$_d/max_current" ]; then
+					printf '      最大电流 %s mA（只读）\n' "$(cat "$_d/max_current" 2>/dev/null)"
+				fi
+				# enable 只写：1 = 使能闪光灯稳压器（本命令不写）
+				if [ -f "$_d/enable" ]; then
+					printf '      enable 在（只写，1 = 使能闪光灯稳压器）\n'
+				fi
+				if [ -w "$_d/brightness" ]; then
+					printf '      brightness 本机可写\n'
+				fi
+				;;
+		esac
+	done
+	[ "$_ld" -gt 0 ] || printf '    （无）\n'
+
+	# 相机内核模块参数：开日志排障的入口
+	# 用 glob 而不是硬编码目录名 —— 目录名由构建系统决定
+	printf '\n  相机内核模块参数（开日志/排障入口）:\n'
+	_mp=0
+	for _p in /sys/module/*/parameters/debug_mdl \
+	          /sys/module/*/parameters/csiphy_dump \
+	          /sys/module/*/parameters/cam_min_camnoc_ib_bw \
+	          /sys/module/*/parameters/g_num_pf_handled \
+	          /sys/module/*/parameters/cam_debug_ctx_req_list ; do
+		[ -f "$_p" ] || continue
+		_mp=$((_mp + 1))
+		printf '    %s = %s\n' "$_p" "$(cat "$_p" 2>/dev/null)"
+	done
+	[ "$_mp" -gt 0 ] || printf '    （无）\n'
+
+	# 高通相机 debugfs —— 诊断价值最高的一批节点（错误恢复 / 寄存器 dump / 时钟档位）
+	# 出处（公开内核源码，逐条对过）：
+	#   cam_req_mgr/cam_req_mgr_debug.c、cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c、
+	#   cam_cpas/cam_cpas_hw.c、cam_sync/cam_sync.c、cam_smmu/cam_smmu_api.c、
+	#   cam_cdm/cam_cdm_hw_core.c、cam_icp/.../cam_icp_hw_mgr.c、
+	#   cam_lrme/.../cam_lrme_hw_mgr.c、cam_utils/cam_soc_util.c
+	#   （techpack 布局是 techpack/camera/drivers/ 下的同名文件）
+	#   老架构 camera_v2：msm.c、isp/msm_isp.c、pproc/cpp/msm_cpp.c
+	# 每个目录里有哪些文件随内核版本变（例：4.14 有 camera_cdm，新版本没有），
+	# 所以按目录枚举、逐个标可写性，不硬编码文件名。
+	printf '\n  高通相机 debugfs（错误恢复 / 寄存器 dump / 时钟档位）:\n'
+	if [ ! -d /sys/kernel/debug ]; then
+		printf '    本机没有 debugfs（量产 user 版内核按 debugfs.config 把\n'
+		printf '    CONFIG_DEBUG_FS 关掉了）—— 这是平台限制，不是模块少做了。\n'
+	else
+		_qc=0
+		for _qd in /sys/kernel/debug/cam_req_mgr \
+		           /sys/kernel/debug/camera_ife /sys/kernel/debug/camera_cpas \
+		           /sys/kernel/debug/camera_sync /sys/kernel/debug/camera_smmu \
+		           /sys/kernel/debug/camera_cdm /sys/kernel/debug/camera_icp \
+		           /sys/kernel/debug/camera_lrme /sys/kernel/debug/clk_dir_* ; do
+			[ -d "$_qd" ] || continue
+			printf '    %s/\n' "$_qd"
+			for _qf in "$_qd"/* ; do
+				[ -e "$_qf" ] || continue
+				_qc=$((_qc + 1))
+				if [ -w "$_qf" ]; then _qw="可写"; else _qw="只读"; fi
+				printf '      [%s] %s\n' "$_qw" "$(basename "$_qf")"
+			done
+		done
+		# 老架构 camera_v2（msm8998 一代）：logsync 是 0666，可读写
+		for _qf in /sys/kernel/debug/camera/logsync \
+		           /sys/kernel/debug/msm_isp*/stats \
+		           /sys/kernel/debug/msm_isp*/bw_req_history \
+		           /sys/kernel/debug/msm_isp*/ub_info \
+		           /sys/kernel/debug/msm_cpp/error ; do
+			[ -e "$_qf" ] || continue
+			_qc=$((_qc + 1))
+			if [ -w "$_qf" ]; then _qw="可写"; else _qw="只读"; fi
+			printf '    [%s] %s\n' "$_qw" "$_qf"
+		done
+		[ "$_qc" -gt 0 ] || printf '    （debugfs 在，但没找到高通相机节点）\n'
+		printf '    注：可写的 bubble_recovery / enable_recovery 是错误恢复，\n'
+		printf '        clk_lvl_control 是时钟档位覆盖，dump_register 一类是 dump 开关；\n'
+		printf '        它们都不是曝光/增益控制。本命令只读，不写任何节点。\n'
+	fi
+
+	printf '\n  厂商自加节点（来自公开内核源码，非推测）:\n'
+	printf '    注意：标"有副作用"的节点读取没问题，但不要写入 ——\n'
+	printf '          OISGyro 写值会启停 OIS 线程，tof_control 写值会触发\n'
+	printf '          硬件动作。本命令只读，不写任何节点。\n'
+	_vn=0
+	# OPPO 自加（出处：oppo-source/android_kernel_oppo_sm8150 cam_ois_dev.c、
+	#   SM8650 vendor/qcom/opensource/camera-kernel/drivers/oplus/）
+	for _p in /proc/OIS/OISGyro /proc/cam_kern_fb ; do
+		[ -e "$_p" ] || continue
+		_vn=$((_vn + 1))
+		printf '    [OPPO] %s\n' "$_p"
+	done
+	for _p in /sys/kernel/tof_control/program /sys/kernel/tof_control/chip_enable \
+	          /sys/kernel/tof_control/driver_debug /sys/kernel/tof_control/program_version ; do
+		[ -e "$_p" ] || continue
+		_vn=$((_vn + 1))
+		printf '    [OPPO] %s（有副作用，勿写入）\n' "$_p"
+	done
+	# 联发科通用（出处：imgsensor_proc.c；v1_1 权限为 0000）
+	for _p in /proc/driver/camsensor /proc/driver/pdaf_type \
+	          /proc/driver/imgsensor_status_info /proc/driver/camera_info ; do
+		[ -e "$_p" ] || continue
+		_vn=$((_vn + 1))
+		printf '    [联发科] %s\n' "$_p"
+	done
+	[ "$_vn" -gt 0 ] || printf '    （无 —— 本机没有厂商自加节点）\n'
+	printf '\n    注：这些节点名来自公开内核源码（OPPO 官方 github.com/oppo-source、\n'
+	printf '        MTK imgsensor 驱动），不是猜的。高通那批在上面单独列了。\n'
+	printf '        实测 vivo 的公开相机内核与 MTK 原样一致，没有额外节点。\n'
 
 	printf '\n  sensor 的 I2C 设备（只列名，名字不是型号，别当型号用）:\n'
 	_i=0
@@ -538,7 +684,10 @@ xc_cmd_scan_sysfs() {
 	printf '    上面可写的节点里有没有曝光/增益控制？如果有，请把这一整段\n'
 	printf '    回传 —— 那说明这台机器能做"抬高曝光上限"的档位。\n'
 	printf '    如果只有只读节点，就确认了：这台机器改不了，\n'
-	printf '    这是平台限制，不是模块没做。\n\n'
+	printf '    这是平台限制，不是模块没做。\n'
+	printf '    高通那批可写节点都不是曝光/增益：bubble_recovery / enable_recovery\n'
+	printf '    是错误恢复，clk_lvl_control 是时钟档位，dump_register 一类是 dump 开关。\n'
+	printf '    唯一能直接调的相机参数是闪光灯/手电筒的 brightness。\n\n'
 	return 0
 }
 

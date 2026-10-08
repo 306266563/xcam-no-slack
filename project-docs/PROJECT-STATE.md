@@ -199,6 +199,7 @@ xcamctl night              ★ 夜景/进光量 + 逐颗摄像头 + morpho 帧�
 xcamctl cams               ★ 全摄像头参数（光圈/焦距/sensor 尺寸）
 xcamctl apk-keys           ★ 39 条实证键名检查
 xcamctl night-tune          ★ 多帧/降噪调整（自动 + 手动）
+xcamctl scan sysfs          ★ 相机内核节点实况（V4L2 / 闪光灯 / 高通 debugfs，只读）
 xcamctl scan [files|keys|props|report]
 xcamctl gcam | diag | dump | overlay build|list|clear
 xcam-iso start|shoot|finish

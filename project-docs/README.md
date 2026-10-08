@@ -629,10 +629,21 @@ xcamctl set RISK_LEVEL safe     # 退回零风险
 | `xcamctl scan keys` | **看本机厂商配置里真实存在哪些可调键**（调参前必跑） |
 | `xcamctl scan files` | 相机配置目录清单 + 算法库体积 |
 | `xcamctl scan props` | 相机属性现状（区分「已设置」与「未设置」） |
+| `xcamctl scan sysfs` | **相机内核节点实况**：V4L2 子设备、闪光灯 LED、模块参数、高通 debugfs |
 | `xcamctl libs` | 相机 HAL 库清点与**替换风险评估** |
 | `xcamctl night` | 夜景与进光量能力检查（含物理边界说明与操作指引） |
 | `xcamctl sig` | 配置指纹，用于判断厂商是否更新过相机栈 |
 | `xcamctl gcam` | Camera2 / RAW 能力检查（判断 GCam 值不值得试） |
+
+> `xcamctl scan sysfs` 是只读探测，用来回答「这台机器的相机到底暴露了什么」：
+> V4L2 子设备名（`cam-ois` / `cam-flash-dev` / `cam-csiphy-driver` 等）能看出
+> 有没有 OIS、闪光灯、几路 CSIPHY；闪光灯 LED 的 `brightness` 是高通平台上
+> 唯一能直接调的相机参数；高通 debugfs 那一批（错误恢复 / 寄存器 dump /
+> 时钟档位）只在 eng/userdebug 固件上存在 —— 量产 user 版内核按
+> `arch/arm64/configs/vendor/debugfs.config` 把 `CONFIG_DEBUG_FS` 关掉了。
+> 它同时是「抬高曝光/增益上限」这个想法的实证结论：相机内核树里没有
+> 曝光 / 增益 / 帧率 / OIS 的 sysfs 节点，可写的高通节点只有错误恢复、
+> 时钟档位与 dump 开关，而曝光增益只走 V4L2 ioctl，shell 发不了。
 
 ### 7.5 固件版本比对
 

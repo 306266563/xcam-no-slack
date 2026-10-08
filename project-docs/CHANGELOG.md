@@ -38,6 +38,20 @@
 - **`project-docs/CAMX-KEYS.md`** —— 高通 CamX 覆盖键名册：日志类位掩码、
   调试转储缓冲、行为开关、以及明确不该碰的一类。
 - **平台判定回归测试**（`test/test-platform.sh`，46 项）并接入打包门禁。
+- **`xcamctl scan sysfs`** —— 相机内核节点实况（只读）。一次列出本机真实存在的：
+  video4linux 与 media 设备、V4L2 子设备（由子设备名可看出有没有 OIS、
+  闪光灯、几路 CSIPHY）、闪光灯 LED（`brightness` 可写、`max_current` 上限、
+  `enable`）、相机内核模块参数（`debug_mdl`、`csiphy_dump` 一类开日志入口）、
+  以及高通 debugfs 那一批错误恢复与 dump 节点（`cam_req_mgr`、`camera_ife`、
+  `camera_cpas`、`camera_sync`、`camera_smmu`、`camera_cdm`、`camera_icp`、
+  `camera_lrme`、`clk_dir_*`；老机型另有 `camera/logsync`、`msm_isp*`、`msm_cpp`）。
+  目录内文件名随内核版本变，所以按目录枚举、不硬编码文件名。
+  节点名逐条对过公开内核源码（CodeAurora camera / `techpack/camera` /
+  老架构 `camera_v2`），不是推测。
+  这个命令同时是「抬高曝光/增益上限」这个想法的实证结论：相机内核树里没有
+  曝光 / 增益 / 帧率 / OIS 的 sysfs 节点，可写的高通节点只有错误恢复、时钟档位
+  与 dump 开关；量产 user 版内核按 `arch/arm64/configs/vendor/debugfs.config`
+  把 `CONFIG_DEBUG_FS` 关掉，所以 debugfs 那批只在 eng/userdebug 固件上出现。
 
 ### 修复
 
