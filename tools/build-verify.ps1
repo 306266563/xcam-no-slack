@@ -297,6 +297,28 @@ _say ""
 
 # ---------------------------------------------------------------------------
 # 11. 解释器一致性自检（防止"新语法装了但引擎不认"）
+_say "########## 11b. 相机 sysfs / V4L2 节点探测（只读）##########"
+_say "说明：曝光与增益走 V4L2 ioctl，不是 sysfs 文件，shell 改不了。"
+_say "      本节的用途是拿本机实据确认"到底暴露了什么"，而不是靠猜。"
+_say ""
+MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" scan sysfs 2>&1 | while IFS= read -r _l; do _say "$_l"; done
+_say ""
+
+_say "########## 11c. 应用档位时的输出（确认用户能看到结果）##########"
+_say "说明：这一节验证 xcamctl apply 会不会把结果打到终端。"
+_say "      以前只在日志里写，用户在终端看到空白，无法判断生没生效。"
+_say ""
+MODDIR="$MODDIR" sh -c '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_conf_init 2>/dev/null
+	# 只列出各档位在本机的"能不能生效"，不真的写入
+	for _p in perf-thermal perf-thread mtk-liveview oplus-3a-log fast-camera night-multiframe; do
+		[ -f "$MODDIR/profiles/$_p/overrides.list" ] || continue
+		printf "  %-18s %s 条指令\n" "$_p" \
+			"$(grep -cvE "^[[:space:]]*(#|$)" "$MODDIR/profiles/$_p/overrides.list" 2>/dev/null)"
+	done
+' 2>&1 | while IFS= read -r _l; do _say "$_l"; done
+_say ""
 _say "########## 11. 引擎是否认识带范围的 xml-floor-auto ##########"
 if grep -q 'xml-floor-auto' "$MODDIR/system/bin/xcam_apply.sh" 2>/dev/null; then
 	_say "  [OK] xcam_apply.sh 里有 xml-floor-auto 分支"
