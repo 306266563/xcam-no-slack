@@ -532,14 +532,24 @@ xc_cmd_scan_sysfs() {
 	done
 	[ "$_md" -gt 0 ] || printf '    （无）\n'
 
-	printf '\n  相机相关 sysfs 节点（可写性已标注）:\n'
+	printf '\n  相机相关 sysfs 节点:\n'
 	_found=0
 	for _p in /sys/kernel/camera /sys/class/camera /sys/devices/virtual/camera \
 	          /sys/class/cam-hyp-intf /sys/module/*cam* /sys/bus/i2c/devices/*/name ; do
 		[ -e "$_p" ] || continue
 		_found=$((_found + 1))
-		if [ -w "$_p" ]; then _w="可写"; else _w="只读"; fi
-		printf '    [%s] %s\n' "$_w" "$_p"
+		# 目录不标可写性 —— "目录可写"没有意义。
+		# 文件也不写"可写"，只说"权限位允许写"：sysfs 的权限位 != 实际可写。
+		# root 看权限位大多是可写，但真写进去内核会返回 EIO/EPERM
+		# （典型：i2c 的 name 属性）。实测踩到过 —— 标成可写会让人以为
+		# 能改，改了却报错，白折腾。
+		if [ -d "$_p" ]; then
+			printf '    [目录] %s\n' "$_p"
+		elif [ -w "$_p" ]; then
+			printf '    [权限位允许写 / 实际能否写由内核决定] %s\n' "$_p"
+		else
+			printf '    [只读] %s\n' "$_p"
+		fi
 	done
 	[ "$_found" -gt 0 ] || printf '    （无）\n'
 
@@ -623,7 +633,7 @@ xc_cmd_scan_sysfs() {
 			for _qf in "$_qd"/* ; do
 				[ -e "$_qf" ] || continue
 				_qc=$((_qc + 1))
-				if [ -w "$_qf" ]; then _qw="可写"; else _qw="只读"; fi
+				if [ -w "$_qf" ]; then _qw="权限位允许写"; else _qw="只读"; fi
 				printf '      [%s] %s\n' "$_qw" "$(basename "$_qf")"
 			done
 		done
@@ -635,7 +645,7 @@ xc_cmd_scan_sysfs() {
 		           /sys/kernel/debug/msm_cpp/error ; do
 			[ -e "$_qf" ] || continue
 			_qc=$((_qc + 1))
-			if [ -w "$_qf" ]; then _qw="可写"; else _qw="只读"; fi
+			if [ -w "$_qf" ]; then _qw="权限位允许写"; else _qw="只读"; fi
 			printf '    [%s] %s\n' "$_qw" "$_qf"
 		done
 		[ "$_qc" -gt 0 ] || printf '    （debugfs 在，但没找到高通相机节点）\n'

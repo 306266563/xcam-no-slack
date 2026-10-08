@@ -348,6 +348,27 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------------------
+# 通用性一致性门
+#
+# 模块是通用型的，但 bug 总在某台真机上被发现，改的时候容易"就着那台修"——
+# 结果这台对了那台又不对。这道门把辅助表与设备注册表交叉核对：
+# 注册表认得的每台机器，芯片名与主摄型号都必须能解析出来。
+# 首跑就抓到 7 个主摄型号漏收，正是这类问题。
+# ---------------------------------------------------------------------------
+$genCov = Join-Path $PSScriptRoot 'test/test-generic-coverage.sh'
+if (-not (Test-Path $genCov)) {
+	Write-Host "`n通用性门缺失（test/test-generic-coverage.sh 不见了），已中止打包。" -ForegroundColor Red
+	exit 1
+}
+if ($gateBash) {
+	Write-Host "== 通用性一致性门 ==" -ForegroundColor Cyan
+	& $gateBash ($genCov -replace '\\', '/')
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host "`n通用性覆盖不全（某些机型会缺功能），已中止打包。" -ForegroundColor Red
+		exit 1
+	}
+}
+# ---------------------------------------------------------------------------
 # 新增功能端到端门
 #
 # 为什么单独一道：perf-thermal / perf-thread / mtk-liveview / oplus-3a-log /
