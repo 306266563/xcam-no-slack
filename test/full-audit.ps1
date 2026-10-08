@@ -163,6 +163,7 @@ Get-ChildItem profiles -Recurse -File -Filter overrides.list | ForEach-Object {
 		$want = switch ($kind) {
 			'prop' { 3 } 'prop-set' { 3 } 'prop-if-exists' { 3 }
 			'file' { 5 } 'add' { 3 } 'copy' { 3 } 'raw' { 2 }
+			'thermal-raise' { 5 }   # DIR|GLOB|抬高量|上限
 			'xml-floor-auto' { -1 }   # 3 或 4 段都合法
 			default { -2 }
 		}

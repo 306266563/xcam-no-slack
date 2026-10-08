@@ -61,6 +61,27 @@ foreach ($f in $files) {
 					Ok "$rel`:$lineno prop $($parts[1])=$($parts[2])"
 				}
 			}
+			'thermal-raise' {
+				# thermal-raise|DIR|GLOB|抬高量|上限 -> 5 段
+				# thermal 配置是 INI 风格（[节名] + "键 值"），不是 key=value，
+				# 所以单独一种指令。只改 set_point（CPU 降频触发点），
+				# 不碰电池/LCD/热插拔等系统保护阈值。
+				if ($parts.Count -ne 5) {
+					Bad "${rel}:$lineno thermal-raise 需要 5 段（DIR|GLOB|抬高量|上限），实际 $($parts.Count) 段: $t"
+				} elseif ($parts[3] -notmatch '^[0-9]+$' -or $parts[4] -notmatch '^[0-9]+$') {
+					Bad "${rel}:$lineno thermal-raise 的抬高量与上限必须是数字: $t"
+				} elseif ([int]$parts[3] -le 0) {
+					Bad "${rel}:$lineno thermal-raise 的抬高量必须大于 0（本指令只抬高不降低）: $t"
+				} elseif ([int]$parts[3] -gt 10000) {
+					Bad "${rel}:$lineno thermal-raise 抬高量超过 10 度，过于激进（放热无界）: $t"
+				} elseif ([int]$parts[4] -gt 60000) {
+					Bad "${rel}:$lineno thermal-raise 上限超过 60 度，过于激进: $t"
+				} elseif ([int]$parts[3] -gt [int]$parts[4]) {
+					Bad "${rel}:$lineno thermal-raise 抬高量大于上限，永远不会生效: $t"
+				} else {
+					Ok "${rel}:$lineno thermal-raise $($parts[1])/$($parts[2]) +$($parts[3]) 上限 $($parts[4])"
+				}
+			}
 			'xml-floor-auto' {
 				# xml-floor-auto|标签|最小值[|范围] -> 3 或 4 段
 				# 不写文件路径：运行时发现本机全部同族 morpho 配置。

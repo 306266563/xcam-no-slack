@@ -174,6 +174,50 @@ xc_apply_profile() {
 				[ -d "$_dir" ] || { xc_debug "目录不存在，跳过: $_dir"; _skipped=$((_skipped + 1)); continue; }
 				xc_patch_override "$_dir" "$_glob" "$_key" "$_val" && _n=$((_n + 1))
 				;;
+			thermal-raise)
+				# thermal-raise|DIR|GLOB|抬高量|上限
+				#
+				# 抬高 thermal 配置里的 CPU 降频阈值，让相机处理时不被过早砍频。
+				# thermal 配置是 INI 风格（[节名] + "键 值"），不是 key=value，
+				# 所以单独一种指令，不走 file|。
+				#
+				# 安全约束：只改 set_point（CPU 降频触发点），不碰 thresholds
+				# （电池/LCD/热插拔等系统保护）；只抬高不降低；不超过上限。
+				if [ "$(xc_conf RISK_LEVEL safe)" = "safe" ]; then
+					xc_debug "RISK_LEVEL=safe，跳过 thermal-raise: $_line"
+					continue
+				fi
+				_nf="$(printf '%s' "$_rest" | awk -F'|' '{print NF}')"
+				if [ "$_nf" != "4" ]; then
+					xc_warn "thermal-raise 字段数不对（需要 4 段 DIR|GLOB|抬高量|上限，实际 $_nf 段），跳过"
+					_skipped=$((_skipped + 1))
+					continue
+				fi
+				_tdir="${_rest%%|*}"; _rest="${_rest#*|}"
+				_tglob="${_rest%%|*}"; _rest="${_rest#*|}"
+				_tdelta="${_rest%%|*}"; _tcap="${_rest#*|}"
+				case "$_tdelta$_tcap" in
+					*[!0-9]*|'')
+						xc_warn "thermal-raise 的抬高量/上限必须是数字，跳过"
+						_skipped=$((_skipped + 1))
+						continue
+						;;
+				esac
+				[ "$(xc_conf ENABLE_XML true)" = "true" ] || { _skipped=$((_skipped + 1)); continue; }
+				[ -d "$_tdir" ] || { xc_debug "目录不存在，跳过: $_tdir"; _skipped=$((_skipped + 1)); continue; }
+				_hit=0
+				for _tf in "$_tdir"/$_tglob ; do
+					[ -f "$_tf" ] || continue
+					_hit=1
+					xc_patch_thermal "$_tf" "$_tdelta" "$_tcap"
+					case "$?" in
+						0) xc_info "thermal 阈值抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"; _n=$((_n + 1)) ;;
+						3) xc_debug "thermal 阈值已达标，未改: $_tf" ;;
+						*) xc_warn "thermal 修改失败: $_tf" ;;
+					esac
+				done
+				[ "$_hit" = "1" ] || { xc_debug "没有匹配的 thermal 配置"; _skipped=$((_skipped + 1)); }
+				;;
 			xml-floor-auto)
 				# xml-floor-auto|标签|最小值[|范围]
 				#

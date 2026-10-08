@@ -502,6 +502,62 @@ xc_iq_capability() {
 	esac
 }
 
+# ---------------------------------------------------------------------------
+# 抬高 thermal 配置里的降频阈值（只抬高，有上限）
+#
+# 为什么单独一个函数：thermal 配置是 INI 风格
+#     [SS-QUIET-THERMAL-S1]
+#     set_point 49000          <- 到 49°C 就把 CPU 限到 device_max_limit
+# 不是 key=value，所以 xc_patch_override 那套用不上。
+#
+# 安全约束（这是碰系统保护机制，必须保守）：
+#   · 只抬高不降低 —— 现值已达标就不动
+#   · 抬高量有硬上限（调用方传 cap），绝不无界放热
+#   · 改前备份，可精确还原
+#   · 只动 set_point / thresholds 这类"触发点"，不动 device_max_limit
+#     （那是降频后的频率上限，动它没有意义且更危险）
+#
+# 入参：文件 抬高量(毫度) 上限(毫度)
+# 返回：0 = 改了，1 = 文件不可读，3 = 无需改动
+# ---------------------------------------------------------------------------
+xc_patch_thermal() {
+	_f="$1"; _delta="$2"; _cap="$3"
+	[ -f "$_f" ] || return 1
+	case "$_delta$_cap" in *[!0-9]*) return 1 ;; esac
+	[ "$_delta" -gt 0 ] || return 1
+	# 备份（与其它改动共用同一套备份机制，rollback 能一起还原）
+	command -v xc_backup_file >/dev/null 2>&1 && xc_backup_file "$_f" >/dev/null 2>&1
+	awk -v d="$_delta" -v cap="$_cap" '
+		BEGIN { changed = 0 }
+		# 只改 set_point / set_point_clr —— 这是 `ss`（step-wise）算法
+		# 用来触发 CPU 降频的阈值，也就是"拍照时被砍到 1.25GHz"的那个点。
+		#
+		# 刻意不碰 thresholds / thresholds_clr：那批是 monitor 算法用的，
+		# 对应电池充电、LCD 亮度、CPU 热插拔、高温状态等系统保护动作。
+		# 实测踩到过：不限定键名时把 [BATTERY] 段的充电阈值一起抬了 ——
+		# 那不是在优化相机，是在拆电池保护。
+		/^[ \t]*(set_point|set_point_clr)[ \t]+[0-9]/ {
+			key = $1
+			out = key
+			for (i = 2; i <= NF; i++) {
+				v = $i + 0
+				if (v > 0 && v + d <= cap) { v = v + d; changed = 1 }
+				out = out " " v
+			}
+			print out
+			next
+		}
+		{ print }
+		END { if (!changed) exit 3 }
+	' "$_f" > "$_f.xcamtmp" || {
+		_rc=$?
+		rm -f "$_f.xcamtmp" 2>/dev/null
+		return "$_rc"
+	}
+	mv "$_f.xcamtmp" "$_f" || return 1
+	return 0
+}
+
 # 平台串 -> 芯片商品名（给人看的）。
 # 世代档名（qcom-8elite / mtk-d8xxx）是给程序找档位用的，不是给人看的 ——
 # 真机反馈："8100 没显示清，只显示了 mtk-d8xxx"。找不到就返回平台串，不编。
