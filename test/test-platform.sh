@@ -94,6 +94,51 @@ _check mtk "" "mt6789"
 printf '三星:\n'
 _check exynos "exynos990" ""
 
+# ---------------------------------------------------------------------------
+# 世代映射（xc_soc_series）
+#
+# 为什么单独测：平台判定与世代映射是两张表，往一张加代号很容易忘了另一张。
+# 真机实测踩到：Xiaomi 15（dada）报的是 sun（不是 sm8750）——
+# xc_platform 有 *sun* 所以认出是高通，而 xc_soc_series 只写了 sm8750，
+# 世代就退化成字符串 "sun"，比 unknown 更糟（看起来像个正常值，
+# 档位解析会去找一个叫 soc-sun 的档位）。
+# ---------------------------------------------------------------------------
+printf '世代映射（含高通内部代号）:\n'
+_probe_soc() {
+	# $1 = ro.board.platform, $2 = 期望世代
+	_d="$(mktemp -d 2>/dev/null || echo "/tmp/xc-soc.$$")"
+	mkdir -p "$_d" 2>/dev/null
+	cat > "$_d/getprop" <<EOF
+#!/bin/sh
+case "\$1" in
+  ro.board.platform) echo "$1" ;;
+  *) exit 0 ;;
+esac
+EOF
+	chmod +x "$_d/getprop"
+	_got="$( PATH="$_d:$PATH" MODDIR="$LAB" sh -c '
+		. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+		xc_soc_series' )"
+	rm -rf "$_d" 2>/dev/null
+	if [ "$_got" = "$2" ]; then
+		_pass=$((_pass + 1))
+	else
+		_fail=$((_fail + 1))
+		printf '  [FAIL] %-12s 期望 %s，得到 %s\n' "$1" "$2" "$_got"
+	fi
+}
+_probe_soc sun          qcom-8elite
+_probe_soc sm8750       qcom-8elite
+_probe_soc pineapple    qcom-8gen3
+_probe_soc sm8650       qcom-8gen3
+_probe_soc kalama       qcom-8gen2
+_probe_soc taro         qcom-8gen1
+_probe_soc cape         qcom-8gen1
+_probe_soc canoe        qcom-8elite-gen5
+_probe_soc kona         qcom-870
+_probe_soc lahaina      qcom-888
+printf '  （10 个代号已校验）\n'
+
 printf '\n  通过: %s   失败: %s\n' "$_pass" "$_fail"
 [ "$_fail" = "0" ] || exit 1
 exit 0

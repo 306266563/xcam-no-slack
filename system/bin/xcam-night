@@ -235,7 +235,7 @@ echo ""
 #
 # 现在：按 Camera2 逐颗列出（光圈/焦距/底尺寸/像素/ISO 都是真实值），
 #       sensor 型号能认出来就补一行；认不出就明说，不假装这颗不存在。
-_cams="$(xc_camera_list 2>/dev/null)"
+_cams="$(xc_camera_list_physical 2>/dev/null)"
 _role_map="$(xc_cam_role_map 2>/dev/null)"
 _main="$(xc_sensor_guess 2>/dev/null)"
 [ "$_main" = "unknown" ] && _main=""

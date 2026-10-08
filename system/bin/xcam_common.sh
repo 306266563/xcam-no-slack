@@ -326,16 +326,26 @@ xc_soc_series() {
 		# （如 kona/kalama/pineapple/canoe 都在 ro.board.platform 上出现过）。
 		# 两者都要认，否则新机型会被判成 unknown 而落到通用档。
 		#
-		# sm8950 = 骁龙 8 Elite Gen 6（含 Pro 型号，平台串同为 sm8950）
-		# sm8850 = 骁龙 8 Elite Gen 5（含 SM8850-AC）
+		# 真机实测教训：Xiaomi 15（dada）报的是 sun 而不是 sm8750，
+		# 而这里原先只写了 sm8750 —— 于是平台认得出是高通（xc_platform 有
+		# *sun*），世代却认不出，档位退化成字符串 "sun"，比 unknown 更糟
+		# （它会去找一个叫 soc-sun 的档位，找不到才发现不对）。
+		# 教训：往 xc_platform 加代号时，必须同步加到这张世代表。
+		#
+		# 代号 -> 世代对应（高通官方 SoC 代号）：
+		#   sun       = SM8750  8 至尊版          pineapple = SM8650  8 Gen 3
+		#   kalama    = SM8550  8 Gen 2           taro      = SM8450  8 Gen 1
+		#   cape      = SM8475  8+ Gen 1          waipio    = SM8450  8 Gen 1
+		#   kona      = SM8250  865/870           lahaina   = SM8350  888
+		#   canoe/kaanapali = SM8850  8 至尊版 Gen 5
 		sm8950|sm8950p|glyph)                  printf 'qcom-8elite-gen6' ;;
 		sm8850|sm8850p|sm8850_ac|canoe|kaanapali) printf 'qcom-8elite-gen5' ;;
-		sm8750|sm8750p)             printf 'qcom-8elite' ;;
-		sm8650|sm8650p)             printf 'qcom-8gen3' ;;
-		sm8550|sm8550p)             printf 'qcom-8gen2' ;;
-		sm8475|sm8450)              printf 'qcom-8gen1' ;;
-		sm8350|sm8350p)             printf 'qcom-888' ;;
-		sm8250|sm8250_ac|sm8250ab)  printf 'qcom-870' ;;
+		sm8750|sm8750p|sun)         printf 'qcom-8elite' ;;
+		sm8650|sm8650p|pineapple)   printf 'qcom-8gen3' ;;
+		sm8550|sm8550p|kalama)      printf 'qcom-8gen2' ;;
+		sm8475|cape|sm8450|taro|waipio) printf 'qcom-8gen1' ;;
+		sm8350|sm8350p|lahaina)     printf 'qcom-888' ;;
+		sm8250|sm8250_ac|sm8250ab|kona)  printf 'qcom-870' ;;
 		sm8150|sm8150p)             printf 'qcom-855' ;;
 		sm7325|sm7350)              printf 'qcom-7series' ;;
 		# --- 联发科 -----------------------------------------------------
@@ -492,6 +502,36 @@ xc_iq_capability() {
 	esac
 }
 
+# 平台串 -> 芯片商品名（给人看的）。
+# 世代档名（qcom-8elite / mtk-d8xxx）是给程序找档位用的，不是给人看的 ——
+# 真机反馈："8100 没显示清，只显示了 mtk-d8xxx"。找不到就返回平台串，不编。
+xc_chip_name() {
+	case "$1" in
+		sm8950|sm8950p|glyph)                      printf '骁龙 8 至尊版 Gen 6' ;;
+		sm8850|sm8850p|sm8850_ac|canoe|kaanapali)  printf '骁龙 8 至尊版 Gen 5' ;;
+		sm8750|sm8750p|sun)                        printf '骁龙 8 至尊版' ;;
+		sm8650|sm8650p|pineapple)                  printf '骁龙 8 Gen 3' ;;
+		sm8550|sm8550p|kalama)                     printf '骁龙 8 Gen 2' ;;
+		sm8475|cape)                               printf '骁龙 8+ Gen 1' ;;
+		sm8450|taro|waipio)                        printf '骁龙 8 Gen 1' ;;
+		sm8350|sm8350p|lahaina)                    printf '骁龙 888' ;;
+		sm8250|sm8250_ac|sm8250ab|kona)            printf '骁龙 865 / 870' ;;
+		sm8150|sm8150p)                            printf '骁龙 855' ;;
+		msm8998)                                   printf '骁龙 835' ;;
+		sdm845)                                    printf '骁龙 845' ;;
+		mt6989)                                    printf '天玑 9300' ;;
+		mt6985)                                    printf '天玑 9200' ;;
+		mt6983)                                    printf '天玑 9000 / 9000+' ;;
+		mt6895)                                    printf '天玑 8100' ;;
+		mt6893)                                    printf '天玑 1200' ;;
+		mt6877)                                    printf '天玑 900' ;;
+		mt6789)                                    printf 'Helio G99' ;;
+		mt6833)                                    printf '天玑 700' ;;
+		"")                                        printf '' ;;
+		*)                                         printf '%s' "$1" ;;
+	esac
+}
+
 # 该平台"画质可调性"的一句话结论（给人看的）
 xc_iq_capability_text() {
 	case "$(xc_iq_capability "$1")" in
@@ -566,6 +606,25 @@ xc_camera_count_logical() {
 	printf '%s' "$_n"
 }
 
+# 物理去重后的摄像头列表（格式与 xc_camera_list 相同）。
+#
+# 为什么需要：xc_camera_list 给的是 Camera2 的逻辑 ID，一颗物理摄像头
+# 常被暴露成多个逻辑 ID（多摄分组）。真机实测 Xiaomi 15（dada）：
+#   id 0 / 2 / 5 / 6 规格逐字段完全相同 = 同一颗主摄，
+#   但直接遍历会列出 4 条一模一样的，看着像装了 4 颗主摄。
+# 角色映射那边一直有去重，显示这边漏了 —— 两边必须用同一套判据。
+#
+# 指纹与 xc_cam_role_map 一致：(位置, 光圈, 焦距, 底尺寸, 像素阵列)。
+xc_camera_list_physical() {
+	_cams="$(xc_camera_list 2>/dev/null)"
+	[ -n "$_cams" ] || return 1
+	printf '%s\n' "$_cams" | awk -F'|' '
+		{
+			sig = tolower($2) "|" $3 "|" $4 "|" $5 "|" $6
+			if (seen[sig]++) next
+			print
+		}'
+}
 # 物理摄像头数（按规格指纹去重）—— 与 sensor 型号数比较时用这个
 xc_camera_count() {
 	_n="$(xc_cam_role_map 2>/dev/null | grep -c .)"

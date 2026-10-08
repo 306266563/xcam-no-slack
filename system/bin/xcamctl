@@ -1299,7 +1299,7 @@ xc_cmd_pipeline() {
 xc_cmd_cams() {
 	printf '\n全摄像头参数\n'
 	printf '  来源: dumpsys media.camera（Camera2 标准接口，本机实际参数）\n\n'
-	_cams="$(xc_camera_list 2>/dev/null)"
+	_cams="$(xc_camera_list_physical 2>/dev/null)"
 	if [ -z "$_cams" ]; then
 		xc_err "拿不到 Camera2 参数（dumpsys 不可用或被限制）"
 		return 1
