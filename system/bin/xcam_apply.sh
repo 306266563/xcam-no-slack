@@ -383,6 +383,27 @@ xc_apply_profile() {
 		xc_conf_set ACTIVE_PROFILE "$_prof"
 	fi
 	xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
+	# 同时把摘要打到 stdout —— 原先只进日志文件，用户在终端里
+	# 敲完 xcamctl apply 看到的是一片空白，不知道生没生效。
+	# 生效 0 条时必须说清原因，否则用户会以为模块坏了。
+	printf '\n'
+	if [ "$_n" -gt 0 ]; then
+		printf '  已生效：%s 条\n' "$_n"
+	else
+		printf '  已生效：0 条\n'
+	fi
+	if [ "$_skipped" -gt 0 ]; then
+		printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
+	fi
+	if [ "$_n" -eq 0 ]; then
+		printf '\n'
+		printf '  这个档位在本机没有可改的东西。常见原因：\n'
+		printf '    · 键/文件不存在（换机型的档位用在本机上了）\n'
+		printf '    · 风险等级为 safe（改配置需要 xcamctl risk file）\n'
+		printf '    · 分区只读（需要 xcamctl overlay build 后重启）\n'
+		printf '  用 xcamctl scan keys 可以看本机真实有哪些键。\n'
+	fi
+	printf '  详细过程：xcamctl log\n'
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
 }

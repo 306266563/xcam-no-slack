@@ -348,6 +348,27 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------------------
+# 新增功能端到端门
+#
+# 为什么单独一道：perf-thermal / perf-thread / mtk-liveview / oplus-3a-log /
+# scan sysfs 是分几轮加的，每轮只测了自己那一小块，
+# 边界条件（只读分区、文件缺失、值已到上限、节点不存在、缺依赖文件）
+# 从没一起跑过。这些正是"真机上才炸、PC 上测不出"的类别。
+# ---------------------------------------------------------------------------
+$newFeat = Join-Path $PSScriptRoot 'test/test-new-features.sh'
+if (-not (Test-Path $newFeat)) {
+	Write-Host "`n新增功能门缺失（test/test-new-features.sh 不见了），已中止打包。" -ForegroundColor Red
+	exit 1
+}
+if ($gateBash) {
+	Write-Host "== 新增功能端到端门 ==" -ForegroundColor Cyan
+	& $gateBash ($newFeat -replace '\\', '/')
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host "`n新增功能在边界条件下有问题，已中止打包。" -ForegroundColor Red
+		exit 1
+	}
+}
+# ---------------------------------------------------------------------------
 # 输出正确性门（根因级）
 #
 # 为什么必须有：之前的门禁只断言"不崩、含某关键词"，从不检查输出内容对不对。
