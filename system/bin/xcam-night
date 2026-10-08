@@ -302,8 +302,10 @@ if [ -n "$_cams" ]; then
 	_nfront=$(printf '%s\n' "$_cams" | awk -F'|' 'tolower($2)=="front"{n++} END{print n+0}')
 	printf '  合计: 后摄 %s 颗、前摄 %s 颗（Camera2 报数）\n' "$_nback" "$_nfront"
 	printf '  以上光圈/焦距/底尺寸/像素都是本机真实读数。\n'
-	printf '  sensor 型号识别不出来不影响任何功能 —— 那只是厂商没把型号\n'
-	printf '  放在可读位置，常见于联发科机型。\n\n'
+	printf '  sensor 型号：厂商不暴露的直接读值是拿不到的。凡标着\n'
+	printf '  「按底尺寸反推」的，是拿底尺寸（像素数 x 单像素尺寸，型号的物理\n'
+	printf '  指纹）去比对公开规格得到的候选，可能有多颗规格相同；\n'
+	printf '  标着具体型号的是从厂商标定文件读到的，可当作确定值。\n\n'
 else
 	printf '  （本次读不到摄像头：相机 provider 未运行）\n'
 	printf '    先打开一次相机 App，再重跑本命令。\n\n'

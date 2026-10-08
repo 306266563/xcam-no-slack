@@ -1360,17 +1360,17 @@ xc_cmd_cams() {
 			#                               报"有 N 颗未识别"只会让人以为坏了
 			if [ -z "$(xc_tuning_sensors 2>/dev/null)" ]; then
 				printf '                本机平台不暴露 sensor 型号（联发科常见）\n'
-				printf '                上面每颗摄像头的底尺寸与像素是真实数据，\n'
-				printf '                型号一栏留空只是查不到，不影响任何功能\n'
+				printf '                但每颗摄像头的底尺寸与像素是真实读数，\n'
+				printf '                上面的「按底尺寸反推」就是拿它比出来的候选型号\n'
 			else
 				printf '              ⚠ 有 %s 颗的 sensor 型号未能识别\n' "$((_ncam - _sn))"
 				printf '                厂商没把型号放在可读位置，不是摄像头不存在\n'
 			fi
 		fi
 	fi
-	printf '    注：sensor 型号来自厂商 tuning 表文件名 + 相机报告的型号字串。\n'
-	printf '        厂商没有公开"哪颗 sensor 对应哪个 camera id"，所以此处不编造角色。\n'
-	printf '        对照关系看上面的「角色」列（那个走 Camera2，有依据）。\n'
+	printf '    注：具体型号来自厂商标定文件名；标「按底尺寸反推」的是拿真实读数\n'
+	printf '        比对公开规格得到的候选（可能有多颗规格相同）。\n'
+	printf '        角色对照关系看上面的「角色」列（那个走 Camera2，有依据）。\n'
 	_ts="$(xc_tuning_sensors 2>/dev/null)"
 	if [ -n "$_ts" ]; then
 		printf '\n  厂商 tuning 表（原始文件名）:\n'
