@@ -1,0 +1,56 @@
+# =============================================================================
+# mtk-liveview —— 联发科：把相机实时参数显示在取景画面上（诊断用，默认关闭）
+#
+# 要解决什么：
+#   想知道"夜景模式到底给了多少 ISO、曝光多久"，靠猜和靠日志都不直观。
+#   联发科有一组调试属性，能把实时参数直接叠加在取景框上 ——
+#   一边取景一边看 ISO 在跳，比事后翻日志清楚得多。
+#
+#   ---------------------------------------------------------------
+#   这是诊断档，不改变成像。但代价要说清：
+#
+#   1. 会拖慢相机。这些都是调试通道，开了就有额外开销
+#      （逐帧属性、日志、绘制叠加），低端机上取景可能变卡。
+#      建议只在需要看清参数时临时开，看完就 rollback。
+#
+#   2. 画面会多出文字叠层，正常拍照请关掉。
+#
+#   3. 不同 MTK 世代支持的键不一样，用 prop-if-exists：
+#      本机没有的键自动跳过，日志里会写明跳过了几条。
+#   ---------------------------------------------------------------
+#
+# 怎么用：
+#     xcamctl apply mtk-liveview
+#     打开相机 -> 取景框上会出现 ISO / 曝光 / 增益 等实时数值
+#     看完：xcamctl rollback
+#
+# ⚠ 注意：这些键在重启后失效（属性是内存态，模块会在开机时按档位重放）。
+#    想长期开着就把它设成开机档位；但按上面第 1 条，不建议长期开。
+#
+# 撤销：xcamctl rollback
+# =============================================================================
+
+# --- 取景画面实时参数叠加（最有价值的一个）-------------------------------
+# 控制叠加哪些字段：MAGIC(标识), LV(亮度等级), ISO, EXP(曝光),
+# DRCGAIN(动态范围增益), SENSORID(哪颗 sensor), LUXIDX(照度索引), SCENARIO(场景)
+prop-if-exists|debug.cam.draw.ctrl|MAGIC,LV,ISO,EXP,DRCGAIN,SENSORID,LUXIDX,SCENARIO
+prop-if-exists|debug.cam.drawid|1
+prop-if-exists|vendor.debug.cam.drawid.size|5
+
+# --- 逐帧 3A 参数（看对焦/测光怎么收敛的）-------------------------------
+prop-if-exists|vendor.debug.aaa.perframe_prop.enable|1
+
+# --- sensor 侧调试开关（sysfs 节点，走 prop 不支持时才需要手工写）-------
+# 对应 /sys/module/imgsensor/parameters/sensor_debug
+# 这个不是属性而是 sysfs 文件，模块不代为写入 ——
+# 要开请手工执行：
+#     echo 1 > /sys/module/imgsensor/parameters/sensor_debug
+# 之所以不代写：sysfs 写值没有"键存在才写"的语义，写错节点比不写更危险。
+# 用 xcamctl scan sysfs 可以先看本机到底有哪些节点。
+
+# --- 日志级别（配合 xcamctl boot 做启动耗时分析时用）--------------------
+# 默认不开 —— 日志本身就是开销，这正是本模块 fast-camera 档要压的东西。
+# 需要排查时手工开：
+#     setprop persist.vendor.mtk.camera.log_level 3
+#     setprop vendor.debug.camera.ulog.mode 1
+# 排查完记得关，否则一直占 IO。
