@@ -474,6 +474,10 @@ xc_cmd_night() {
 }
 
 xc_cmd_scan() {
+	# sysfs 子命令不走 xcam-scan，先分发 —— 否则那个文件一缺失，
+	# 本该用来"帮用户看清情况"的诊断命令反而先失败了。
+	[ "${1:-all}" = "sysfs" ] && { xc_cmd_scan_sysfs; return $?; }
+
 	_scanner="$MODDIR/system/bin/xcam-scan"
 	if [ ! -f "$_scanner" ]; then
 		xc_err "找不到 xcam-scan（模块可能安装不完整）: $_scanner"
@@ -482,7 +486,6 @@ xc_cmd_scan() {
 	# 只接受固定子命令，避免把任意参数透传下去
 	case "${1:-all}" in
 		all|files|keys|props|report|"") ;;
-		sysfs) xc_cmd_scan_sysfs; return $? ;;
 		*) xc_err "用法: xcamctl scan [files|keys|props|sysfs|report]"; return 1 ;;
 	esac
 	MODDIR="$MODDIR" sh "$_scanner" "${1:-all}"
