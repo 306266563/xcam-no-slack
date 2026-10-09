@@ -642,6 +642,44 @@ xc_patch_thermal() {
 
 # 平台串 -> 芯片商品名。档位名（mtk-d8xxx）是给程序用的，不是给人看的。
 # 找不到就原样返回，不编。
+# 系统版本名（厂商那层，给人看的）。
+#
+# 各厂商写法不同：
+#   HyperOS（小米新系统）  ro.mi.os.version.name / ro.mi.os.version.incremental
+#   MIUI（小米旧系统）     ro.miui.ui.version.name
+# 拿不到就输出空，不编 —— 底层安卓版本由 xc_android_version 单独出，
+# 两者是两行，不要混在一起（厂商系统版本号不等于安卓版本号）。
+xc_os_version() {
+	# 属性值有的机型只有版本号（1.0.7.0），有的自带前缀（OS1.0.7.0）。
+	# 统一处理，避免出现 "HyperOS HyperOS 1.0.7.0" 这种重复前缀。
+	_osv_add() {
+		case "$1" in
+			*[Hh]yper[Oo][Ss]*|*[Mm][Ii][Uu][Ii]*) printf '%s' "$1" ;;
+			OS*|os*) printf '%s %s' "$2" "${1#OS}" ;;
+			*)       printf '%s %s' "$2" "$1" ;;
+		esac
+	}
+	_v="$(getprop ro.mi.os.version.name 2>/dev/null)"
+	[ -n "$_v" ] && { _osv_add "$_v" "HyperOS"; return 0; }
+	_v="$(getprop ro.mi.os.version.incremental 2>/dev/null)"
+	[ -n "$_v" ] && { _osv_add "$_v" "HyperOS"; return 0; }
+	_v="$(getprop ro.miui.ui.version.name 2>/dev/null)"
+	[ -n "$_v" ] && { _osv_add "$_v" "MIUI"; return 0; }
+	printf ''
+	return 0
+}
+
+# 底层安卓版本（给人看的）。拿不到输出空。
+xc_android_version() {
+	_v="$(getprop ro.build.version.release 2>/dev/null)"
+	if [ -n "$_v" ]; then
+		printf 'Android %s' "$_v"
+	else
+		printf ''
+	fi
+	return 0
+}
+
 xc_chip_name() {
 	case "$1" in
 		sm8950|sm8950p|glyph)                      printf '骁龙 8 至尊版 Gen 6' ;;

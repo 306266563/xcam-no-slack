@@ -317,10 +317,10 @@ if [ -f "$_demo" ]; then
 	fi
 	# 必须短（说明已搬走，不该再长篇）
 	_n="$(printf '%s\n' "$_mtk_out" | grep -c .)"
-	if [ "$_n" -le 16 ]; then
+	if [ "$_n" -le 22 ]; then
 		ok "管理器输出精简（$_n 行，说明已移到 xcam.conf）"
 	else
-		bad "管理器输出过长（$_n 行，应 <= 16）"
+		bad "管理器输出过长（$_n 行，应 <= 22）"
 	fi
 	# 芯片商品名
 	if printf '%s' "$_mtk_out" | grep -q '天玑 8100'; then
@@ -353,6 +353,24 @@ if [ -f "$_demo" ]; then
 	else
 		bad "增强档状态位没对齐（出现了 $_cols 个不同列位置）"
 		printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do printf '         %s\n' "$_l"; done
+	fi
+
+	# 开关块里"（说明）"的起点也要对齐。
+	# 真机截图反馈过：档位名长短不一（fast-camera 11 列、night-multiframe 16 列），
+	# 只按整行补空格的话，括号起点参差不齐。
+	_pcols="$(printf '%s\n' "$_mtk_out" | grep '〔' | grep '（' | while IFS= read -r _l; do
+		_pre="${_l%%（*}"
+		printf '%s' "$_pre" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
+			$1 == "" { next }
+			$1 < 128 { w += 1; next }
+			$1 < 192 { next }
+			$1 >= 192 { w += 2 }
+			END { print w + 0 }'
+	done | sort -u | grep -c .)"
+	if [ "$_pcols" = "1" ]; then
+		ok "增强档说明括号起点对齐（同一显示列）"
+	else
+		bad "增强档说明括号起点未对齐（$_pcols 个不同列位置）"
 	fi
 
 	# 下一步指引不能丢

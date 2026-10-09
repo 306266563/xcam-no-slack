@@ -71,6 +71,7 @@ _brand="$(cat "$DF/brand" 2>/dev/null)"
 _model="$(cat "$DF/model" 2>/dev/null)"
 _code="$(cat "$DF/code" 2>/dev/null)"
 _plat="$(cat "$DF/platform" 2>/dev/null)"
+XC_FX="$DF" export XC_FX
 cat > "$M/fb/getprop" <<EOF
 #!/bin/sh
 case "\$1" in
@@ -79,6 +80,9 @@ case "\$1" in
   ro.product.device) printf '%s\n' "$_code" ;;
   ro.board.platform) printf '%s\n' "$_plat" ;;
   ro.build.version.sdk) printf '33\n' ;;
+  # 系统版本（fixture 里没有就退回 Android 版本号）
+  ro.mi.os.version.name) cat "${XC_FX}/osver" 2>/dev/null ;;
+  ro.build.version.release) cat "${XC_FX}/android" 2>/dev/null ;;
   *) printf '\n' ;;
 esac
 EOF

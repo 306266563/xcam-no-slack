@@ -44,6 +44,10 @@ echo ""
 echo "$(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)（${_code:-未知}）"
 _chip="$(xc_chip_name "$_plat" 2>/dev/null)"
 [ -n "$_chip" ] && echo "芯片  ${_chip}"
+_osv="$(xc_os_version 2>/dev/null)"
+[ -n "$_osv" ] && echo "系统  ${_osv}"
+_andv="$(xc_android_version 2>/dev/null)"
+[ -n "$_andv" ] && echo "安卓  ${_andv}"
 _camv="$(xc_cam_pkg_version 2>/dev/null)"
 if [ -n "$_camv" ]; then
 	_cr="${_camv#*|}"
@@ -83,6 +87,7 @@ xc_dispw() {
 
 _rows=""
 _wmax=0
+_nmax=0
 for _pair in \
 	"ENABLE_FAST_CAMERA:fast-camera（快速启动 / 降开销）" \
 	"ENABLE_PERF_THREAD:perf-thread（HAL 线程优先级）" \
@@ -98,19 +103,37 @@ do
 "
 	_w="$(xc_dispw "$_d")"
 	[ "$_w" -gt "$_wmax" ] && _wmax="$_w"
+	_nm0="${_d%%（*}"
+	_nw0="$(xc_dispw "$_nm0")"
+	[ "$_nw0" -gt "$_nmax" ] && _nmax="$_nw0"
 done
 
 echo "可选增强档"
 echo "状态："
 printf '%s' "$_rows" | while IFS='|' read -r _k _d _v; do
 	[ -n "$_d" ] || continue
-	_w="$(xc_dispw "$_d")"
+	# 右侧状态要对齐，左侧的"（说明）"起点也要对齐 ——
+	# 档位名长短不一（fast-camera 11 列、night-multiframe 16 列），
+	# 只按整行补空格的话，括号起点会参差不齐（真机截图反馈过）。
+	# 所以拆成两段补：先把档位名补到等宽，再整行补到等宽。
+	_nm="${_d%%（*}"
+	_ds="${_d#*（}"
+	[ "$_ds" = "$_d" ] && _ds=""
+	_nw="$(xc_dispw "$_nm")"
+	_npad=$((_nmax - _nw + 1))
+	_nsp=""
+	_i=0
+	while [ "$_i" -lt "$_npad" ]; do _nsp="$_nsp "; _i=$((_i + 1)); done
+	_left="$_nm$_nsp"
+	[ -n "$_ds" ] && _left="$_left（$_ds"
+	_w="$(xc_dispw "$_left")"
 	_pad=$((_wmax - _w + 2))
+	[ "$_pad" -lt 1 ] && _pad=1
 	_sp=""
 	_i=0
 	while [ "$_i" -lt "$_pad" ]; do _sp="$_sp "; _i=$((_i + 1)); done
 	if [ "$_v" = "true" ]; then _st="〔开〕"; else _st="〔关〕"; fi
-	printf '  %s%s%s\n' "$_d" "$_sp" "$_st"
+	printf '  %s%s%s\n' "$_left" "$_sp" "$_st"
 done
 echo "  详细说明与代价见 config/xcam.conf"
 
@@ -147,6 +170,11 @@ fi
 [ "$_issue" = "1" ] && echo ""
 
 # --- 下一步 -----------------------------------------------------------------
-echo "看详情    xcamctl check        改开关    config/xcam.conf"
-echo "看摄像头  xcamctl cams         全撤      xcamctl rollback"
+# 这几项混了命令与文件，原先排成两列会换行（真机截图里 config/xcam.conf
+# 和 xcamctl rollback 都被折到下一行）。改单列，每条写清是什么、做什么。
+echo "常用操作"
+echo "  xcamctl check        查看详细状态"
+echo "  xcamctl cams         查看每颗摄像头"
+echo "  xcamctl rollback     撤销全部改动"
+echo "  config/xcam.conf     增强档开关与说明"
 echo ""
