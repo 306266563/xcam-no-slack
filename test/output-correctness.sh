@@ -333,6 +333,28 @@ if [ -f "$_demo" ]; then
 	else
 		bad "管理器没显示高通芯片名"
 	fi
+	# 增强档状态位必须右对齐（同一显示列）。
+	# 这条是补的：第一版做歪过 —— 列宽写死成 30，而每行左侧都比 30 宽，
+	# 结果一个空格都补不上，六行状态位参差不齐。
+	#
+	# 判定要用显示列宽，不能用 awk index() 的字节位置 ——
+	# 中英混排下同一列宽对应的字节数不同，拿字节位置比必然误报（踩过）。
+	_cols="$(printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do
+		_pre="${_l%%〔*}"
+		printf '%s' "$_pre" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
+			$1 == "" { next }
+			$1 < 128 { w += 1; next }
+			$1 < 192 { next }
+			$1 >= 192 { w += 2 }
+			END { print w + 0 }'
+	done | sort -u | grep -c .)"
+	if [ "$_cols" = "1" ]; then
+		ok "增强档状态位右对齐（所有行同一显示列）"
+	else
+		bad "增强档状态位没对齐（出现了 $_cols 个不同列位置）"
+		printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do printf '         %s\n' "$_l"; done
+	fi
+
 	# 下一步指引不能丢
 	if printf '%s' "$_mtk_out" | grep -q 'xcamctl rollback'; then
 		ok "管理器给出回滚入口"
