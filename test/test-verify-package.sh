@@ -106,6 +106,45 @@ else
 	printf '  跳过（还没生成验证包）\n'
 fi
 
+# ---------------------------------------------------------------------------
+# 3. 用真实设备 fixture 本地跑验证包
+#
+#    用户原话："我每次测试的时候手机的一些属性信息你不能记住点吗？
+#    你直接模仿我手机去测试不就好了，就省得我测试了"
+#    对的。这一步就是用已知机型的真实回传数据在本地跑一遍验证包，
+#    检查两件真机上才暴露的事：
+#      · 有没有 shell 运行时错误（引号破坏、变量撞车这类）
+#      · 表格里的值列是不是空的（_pad 覆盖调用方变量坑过一次）
+# ---------------------------------------------------------------------------
+if [ -f tools/sim-device.sh ]; then
+	for _dev in polaris xaga; do
+		[ -d "test/fixtures/device/$_dev" ] || continue
+		_out="$(sh tools/sim-device.sh "$_dev" verify 2>&1)"
+		# 运行时错误
+		_e="$(printf '%s\n' "$_out" | grep -nE 'not found|syntax error|unexpected|Permission denied' | head -3)"
+		if [ -z "$_e" ]; then
+			ok "本地跑验证包($_dev)无运行时错误"
+		else
+			bad "本地跑验证包($_dev)报错:"
+			printf '%s\n' "$_e" | while IFS= read -r l; do printf '         %s\n' "$l"; done
+		fi
+		# 11a 表格的值列不能是空的（真机踩过：表头有"状态"，数据行空）
+		_sec="$(printf '%s\n' "$_out" | sed -n '/11a\. 可选增强档/,/11b\./p')"
+		if printf '%s' "$_sec" | grep -qE 'ENABLE_[A-Z_]+ +[开关]'; then
+			ok "本地跑验证包($_dev)11a 状态列有值"
+		else
+			bad "本地跑验证包($_dev)11a 状态列为空（变量被覆盖过）"
+			printf '%s\n' "$_sec" | head -6 | while IFS= read -r l; do printf '         %s\n' "$l"; done
+		fi
+		# 关键小节都要在
+		for _s2 in "1. 语法检查" "8. 光圈/焦距解析" "11b. 相机 sysfs"; do
+			printf '%s' "$_out" | grep -q "$_s2" || bad "本地跑验证包($_dev)缺小节: $_s2"
+		done
+	done
+else
+	printf '  跳过（没有 tools/sim-device.sh）\n'
+fi
+
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

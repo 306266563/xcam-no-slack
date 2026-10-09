@@ -316,12 +316,16 @@ MODDIR="$MODDIR" sh -c '
 	# 本段整体包在 sh -c 的单引号里，所以 awk 程序不能出现单引号 ——
 	# 否则会提前结束外层引号，后面的行掉出去被当命令执行。
 	# 真机报过 "END: not found" 就是这个原因。故用双引号并把 $ 转义。
+	#
+	# 内部变量一律加 _pd 前缀：早先用 _w/_p/_s 这种通用名，
+	# 结果把调用方的 _s（"状态"列的值）覆盖成空 —— 真机上表头有"状态"、
+	# 数据行那一列却是空的。shell 没有局部变量，函数改名是唯一办法。
 	_pad() {
-		_w="$(printf "%s" "$1" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk "\$1==\"\" { next } \$1<128 { w+=1; next } \$1<192 { next } { w+=2 } END { print w+0 }")"
-		_p=$(( $2 - _w )); [ "$_p" -lt 0 ] && _p=0
-		_s=""
-		while [ "$_p" -gt 0 ]; do _s="$_s "; _p=$((_p - 1)); done
-		printf "%s%s" "$1" "$_s"
+		_pdw="$(printf "%s" "$1" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk "\$1==\"\" { next } \$1<128 { w+=1; next } \$1<192 { next } { w+=2 } END { print w+0 }")"
+		_pdp=$(( $2 - _pdw )); [ "$_pdp" -lt 0 ] && _pdp=0
+		_pds=""
+		while [ "$_pdp" -gt 0 ]; do _pds="$_pds "; _pdp=$((_pdp - 1)); done
+		printf "%s%s" "$1" "$_pds"
 	}
 	printf "  "; _pad "开关" 26; _pad "状态" 8; printf "%s\n" "对应档位文件"
 	for _pair in \
