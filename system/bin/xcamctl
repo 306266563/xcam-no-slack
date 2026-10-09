@@ -1428,7 +1428,7 @@ xc_cmd_keys() {
 	printf '    模块默认不写。想试其中某一条，先看清它的作用再手动设：\n'
 	printf '        xcamctl set RISK_LEVEL file\n'
 	printf '        （然后用 prop-set| 写进一个自定义档位，别直接 persist）\n'
-	printf '\n  完整依据见项目文档: docs/APK-KEYS.md（不在模块包内）\n'
+	printf '\n  完整依据见项目文档 project-docs/CAMX-KEYS.md（不在模块包内）\n'
 }
 
 # ---------------------------------------------------------------------------

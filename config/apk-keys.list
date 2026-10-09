@@ -58,7 +58,7 @@ ro.camerax.extensions.enabled|CameraX 扩展开关|readonly|both
 #    org.codeaurora.qcamera3.sessionParameters.enableMFNR
 #  说明开不开多帧由 App 的会话参数决定，所以模块写的
 #  persist.vendor.camera.overrideEnableMFNR（HAL 层属性）可能被覆盖。
-#  详见 docs/APK-KEYS.md 第一节。
+#  完整依据见 project-docs/CAMX-KEYS.md（项目文档，不在模块包内）。
 # ============================================================================
 org.codeaurora.qcamera3.sessionParameters.enableMFNR|多帧降噪（会话级）|session|qcom
 org.codeaurora.qcamera3.sessionParameters.enableHVXSHDRMode|HVX(DSP) HDR 模式|session|qcom
