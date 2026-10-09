@@ -1,4 +1,0 @@
-OPPO/Realme/OnePlus 专用诊断档：把 3A 日志拆开单独开。
-默认只开最轻的"场景"日志，需要排查对焦/测光时手工单独开 ae/af/awb。
-代价：日志有开销，排查完 rollback。非 Oplus 机型自动跳过（正常）。
-属性名出自 OPPO 官方 sepolicy 的 property_contexts，不是猜的。

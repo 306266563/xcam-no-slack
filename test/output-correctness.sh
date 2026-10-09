@@ -286,58 +286,82 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# D. 操作按钮（action.sh）的输出内容
+# ---------------------------------------------------------------------------
+# D. 管理器输出的外观（action.sh）+ 说明的归属（xcam.conf）
 #
-# 这是用户点管理器「操作」按钮时唯一看到的东西，之前完全没有门禁覆盖 ——
-# 结果上一轮我把它精简过头：去掉分割线、砍掉"能做什么"的说明、
-# 只剩 mtk-d8xxx 这样的程序用档位名，被用户指出比旧版还差。
-# 这里断言四个关键点：芯片商品名、分割线、MTK/高通各自的能力说明、命令带解释。
+# 真机反馈过两轮，方向刚好相反，这里把最终设计固定下来：
+#   第一轮：精简过度 -> 信息量少于旧版（丢了分割线与能力说明）
+#   第二轮：说明全堆在管理器里 -> 一打开满屏文字，状态反而找不到
+#   最终：管理器只报状态且要短；说明放 config/xcam.conf（有注释可改）
 # ---------------------------------------------------------------------------
 _demo="$SRC/tools/demo-action.sh"
-if [ -x "$_demo" ] || [ -f "$_demo" ]; then
-	# MTK
+if [ -f "$_demo" ]; then
 	_mtk_out="$(sh "$_demo" "Redmi" "22041216C" "xaga" "mt6895" 2>&1)"
-	if printf '%s' "$_mtk_out" | grep -q '天玑 8100'; then
-		ok "action.sh 显示芯片商品名（天玑 8100，非 mtk-d8xxx）"
-	else
-		bad "action.sh 没显示芯片商品名"
-	fi
-	if printf '%s' "$_mtk_out" | grep -q '降低相机 HAL 日志与调试转储开销'; then
-		ok "action.sh 在联发科上说明了「能做什么」（含降开销）"
-	else
-		bad "action.sh 在联发科上没说清能做什么"
-	fi
-	if printf '%s' "$_mtk_out" | grep -q '^===================================' ; then
-		ok "action.sh 有分割线（可读性）"
-	else
-		bad "action.sh 丢了分割线"
-	fi
-	if printf '%s' "$_mtk_out" | grep -q '详细诊断当前状态'; then
-		ok "action.sh 的命令带说明"
-	else
-		bad "action.sh 的命令没有说明"
-	fi
-	# 高通
 	_qc_out="$(sh "$_demo" "Xiaomi" "MIX 2S" "polaris" "sdm845" 2>&1)"
+
+	# 必须报状态
+	if printf '%s' "$_mtk_out" | grep -q '状态'; then
+		ok "管理器报告运行状态"
+	else
+		bad "管理器没报运行状态"
+	fi
+	if printf '%s' "$_mtk_out" | grep -q '增强'; then
+		ok "管理器报告增强档状态"
+	else
+		bad "管理器没报增强档状态"
+	fi
+	if printf '%s' "$_mtk_out" | grep -q '改动'; then
+		ok "管理器报告实际改动量"
+	else
+		bad "管理器没报改动量"
+	fi
+	# 必须短（说明已搬走，不该再长篇）
+	_n="$(printf '%s\n' "$_mtk_out" | grep -c .)"
+	if [ "$_n" -le 16 ]; then
+		ok "管理器输出精简（$_n 行，说明已移到 xcam.conf）"
+	else
+		bad "管理器输出过长（$_n 行，应 <= 16）"
+	fi
+	# 芯片商品名
+	if printf '%s' "$_mtk_out" | grep -q '天玑 8100'; then
+		ok "管理器显示芯片商品名（天玑 8100，非 mtk-d8xxx）"
+	else
+		bad "管理器没显示芯片商品名"
+	fi
 	if printf '%s' "$_qc_out" | grep -q '骁龙 845'; then
-		ok "action.sh 显示高通芯片名（骁龙 845）"
+		ok "管理器显示高通芯片名（骁龙 845）"
 	else
-		bad "action.sh 没显示高通芯片名"
+		bad "管理器没显示高通芯片名"
 	fi
-	if printf '%s' "$_qc_out" | grep -q '改相机配置里的多帧合成'; then
-		ok "action.sh 在高通上说明了「能做什么」（含多帧/降噪/锐化）"
+	# 下一步指引不能丢
+	if printf '%s' "$_mtk_out" | grep -q 'xcamctl rollback'; then
+		ok "管理器给出回滚入口"
 	else
-		bad "action.sh 在高通上没说清能做什么"
-	fi
-	if printf '%s' "$_qc_out" | grep -q '替换 ISP 算法本身'; then
-		ok "action.sh 在高通上说明了「不能做什么」"
-	else
-		bad "action.sh 在高通上没说清不能做什么"
+		bad "管理器没给回滚入口"
 	fi
 else
-	bad "找不到 tools/demo-action.sh（action.sh 的输出无法校验）"
+	bad "找不到 tools/demo-action.sh"
 fi
 
+# 说明必须落在 xcam.conf 里，且讲清好处与副作用
+_conf="$SRC/config/xcam.conf"
+for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA; do
+	if grep -qE "^$_k=false" "$_conf" 2>/dev/null; then
+		ok "$_k 在 xcam.conf 里且默认关"
+	else
+		bad "$_k 不在 xcam.conf 或不是默认关"
+	fi
+done
+if grep -q '好处' "$_conf" 2>/dev/null; then
+	ok "xcam.conf 说明了开启的好处"
+else
+	bad "xcam.conf 没说明开启的好处"
+fi
+if grep -qE '代价|副作用|默认关' "$_conf" 2>/dev/null; then
+	ok "xcam.conf 说明了代价/副作用"
+else
+	bad "xcam.conf 没说明代价/副作用"
+fi
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

@@ -113,6 +113,8 @@ if [ -z "$_prof" ]; then
 fi
 
 xc_apply_profile "$_prof"
+	# 基础档之后叠加用户打开的可选增强档（默认全关，见 config/xcam.conf）
+	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
 
 # ---------------------------------------------------------------------------
 # 只读分区：用 magic mount 叠加层改配置文件

@@ -103,15 +103,68 @@ xc_conf_set() {
 # 这个函数被 install / apply / xcamctl set 调用，所以即使 applied.conf 被
 # 重建，说明也不会丢。
 # ---------------------------------------------------------------------------
+# 去掉 applied.conf 里重复的「说明块」，只留第一块。
+#
+# 为什么需要：xc_conf_doc 的幂等判断曾经写错，导致说明被反复追加
+# （真机堆了三段）。修判断只能防新增，已经堆过的机器还得能自愈。
+#
+# 判定方式：一段连续的、全部以 # 开头的行，只要其中出现
+# 「# 相机不摆烂 —— 运行时配置」这个标记，就整段算说明块。
+# 保留第一块，其余整块丢弃。用户自己加的其它注释不受影响
+# （它们不含这个标记，不是说明块）。
+xc_conf_doc_dedup() {
+	_dd="$1"
+	[ -f "$_dd" ] || return 0
+	awk '
+		function flush_block() {
+			# 只有「以分隔线开头 + 块内含标记」才算说明块。
+			# 这样用户自己加的普通注释不会被误判、不会被删。
+			if (blk_is_sep && blk_has_mark) {
+				seen++
+				if (seen == 1) printf "%s", blk   # 只留第一块
+			} else {
+				printf "%s", blk
+			}
+			blk = ""; blk_n = 0; blk_is_sep = 0; blk_has_mark = 0
+		}
+		/^#/ {
+			# 分隔线是块边界 —— 上一版没做这个，
+			# 三份紧挨着的说明被当成一个块，等于没去重。
+			if ($0 ~ /^# =+$/ && blk_n > 0) flush_block()
+			if (blk_n == 0 && $0 ~ /^# =+$/) blk_is_sep = 1
+			blk = blk $0 "\n"
+			if ($0 ~ /^# 相机不摆烂 —— 运行时配置/) blk_has_mark = 1
+			blk_n++
+			next
+		}
+		{ flush_block(); print }
+		END { flush_block() }
+	' "$_dd" > "$_dd.dedup" 2>/dev/null || { rm -f "$_dd.dedup"; return 0; }
+	if [ -s "$_dd.dedup" ]; then
+		mv "$_dd.dedup" "$_dd" 2>/dev/null || rm -f "$_dd.dedup"
+	else
+		rm -f "$_dd.dedup"
+	fi
+	return 0
+}
+
 xc_conf_doc() {
 	_f="${XC_CONF_APPLIED:-${MODDIR:-.}/run/applied.conf}"
 	[ -d "$(dirname "$_f")" ] || mkdir -p "$(dirname "$_f")" 2>/dev/null
 	[ -f "$_f" ] || : > "$_f" 2>/dev/null
 
-	# 已经有说明就跳过，避免重复堆叠
-	if grep -q "^# ==== 相机不摆烂" "$_f" 2>/dev/null; then
+	# 已经有说明就跳过，避免重复堆叠。
+	# 注意匹配的是真实存在的那一行：写入时「# ====」分隔线与
+	# 「# 相机不摆烂 —— 运行时配置」是相邻两行，不在一行上。
+	# 原先写成 "^# ==== 相机不摆烂"，永远匹配不上 ——
+	# 于是每次 apply 都追加一份，真机上堆了三段。
+	if grep -q "^# 相机不摆烂 —— 运行时配置" "$_f" 2>/dev/null; then
+		# 顺手去掉历史遗留的重复块（已装过的机器自愈）
+		xc_conf_doc_dedup "$_f"
 		return 0
 	fi
+	# 写入前也先清一遍，保证永远只有一份
+	xc_conf_doc_dedup "$_f"
 
 	_tmp="$_f.docnew"
 	{

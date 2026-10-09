@@ -441,3 +441,41 @@ xc_rollback() {
 	xc_info "回滚完成，还原文件 $_restored 个"
 	return 0
 }
+
+# ---------------------------------------------------------------------------
+# 应用"可选增强档"里被打开的项
+#
+# 这些开关在 config/xcam.conf（以及运行时的 run/applied.conf）里，默认全关。
+# 在基础档之后叠加应用 —— 顺序有意义：增强档可能覆盖基础档的值。
+#
+# 为什么做成开关而不是让用户记档位名：
+#   用户不该为了开一个功能去记 perf-thermal 这种内部档位名，
+#   也不该在一堆说明里找哪个档位干什么。开关 + 配置文件里的说明更直接。
+#
+# 每个档位用 prop-if-exists / 目录探测方式写，本机没有对应键/文件时
+# 自动跳过并计入跳过数，不会假成功。
+# ---------------------------------------------------------------------------
+xc_apply_enhancements() {
+	_any=0
+	for _pair in \
+		"ENABLE_PERF_THREAD:perf-thread" \
+		"ENABLE_PERF_THERMAL:perf-thermal" \
+		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
+		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
+		"ENABLE_FAST_CAMERA:fast-camera" \
+		"ENABLE_PERF_CAMERA:perf-camera"
+	do
+		_key="${_pair%%:*}"
+		_prof="${_pair#*:}"
+		[ "$(xc_conf "$_key" false)" = "true" ] || continue
+		[ -f "${MODDIR:-.}/profiles/$_prof/overrides.list" ] || {
+			xc_warn "增强档 $(_key) 已开，但找不到档位文件 $(_prof)"
+			continue
+		}
+		xc_info "应用增强档（来自 $_key）: $_prof"
+		xc_apply_profile "$_prof"
+		_any=1
+	done
+	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
+	return 0
+}

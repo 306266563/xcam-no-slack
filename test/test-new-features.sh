@@ -2,7 +2,7 @@
 # ============================================================================
 #  test/test-new-features.sh —— 新增功能的端到端排查
 #
-#  为什么单独一个：perf-thermal / perf-thread / mtk-liveview / oplus-3a-log /
+#  为什么单独一个：perf-thermal / perf-thread / mtk-liveview / /
 #  scan sysfs 这几项是分几轮加的，每轮只测了自己那一小块。
 #  这个脚本把它们放在一起跑，并专门测边界条件
 #  （只读分区、文件缺失、值已到上限、节点不存在、缺依赖文件），
@@ -42,7 +42,7 @@ printf '\n== 新增功能端到端排查 ==\n\n'
 # ---------------------------------------------------------------------------
 # 1. 四个新档位：能不能应用、跳过的条目会不会如实计数
 # ---------------------------------------------------------------------------
-for prof in perf-thermal perf-thread mtk-liveview oplus-3a-log; do
+for prof in perf-thermal perf-thread mtk-liveview; do
 	_newlab
 	printf '[S]\nset_point 49000\n' > "$T/vendor/etc/thermal-engine-camera.conf"
 	_out="$(_in "xc_apply_profile $prof")"
@@ -175,10 +175,10 @@ fi
 rm -rf "$T"
 
 # ---------------------------------------------------------------------------
-# 4. perf-thread / mtk-liveview / oplus-3a-log：本机没有键时必须如实跳过
+# 4. perf-thread / mtk-liveview /：本机没有键时必须如实跳过
 #    （不能静默"成功"、也不能报错）
 # ---------------------------------------------------------------------------
-for prof in perf-thread mtk-liveview oplus-3a-log; do
+for prof in perf-thread mtk-liveview; do
 	_newlab
 	_out="$(_in "xc_apply_profile $prof")"
 	if printf '%s' "$_out" | grep -q 'ERROR\|错误\|command not found'; then
@@ -199,7 +199,7 @@ done
 # ---------------------------------------------------------------------------
 # 5. 档位说明文件：每个档位都要有 README，且都提到"默认关闭"
 # ---------------------------------------------------------------------------
-for prof in perf-thermal perf-thread mtk-liveview oplus-3a-log; do
+for prof in perf-thermal perf-thread mtk-liveview; do
 	_rf="profiles/$prof/README"
 	if [ -f "$_rf" ]; then
 		ok "$prof 有 README"
@@ -209,36 +209,57 @@ for prof in perf-thermal perf-thread mtk-liveview oplus-3a-log; do
 done
 
 # ---------------------------------------------------------------------------
-# 6. 操作按钮：每个新档位都必须出现在开关说明里
 # ---------------------------------------------------------------------------
-_demo="tools/demo-action.sh"
-_mtk="$(sh "$_demo" "Redmi" "22041216C" "xaga" "mt6895" 2>&1)"
-for prof in perf-thermal perf-thread mtk-liveview oplus-3a-log; do
-	if printf '%s' "$_mtk" | grep -q "$prof"; then
-		ok "操作按钮列出了 $prof"
+# 6. 增强档开关与说明：必须在 config/xcam.conf 里（不在管理器输出里）
+#
+# 真机反馈：管理器操作里塞满说明，一打开乱七八糟一大片。
+# 说明应该放配置文件（有注释、可读、可改），管理器只报状态。
+# ---------------------------------------------------------------------------
+_conf='config/xcam.conf'
+for _k in ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA; do
+	if grep -qE "^$_k=" "$_conf" 2>/dev/null; then
+		ok "xcam.conf 有开关 $_k"
 	else
-		bad "操作按钮没列出 $prof"
+		bad "xcam.conf 缺开关 $_k"
+	fi
+	# 默认必须是 false（模块默认状态什么都不改）
+	if grep -qE "^$_k=false" "$_conf" 2>/dev/null; then
+		ok "$_k 默认关闭"
+	else
+		bad "$_k 不是默认关闭"
 	fi
 done
-# 每个档位必须标出默认状态
-_n_def="$(printf '%s' "$_mtk" | grep -c '\[默认关\]')"
-if [ "$_n_def" -ge 4 ]; then
-	ok "操作按钮标注了多少项默认关（$_n_def 处）"
+# 每个开关都要有说明（不能只有键名）
+if grep -q 'ENABLE_PERF_THERMAL ——' "$_conf" 2>/dev/null; then
+	ok "xcam.conf 里开关带说明文字"
 else
-	bad "操作按钮默认状态标注不足：只有 $_n_def 处"
+	bad "xcam.conf 里开关没有说明"
 fi
-# 必须说明"关着会怎样 / 开着什么代价"
-if printf '%s' "$_mtk" | grep -q '为什么默认关'; then
-	ok "操作按钮解释了每项为什么默认关"
+# 说明里必须讲清代价（不能只说好处）
+if grep -q '为什么默认关' "$_conf" 2>/dev/null && grep -q '代价' "$_conf" 2>/dev/null; then
+	ok "说明里讲了为什么默认关与代价"
 else
-	bad "操作按钮缺 为什么默认关 的说明"
+	bad "说明里没讲代价"
 fi
-if printf '%s' "$_mtk" | grep -q '好处：'; then
-	ok "操作按钮逐项说明了开启的好处"
+# 管理器输出必须短（说明搬走后不该再有长段文字）
+_mtk="$(sh tools/demo-action.sh "Redmi" "22041216C" "xaga" "mt6895" 2>&1)"
+_n_line="$(printf '%s\n' "$_mtk" | grep -c .)"
+if [ "$_n_line" -le 20 ]; then
+	ok "管理器输出已精简（$_n_line 行）"
 else
-	bad "操作按钮没说明开启的好处"
+	bad "管理器输出还是太长（$_n_line 行，应 <= 20）"
 fi
-
+# 但状态该报的还得报
+if printf '%s' "$_mtk" | grep -q '增强'; then
+	ok "管理器仍报告增强档状态"
+else
+	bad "管理器没报增强档状态"
+fi
+if printf '%s' "$_mtk" | grep -q 'xcamctl rollback'; then
+	ok "管理器仍给出回滚命令"
+else
+	bad "管理器没给回滚命令"
+fi
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

@@ -126,34 +126,43 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 5. 每个档位都必须在操作按钮的说明里出现
-#    （做档位但不告诉用户 = 用户永远不知道有这东西）
 # ---------------------------------------------------------------------------
-printf -- '--- 档位可发现性 ---\n'
-_demo="tools/demo-action.sh"
-if [ -f "$_demo" ]; then
-	_act="$(sh "$_demo" "Xiaomi" "MIX 2S" "polaris" "sdm845" 2>&1)"
-	_n_undoc=0; _undoc=""
-	for _d in profiles/*/ ; do
-		[ -d "$_d" ] || continue
-		_b="${_d%/}"; _nm="${_b##*/}"
-		# 只查"用户可选的增强档"。device-*/soc-*/platform-*/safe-* 是
-		# 自动选择链里的内部档位，按机型自动套用，不该出现在用户开关里 ——
-		# 把它们算进来会得出"23 个档位没列出"这种没意义的结论。
-		case "$_nm" in
-			_*|base|safe-*|device-*|soc-*|platform-*) continue ;;
-		esac
-		printf '%s' "$_act" | grep -q "$_nm" || { _n_undoc=$((_n_undoc + 1)); _undoc="$_undoc $_nm"; }
-	done
-	if [ "$_n_undoc" = "0" ]; then
-		ok "全部档位都在操作按钮说明里列出"
+# 5. 每个用户可选档位都要在 config/xcam.conf 里有对应开关与说明
+#
+# 真机反馈：说明不该堆在管理器输出里（一打开满屏字），
+# 应该放配置文件。所以这里查的是 xcam.conf，不是 action.sh。
+# 自动选择链的内部档位（device-*/soc-*/platform-*/safe-*）不查 ——
+# 它们按机型自动套用，不需要用户开关。
+# ---------------------------------------------------------------------------
+printf -- '--- 档位开关覆盖 ---\n'
+_n_undoc=0; _undoc=""
+for _d in profiles/*/ ; do
+	[ -d "$_d" ] || continue
+	_b="${_d%/}"; _nm="${_b##*/}"
+	case "$_nm" in
+		_*|base|safe-*|device-*|soc-*|platform-*) continue ;;
+	esac
+	if grep -q -- "$_nm" config/xcam.conf 2>/dev/null; then
+		:
 	else
-		bad "$_n_undoc 个档位没在操作按钮里:$_undoc"
+		_n_undoc=$((_n_undoc + 1))
+		_undoc="$_undoc $_nm"
 	fi
+done
+if [ "$_n_undoc" = "0" ]; then
+	ok "全部用户可选档位都在 xcam.conf 里有说明"
 else
-	bad "找不到 tools/demo-action.sh"
+	bad "$_n_undoc 个档位没在 xcam.conf 里出现:$_undoc"
 fi
-
+# 每个增强档开关都要有对应的接线（否则开关是摆设）
+_applyf='system/bin/xcam_apply.sh'
+for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA; do
+	if grep -q "$_k" "$_applyf" 2>/dev/null; then
+		ok "开关 $_k 已接线到应用引擎"
+	else
+		bad "开关 $_k 没接线（改了不会生效）"
+	fi
+done
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

@@ -138,11 +138,16 @@ $defined = @()
 foreach ($line in (Get-Content 'config/xcam.conf' -Encoding UTF8)) {
 	if ($line -match '^([A-Z_][A-Z0-9_]*)=') { $defined += $Matches[1] }
 }
+# 判定"键被读过"不要求键名紧跟在 xc_conf 后面。
+# 增强档开关是间接引用：键名在映射表里（"ENABLE_PERF_THERMAL:perf-thermal"），
+# 读取时用变量 xc_conf "$_key" false。老正则 `xc_conf\s+KEY` 匹配不到，
+# 会误报"定义了但没读"。改成：键名在代码里作为独立词出现过即算引用。
 $read = @()
 foreach ($f in $devScripts) {
 	if (-not (Test-Path $f)) { continue }
-	foreach ($m in [regex]::Matches((Get-Content $f -Raw -Encoding UTF8), 'xc_conf\s+([A-Z_][A-Z0-9_]*)')) {
-		$read += $m.Groups[1].Value
+	$content = Get-Content $f -Raw -Encoding UTF8
+	foreach ($k in $defined) {
+		if ($content -match "\b$k\b") { $read += $k }
 	}
 }
 $unused = $defined | Where-Object { $read -notcontains $_ }

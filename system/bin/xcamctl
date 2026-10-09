@@ -355,6 +355,8 @@ xc_cmd_apply() {
 		*/*|*..*) xc_err "非法 profile 名: $_p"; return 1 ;;
 	esac
 	xc_apply_profile "$_p"
+	# 叠加用户打开的可选增强档
+	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
 }
 
 xc_cmd_rollback() { xc_rollback; }
@@ -655,23 +657,9 @@ xc_cmd_scan_sysfs() {
 	fi
 
 	printf '\n  厂商自加节点（来自公开内核源码，非推测）:\n'
-	printf '    注意：标"有副作用"的节点读取没问题，但不要写入 ——\n'
-	printf '          OISGyro 写值会启停 OIS 线程，tof_control 写值会触发\n'
-	printf '          硬件动作。本命令只读，不写任何节点。\n'
+	printf '    本命令全程只读，不写任何节点。\n'
 	_vn=0
-	# OPPO 自加（出处：oppo-source/android_kernel_oppo_sm8150 cam_ois_dev.c、
-	#   SM8650 vendor/qcom/opensource/camera-kernel/drivers/oplus/）
-	for _p in /proc/OIS/OISGyro /proc/cam_kern_fb ; do
-		[ -e "$_p" ] || continue
-		_vn=$((_vn + 1))
-		printf '    [OPPO] %s\n' "$_p"
-	done
-	for _p in /sys/kernel/tof_control/program /sys/kernel/tof_control/chip_enable \
-	          /sys/kernel/tof_control/driver_debug /sys/kernel/tof_control/program_version ; do
-		[ -e "$_p" ] || continue
-		_vn=$((_vn + 1))
-		printf '    [OPPO] %s（有副作用，勿写入）\n' "$_p"
-	done
+
 	# 联发科通用（出处：imgsensor_proc.c；v1_1 权限为 0000）
 	for _p in /proc/driver/camsensor /proc/driver/pdaf_type \
 	          /proc/driver/imgsensor_status_info /proc/driver/camera_info ; do
@@ -680,9 +668,8 @@ xc_cmd_scan_sysfs() {
 		printf '    [联发科] %s\n' "$_p"
 	done
 	[ "$_vn" -gt 0 ] || printf '    （无 —— 本机没有厂商自加节点）\n'
-	printf '\n    注：这些节点名来自公开内核源码（OPPO 官方 github.com/oppo-source、\n'
+	printf '\n    注：这些节点名来自公开内核源码（\n'
 	printf '        MTK imgsensor 驱动），不是猜的。高通那批在上面单独列了。\n'
-	printf '        实测 vivo 的公开相机内核与 MTK 原样一致，没有额外节点。\n'
 
 	printf '\n  sensor 的 I2C 设备（只列名，名字不是型号，别当型号用）:\n'
 	_i=0
