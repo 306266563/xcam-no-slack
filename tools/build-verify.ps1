@@ -284,10 +284,9 @@ MODDIR="$MODDIR" sh -c '
 	fi
 	printf "  --- 各角色解析出的 camera id ---\n"
 	for _r in 主摄 超广角 长焦 前置; do
-		# 角色名是中文，%-6s 按字节补 —— 主摄(4列) 与 超广角(6列) 会错位
-		_rw="$(printf "%s" "$_r" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk '
-			$1=="" { next } $1<128 { w+=1; next } $1<192 { next } { w+=2 }
-			END { print w+0 }')"
+		# 角色名是中文，%-6s 按字节补会错位（主摄 4 列 / 超广角 6 列）。
+		# 同样不能用单引号 awk —— 本段外层是 sh -c 的单引号。
+		_rw="$(printf "%s" "$_r" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk "\$1==\"\" { next } \$1<128 { w+=1; next } \$1<192 { next } { w+=2 } END { print w+0 }")"
 		_rp=$(( 8 - _rw )); [ "$_rp" -lt 0 ] && _rp=0
 		_rs=""
 		while [ "$_rp" -gt 0 ]; do _rs="$_rs "; _rp=$((_rp - 1)); done
@@ -312,12 +311,13 @@ _say ""
 MODDIR="$MODDIR" sh -c '
 	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
 	xc_conf_init 2>/dev/null
-	# 按显示列宽补空格（中文算 2 列）。printf 的 %-Ns 按字节补，
-	# 中英混排必然错位 —— 真机上表头与数据差 2 列被看到过。
+	# 按显示列宽补空格（中文算 2 列）。printf 的 %-Ns 按字节补，中英混排会错位。
+	#
+	# 本段整体包在 sh -c 的单引号里，所以 awk 程序不能出现单引号 ——
+	# 否则会提前结束外层引号，后面的行掉出去被当命令执行。
+	# 真机报过 "END: not found" 就是这个原因。故用双引号并把 $ 转义。
 	_pad() {
-		_w="$(printf "%s" "$1" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk '
-			$1=="" { next } $1<128 { w+=1; next } $1<192 { next } { w+=2 }
-			END { print w+0 }')"
+		_w="$(printf "%s" "$1" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk "\$1==\"\" { next } \$1<128 { w+=1; next } \$1<192 { next } { w+=2 } END { print w+0 }")"
 		_p=$(( $2 - _w )); [ "$_p" -lt 0 ] && _p=0
 		_s=""
 		while [ "$_p" -gt 0 ]; do _s="$_s "; _p=$((_p - 1)); done
