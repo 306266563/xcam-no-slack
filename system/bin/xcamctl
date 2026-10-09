@@ -619,6 +619,10 @@ xc_cmd_scan_sysfs() {
 	#   老架构 camera_v2：msm.c、isp/msm_isp.c、pproc/cpp/msm_cpp.c
 	# 每个目录里有哪些文件随内核版本变（例：4.14 有 camera_cdm，新版本没有），
 	# 所以按目录枚举、逐个标可写性，不硬编码文件名。
+	# 这一段是高通专属（MTK 不走 cam_req_mgr / camera_ife 这套命名）。
+	# 在非高通机型上直接跳过 —— 之前无条件打印，联发科机器上会顶着
+	# 「高通相机 debugfs」这个标题报「没找到高通相机节点」，自相矛盾。
+	if [ "$(xc_platform 2>/dev/null)" = "qcom" ]; then
 	printf '\n  高通相机 debugfs（错误恢复 / 寄存器 dump / 时钟档位）:\n'
 	if [ ! -d /sys/kernel/debug ]; then
 		printf '    本机没有 debugfs（量产 user 版内核按 debugfs.config 把\n'
@@ -656,6 +660,8 @@ xc_cmd_scan_sysfs() {
 		printf '        它们都不是曝光/增益控制。本命令只读，不写任何节点。\n'
 	fi
 
+	fi
+
 	printf '\n  厂商自加节点（来自公开内核源码，非推测）:\n'
 	printf '    本命令全程只读，不写任何节点。\n'
 	_vn=0
@@ -669,7 +675,7 @@ xc_cmd_scan_sysfs() {
 	done
 	[ "$_vn" -gt 0 ] || printf '    （无 —— 本机没有厂商自加节点）\n'
 	printf '\n    注：这些节点名来自公开内核源码（\n'
-	printf '        MTK imgsensor 驱动），不是猜的。高通那批在上面单独列了。\n'
+
 
 	printf '\n  sensor 的 I2C 设备（只列名，名字不是型号，别当型号用）:\n'
 	_i=0
@@ -685,8 +691,12 @@ xc_cmd_scan_sysfs() {
 	printf '    回传 —— 那说明这台机器能做"抬高曝光上限"的档位。\n'
 	printf '    如果只有只读节点，就确认了：这台机器改不了，\n'
 	printf '    这是平台限制，不是模块没做。\n'
-	printf '    高通那批可写节点都不是曝光/增益：bubble_recovery / enable_recovery\n'
-	printf '    是错误恢复，clk_lvl_control 是时钟档位，dump_register 一类是 dump 开关。\n'
+	# 平台专属结论要隔离 —— 之前这段无条件打印，联发科机型上也会
+	# 出现高通专属的节点名，两种平台互相串词（跨平台门抓到过）。
+	if [ "$(xc_platform 2>/dev/null)" = "qcom" ]; then
+		printf '    可写的那批都不是曝光/增益：错误恢复、时钟档位覆盖、寄存器 dump\n'
+		printf '    之类属于排障手段，改不了成像。\n'
+	fi
 	printf '    唯一能直接调的相机参数是闪光灯/手电筒的 brightness。\n\n'
 	return 0
 }

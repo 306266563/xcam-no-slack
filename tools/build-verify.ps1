@@ -297,6 +297,35 @@ _say ""
 
 # ---------------------------------------------------------------------------
 # 11. 解释器一致性自检（防止"新语法装了但引擎不认"）
+_say "########## 11a. 可选增强档开关状态 ##########"
+_say "说明：这些开关在 config/xcam.conf（运行时覆盖在 run/applied.conf）。"
+_say "      全默认关闭 —— 模块默认状态什么都不改。"
+_say "      本节的用途：确认开关状态与档位文件是否对得上。"
+_say ""
+MODDIR="$MODDIR" sh -c '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_conf_init 2>/dev/null
+	printf "  %-26s %-6s %s\n" "开关" "状态" "对应档位文件"
+	for _pair in \
+		"ENABLE_FAST_CAMERA:fast-camera" \
+		"ENABLE_PERF_THREAD:perf-thread" \
+		"ENABLE_PERF_THERMAL:perf-thermal" \
+		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
+		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
+		"ENABLE_PERF_CAMERA:perf-camera"
+	do
+		_k="${_pair%%:*}"; _p="${_pair#*:}"
+		_v="$(xc_conf "$_k" false)"
+		if [ "$_v" = "true" ]; then _s="开"; else _s="关"; fi
+		if [ -f "$MODDIR/profiles/$_p/overrides.list" ]; then
+			_f="存在"
+		else
+			_f="缺失(开关是摆设)"
+		fi
+		printf "  %-26s %-6s %s\n" "$_k" "$_s" "$_f"
+	done
+' 2>&1 | while IFS= read -r _l; do _say "$_l"; done
+_say ""
 _say "########## 11b. 相机 sysfs / V4L2 节点探测（只读）##########"
 _say "说明：曝光与增益走 V4L2 ioctl，不是 sysfs 文件，shell 改不了。"
 _say "      本节的用途是拿本机实据确认"到底暴露了什么"，而不是靠猜。"
