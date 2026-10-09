@@ -31,7 +31,7 @@ _newlab() {
 	cp system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl \
 	   system/bin/xcam-night "$T/mod/system/bin/" 2>/dev/null
 	cp -r profiles "$T/mod/" 2>/dev/null
-	printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.1.1.1\n' > "$T/mod/module.prop"
+	printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.3\n' > "$T/mod/module.prop"
 	printf 'ENABLE=true\nRISK_LEVEL=file\nENABLE_XML=true\n' > "$T/mod/run/applied.conf"
 	_PLAT="$1"
 	cat > "$T/fb/getprop" <<EOF
