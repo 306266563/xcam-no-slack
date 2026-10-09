@@ -284,7 +284,14 @@ MODDIR="$MODDIR" sh -c '
 	fi
 	printf "  --- 各角色解析出的 camera id ---\n"
 	for _r in 主摄 超广角 长焦 前置; do
-		printf "    %-6s -> [%s]\n" "$_r" "$(xc_cam_id_of_role "$_r" 2>/dev/null)"
+		# 角色名是中文，%-6s 按字节补 —— 主摄(4列) 与 超广角(6列) 会错位
+		_rw="$(printf "%s" "$_r" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk '
+			$1=="" { next } $1<128 { w+=1; next } $1<192 { next } { w+=2 }
+			END { print w+0 }')"
+		_rp=$(( 8 - _rw )); [ "$_rp" -lt 0 ] && _rp=0
+		_rs=""
+		while [ "$_rp" -gt 0 ]; do _rs="$_rs "; _rp=$((_rp - 1)); done
+		printf "    %s%s-> [%s]\n" "$_r" "$_rs" "$(xc_cam_id_of_role "$_r" 2>/dev/null)"
 	done
 	printf "  --- morpho 里真实存在的 camera id ---\n"
 	printf "    [%s]\n" "$(xc_morpho_cam_ids 2>/dev/null | tr "\n" " ")"
@@ -305,7 +312,18 @@ _say ""
 MODDIR="$MODDIR" sh -c '
 	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
 	xc_conf_init 2>/dev/null
-	printf "  %-26s %-6s %s\n" "开关" "状态" "对应档位文件"
+	# 按显示列宽补空格（中文算 2 列）。printf 的 %-Ns 按字节补，
+	# 中英混排必然错位 —— 真机上表头与数据差 2 列被看到过。
+	_pad() {
+		_w="$(printf "%s" "$1" | od -An -tu1 2>/dev/null | tr -s " \t\n" "\n" | awk '
+			$1=="" { next } $1<128 { w+=1; next } $1<192 { next } { w+=2 }
+			END { print w+0 }')"
+		_p=$(( $2 - _w )); [ "$_p" -lt 0 ] && _p=0
+		_s=""
+		while [ "$_p" -gt 0 ]; do _s="$_s "; _p=$((_p - 1)); done
+		printf "%s%s" "$1" "$_s"
+	}
+	printf "  "; _pad "开关" 26; _pad "状态" 8; printf "%s\n" "对应档位文件"
 	for _pair in \
 		"ENABLE_FAST_CAMERA:fast-camera" \
 		"ENABLE_PERF_THREAD:perf-thread" \
@@ -322,7 +340,7 @@ MODDIR="$MODDIR" sh -c '
 		else
 			_f="缺失(开关是摆设)"
 		fi
-		printf "  %-26s %-6s %s\n" "$_k" "$_s" "$_f"
+		printf "  "; _pad "$_k" 26; _pad "$_s" 8; printf "%s\n" "$_f"
 	done
 ' 2>&1 | while IFS= read -r _l; do _say "$_l"; done
 _say ""
