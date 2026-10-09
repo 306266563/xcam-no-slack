@@ -177,6 +177,30 @@ else
 	bad "module.prop 里读不到版本号"
 fi
 
+# ---------------------------------------------------------------------------
+# 7. 真机 dumpsys fixture 的解析结果必须与 expected 一致
+#
+#    这是"用真机数据本地回归"的核心一条。真机踩过的坑：
+#      · 标签 ID 从 90003 变成 f0005（不同 dump 版本）
+#      · 硬件等级从数字 [3] 变成文本 [FULL ]
+#    只处理数字时，遇到文本会匹配不上，而标记还挂着，
+#    于是后面无关的数值行被当成等级吃掉 —— 整机等级全错。
+# ---------------------------------------------------------------------------
+printf -- '--- 真机 fixture 解析回归 ---\n'
+for _dev in polaris xaga; do
+	[ -d "test/fixtures/device/$_dev" ] || continue
+	[ -f "test/fixtures/device/$_dev/expected.txt" ] || continue
+	_out="$(sh tools/sim-device.sh "$_dev" 'xc_camera_list' 2>/dev/null)"
+	_exp="$(cat "test/fixtures/device/$_dev/expected.txt" 2>/dev/null)"
+	if [ "$_out" = "$_exp" ]; then
+		ok "fixture $_dev 解析结果与期望一致"
+	else
+		bad "fixture $_dev 解析结果与期望不一致"
+		printf '%s\n' "$_out" | head -6 | while IFS= read -r l; do printf '         实际: %s\n' "$l"; done
+		printf '%s\n' "$_exp" | head -6 | while IFS= read -r l; do printf '         期望: %s\n' "$l"; done
+	fi
+done
+
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

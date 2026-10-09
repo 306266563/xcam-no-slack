@@ -1738,22 +1738,33 @@ xc_camera_list() {
 		#       [3 ]
 		# 实测设备用这个格式（不是 "Hardware level: LIMITED" 文本），
 		# 所以之前那一栏全是 "?"。数值映射按 Android 官方定义。
+		# 值有两种形态，两种都要认：
+		#     [3 ]     数字枚举（较新 dump 常见）
+		#     [FULL ]  文本枚举（较新 dump 也常见）
+		# 只处理数字的话，遇到文本会匹配不上，而 wantlvl 标记还挂着 ——
+		# 于是后面某条无关的数值行会被当成硬件等级吃掉，
+		# 表现为整机硬件等级全错（实测 MIX 2S 五颗全报 LEGACY，实际是 FULL）。
 		/^[ \t]*android\.info\.supportedHardwareLevel[ \t]*\(/ {
 			wantlvl = 1
 			next
 		}
-		wantlvl && /^[ \t]*\[[ \t]*[0-9]+[ \t]*\]/ {
+		wantlvl && /^[ \t]*\[[ \t]*[A-Za-z0-9_]+[ \t]*\]/ {
 			v = $0; sub(/^[ \t]*\[[ \t]*/, "", v); sub(/[ \t]*\].*$/, "", v)
 			name = ""
-			if (v == "0") name = "LIMITED"
-			else if (v == "1") name = "FULL"
-			else if (v == "2") name = "LEGACY"
-			else if (v == "3") name = "LEVEL_3"
-			else if (v == "4") name = "EXTERNAL"
+			if (v == "0" || v == "LIMITED") name = "LIMITED"
+			else if (v == "1" || v == "FULL") name = "FULL"
+			else if (v == "2" || v == "LEGACY") name = "LEGACY"
+			else if (v == "3" || v == "LEVEL_3") name = "LEVEL_3"
+			else if (v == "4" || v == "EXTERNAL") name = "EXTERNAL"
 			else name = "级别 " v
 			if (lvl == "") lvl = name
 			wantlvl = 0
 			next
+		}
+		# 标记挂着但下一行不是值（空行/别的字段）→ 撤销标记，别让它
+		# 一直挂到后面某条无关的数值行上
+		wantlvl && !/^[ \t]*\[/ {
+			wantlvl = 0
 		}
 		END { flush() }
 	')"

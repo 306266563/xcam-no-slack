@@ -12,9 +12,21 @@ Number of public camera devices visible to API1: 5
 Active Camera Clients:
 []
 Allowed user IDs: 0
-Active Client listener PIDs: 2181, 4014, 7417, 10612, 22283, 26369, 9846
+Active Client listener PIDs: 2181, 4014, 7417, 10612, 22283, 26369, 12506, 17699
 
 == Camera service events log (most recent at top): ==
+  10-09 23:37:02 : ADD device 0, reason: (Device added)
+  10-09 23:37:02 : ADD device 1, reason: (Device added)
+  10-09 23:37:02 : ADD device 2, reason: (Device added)
+  10-09 23:37:02 : ADD device 3, reason: (Device added)
+  10-09 23:37:02 : ADD device 4, reason: (Device added)
+  10-09 23:36:58 : REMOVE device 4, reason: (Device status changed from 1 to 0)
+  10-09 23:36:58 : REMOVE device 3, reason: (Device status changed from 1 to 0)
+  10-09 23:36:58 : REMOVE device 2, reason: (Device status changed from 1 to 0)
+  10-09 23:36:58 : REMOVE device 1, reason: (Device status changed from 1 to 0)
+  10-09 23:36:58 : REMOVE device 0, reason: (Device status changed from 1 to 0)
+  10-09 23:31:36 : Torch for camera id 0 turned off for client PID 4014
+  10-09 23:30:58 : Torch for camera id 0 turned off for client PID 4014
   10-09 23:14:14 : ADD device 0, reason: (Device added)
   10-09 23:14:14 : ADD device 1, reason: (Device added)
   10-09 23:14:14 : ADD device 2, reason: (Device added)
@@ -58,15 +70,54 @@ Active Client listener PIDs: 2181, 4014, 7417, 10612, 22283, 26369, 9846
   10-09 23:14:23.603309 CameraPerfEvent: dump takes 82 ms
   10-09 23:14:25.727461 CameraPerfEvent: dump takes 109 ms
   10-09 23:14:27.811145 CameraPerfEvent: dump takes 77 ms
+  10-09 23:14:29.921096 CameraPerfEvent: dump takes 82 ms
+  10-09 23:14:30.604816 CameraPerfEvent: dump takes 76 ms
+  10-09 23:14:32.795736 CameraPerfEvent: dump takes 164 ms
+  10-09 23:14:33.599475 CameraPerfEvent: dump takes 663 ms
+  10-09 23:14:34.123722 CameraPerfEvent: dump takes 83 ms
+  10-09 23:14:36.853111 CameraPerfEvent: dump takes 657 ms
+  10-09 23:14:37.313984 CameraPerfEvent: dump takes 81 ms
+  10-09 23:14:39.473419 CameraPerfEvent: dump takes 85 ms
+  10-09 23:14:42.147543 CameraPerfEvent: dump takes 643 ms
+  10-09 23:14:42.620315 CameraPerfEvent: dump takes 84 ms
+  10-09 23:14:44.795612 CameraPerfEvent: dump takes 102 ms
+  10-09 23:14:46.879996 CameraPerfEvent: dump takes 77 ms
+  10-09 23:14:48.956140 CameraPerfEvent: dump takes 75 ms
+  10-09 23:14:51.077369 CameraPerfEvent: dump takes 87 ms
+  10-09 23:14:53.156562 CameraPerfEvent: dump takes 76 ms
+  10-09 23:36:42.827788 CameraPerfEvent: dump takes 210 ms
+  10-09 23:36:44.493335 CameraPerfEvent: dump takes 78 ms
+  10-09 23:36:46.322061 CameraPerfEvent: dump takes 65 ms
+  10-09 23:36:48.205891 CameraPerfEvent: dump takes 140 ms
+  10-09 23:36:56.296725 CameraPerfEvent: dump takes 153 ms
+  10-09 23:36:58.288371 CameraPerfEvent: dump takes 84 ms
+  10-09 23:37:03.670913 CameraPerfEvent: dump takes 79 ms
+  10-09 23:37:06.018870 CameraPerfEvent: dump takes 566 ms
+  10-09 23:37:06.953154 CameraPerfEvent: dump takes 577 ms
+  10-09 23:37:07.375069 CameraPerfEvent: dump takes 98 ms
+  10-09 23:37:07.454906 CameraPerfEvent: dump takes 67 ms
+  10-09 23:37:07.557309 CameraPerfEvent: dump takes 79 ms
+  10-09 23:37:09.404831 CameraPerfEvent: dump takes 80 ms
+  10-09 23:37:11.215642 CameraPerfEvent: dump takes 67 ms
+  10-09 23:37:13.013090 CameraPerfEvent: dump takes 91 ms
+  10-09 23:37:14.834612 CameraPerfEvent: dump takes 96 ms
 
 
 == Provider events log ==
   10-09 22:52:40.404690 CameraProviderEvent: Camera provider has been presented!
   10-09 23:14:09.171668 CameraProviderEvent: Camera provider has been removed!
   10-09 23:14:14.046303 CameraProviderEvent: Camera provider has been presented!
+  10-09 23:36:58.301316 CameraProviderEvent: Camera provider has been removed!
+  10-09 23:37:02.967535 CameraProviderEvent: Camera provider has been presented!
 
 
 == CameraService DFX ring buffer (newest first, max 256): ==
+  23:36:58.303 code=920092002(CS_EVENT_CLOSE) camera=4 trace=none
+  23:36:58.303 code=920092002(CS_EVENT_CLOSE) camera=3 trace=none
+  23:36:58.303 code=920092002(CS_EVENT_CLOSE) camera=2 trace=none
+  23:36:58.303 code=920092002(CS_EVENT_CLOSE) camera=1 trace=none
+  23:36:58.302 code=920092002(CS_EVENT_CLOSE) camera=0 trace=none
+  23:36:58.243 code=920012033(CS_HAL_PROVIDER_DEAD) camera=DFX_COMMON trace=none
   23:14:09.177 code=920092002(CS_EVENT_CLOSE) camera=4 trace=none
   23:14:09.176 code=920092002(CS_EVENT_CLOSE) camera=3 trace=none
   23:14:09.175 code=920092002(CS_EVENT_CLOSE) camera=2 trace=none
@@ -84,7 +135,7 @@ Active Client listener PIDs: 2181, 4014, 7417, 10612, 22283, 26369, 9846
   Device 3 is closed, no client instance
 == Camera device 4 dynamic info: ==
   Device 4 is closed, no client instance
-== Camera Provider HAL android.hardware.camera.provider.ICameraProvider/internal/0-1 (v2.0, remote) static info: 5 devices: ==
+== Camera Provider HAL android.hardware.camera.provider.ICameraProvider/internal/0-2 (v2.0, remote) static info: 5 devices: ==
 == Camera HAL device device@1.1/internal/0 (v1.1) static information: ==
   Resource cost: 100
   Conflicting devices: None
@@ -645,7 +696,7 @@ Active Client listener PIDs: 2181, 4014, 7417, 10612, 22283, 26369, 9846
       org.codeaurora.qcamera3.iso_exp_priority.exposure_time_range (80040004): int64[2]
         [15814 657770600 ]
       org.codeaurora.qcamera3.sensor_meta_data.EEPROMInformation (80090003): byte[13012]
-        [32 33 166 227 0 32 0 0 100 117 97 108 67 97 109 79 ]
+        [32 33 206 239 0 32 0 0 100 117 97 108 67 97 109 79 ]
         [102 102 115 101 116 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
@@ -2381,7 +2432,7 @@ No active camera device session instance
       org.codeaurora.qcamera3.iso_exp_priority.exposure_time_range (80040004): int64[2]
         [15814 657770600 ]
       org.codeaurora.qcamera3.sensor_meta_data.EEPROMInformation (80090003): byte[13012]
-        [16 35 160 232 130 0 0 0 118 101 110 100 111 114 73 100 ]
+        [176 35 196 244 130 0 0 0 118 101 110 100 111 114 73 100 ]
         [79 102 102 115 101 116 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
@@ -4081,7 +4132,7 @@ No active camera device session instance
       org.codeaurora.qcamera3.iso_exp_priority.exposure_time_range (80040004): int64[2]
         [15814 657770600 ]
       org.codeaurora.qcamera3.sensor_meta_data.EEPROMInformation (80090003): byte[13012]
-        [64 97 166 227 0 32 0 0 118 101 110 100 111 114 73 100 ]
+        [48 65 206 239 0 32 0 0 118 101 110 100 111 114 73 100 ]
         [79 102 102 115 101 116 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
@@ -5902,7 +5953,7 @@ No active camera device session instance
       org.codeaurora.qcamera3.iso_exp_priority.exposure_time_range (80040004): int64[2]
         [15814 657770600 ]
       org.codeaurora.qcamera3.sensor_meta_data.EEPROMInformation (80090003): byte[13012]
-        [32 33 166 227 0 32 0 0 100 117 97 108 67 97 109 79 ]
+        [32 33 206 239 0 32 0 0 100 117 97 108 67 97 109 79 ]
         [102 102 115 101 116 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
@@ -7830,7 +7881,7 @@ No active camera device session instance
       org.codeaurora.qcamera3.iso_exp_priority.exposure_time_range (80040004): int64[2]
         [15814 657770600 ]
       org.codeaurora.qcamera3.sensor_meta_data.EEPROMInformation (80090003): byte[13012]
-        [32 33 166 227 0 32 0 0 100 117 97 108 67 97 109 79 ]
+        [32 33 206 239 0 32 0 0 100 117 97 108 67 97 109 79 ]
         [102 102 115 101 116 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
