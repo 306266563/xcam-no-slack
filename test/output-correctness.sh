@@ -317,10 +317,10 @@ if [ -f "$_demo" ]; then
 	fi
 	# 必须短（说明已搬走，不该再长篇）
 	_n="$(printf '%s\n' "$_mtk_out" | grep -c .)"
-	if [ "$_n" -le 22 ]; then
+	if [ "$_n" -le 24 ]; then
 		ok "管理器输出精简（$_n 行，说明已移到 xcam.conf）"
 	else
-		bad "管理器输出过长（$_n 行，应 <= 22）"
+		bad "管理器输出过长（$_n 行，应 <= 24）"
 	fi
 	# 芯片商品名
 	if printf '%s' "$_mtk_out" | grep -q '天玑 8100'; then
@@ -333,44 +333,31 @@ if [ -f "$_demo" ]; then
 	else
 		bad "管理器没显示高通芯片名"
 	fi
-	# 增强档状态位必须右对齐（同一显示列）。
-	# 这条是补的：第一版做歪过 —— 列宽写死成 30，而每行左侧都比 30 宽，
-	# 结果一个空格都补不上，六行状态位参差不齐。
+	# 开关状态必须在行首固定位置。
 	#
-	# 判定要用显示列宽，不能用 awk index() 的字节位置 ——
-	# 中英混排下同一列宽对应的字节数不同，拿字节位置比必然误报（踩过）。
-	_cols="$(printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do
-		_pre="${_l%%〔*}"
-		printf '%s' "$_pre" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
+	# 为什么不做"左名称右状态"的两列对齐：模块管理器用比例字体
+	# （真机截图里 fast-camera 各字母宽窄不一），补空格的对齐必然歪。
+	# 改成状态置左后，任何字体下都在同一列。
+	_scols="$(printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do
+		printf '%s' "${_l%%〔*}" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
 			$1 == "" { next }
 			$1 < 128 { w += 1; next }
 			$1 < 192 { next }
 			$1 >= 192 { w += 2 }
 			END { print w + 0 }'
 	done | sort -u | grep -c .)"
-	if [ "$_cols" = "1" ]; then
-		ok "增强档状态位右对齐（所有行同一显示列）"
+	if [ "$_scols" = "1" ]; then
+		ok "增强档状态位固定在同一列（不依赖字体）"
 	else
-		bad "增强档状态位没对齐（出现了 $_cols 个不同列位置）"
+		bad "增强档状态位不在同一列（$_scols 种位置）"
 		printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do printf '         %s\n' "$_l"; done
 	fi
-
-	# 开关块里"（说明）"的起点也要对齐。
-	# 真机截图反馈过：档位名长短不一（fast-camera 11 列、night-multiframe 16 列），
-	# 只按整行补空格的话，括号起点参差不齐。
-	_pcols="$(printf '%s\n' "$_mtk_out" | grep '〔' | grep '（' | while IFS= read -r _l; do
-		_pre="${_l%%（*}"
-		printf '%s' "$_pre" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
-			$1 == "" { next }
-			$1 < 128 { w += 1; next }
-			$1 < 192 { next }
-			$1 >= 192 { w += 2 }
-			END { print w + 0 }'
-	done | sort -u | grep -c .)"
-	if [ "$_pcols" = "1" ]; then
-		ok "增强档说明括号起点对齐（同一显示列）"
+	# 六项都要在
+	_n_sw="$(printf '%s\n' "$_mtk_out" | grep -c '〔')"
+	if [ "$_n_sw" -ge 6 ]; then
+		ok "增强档六项都列出（$_n_sw 项）"
 	else
-		bad "增强档说明括号起点未对齐（$_pcols 个不同列位置）"
+		bad "增强档只列出 $_n_sw 项（应为 6）"
 	fi
 
 	# 下一步指引不能丢

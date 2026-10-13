@@ -64,30 +64,36 @@ else
 		file) echo "状态  运行中 · 允许改配置（改前自动备份）" ;;
 		lib)  echo "状态  运行中 · 允许换 HAL 库（变砖级）" ;;
 		*)    echo "状态  运行中" ;;
-	esac
+		esac
 fi
+
+# 平台能力说明：联发科闭源，能做的只有降开销；高通有文本调参机制，能做的更多。
+# 上一轮改排版时误删了这段，真机反馈"没显示联发科因为闭源仅降低HAL开销啥的了"。
+_plat="$(xc_platform 2>/dev/null)"
+case "$_plat" in
+	mtk)
+		echo "      联发科 tuning 参数表闭源，改不了噪点、影调与色彩。"
+		echo "      本模块在这台机器上只做两件事：降低 HAL 日志与转储开销、诊断留证。"
+		;;
+	qcom)
+		echo "      高通 CamX 有文本调参机制，可改的项更多。"
+		echo "      详见 config/xcam.conf 里的增强档开关。"
+		;;
+esac
 
 # 打开的增强档（只列名字，代价说明在 xcam.conf 里）
 _on=""
-# ---- 可选增强档：一行一项，左侧名称（说明），右侧状态 ----------------------
+# ---- 可选增强档：一行一项 ----------------------------------------------------
 #
-# 对齐要自己算：中文是双宽字符，printf 的 %-Ns 按字节补空格，混排会错位。
-# 这里用 od 逐字节判断：ASCII 算 1 列，多字节字符的首字节算 2 列、续字节跳过。
-#
-# 列宽必须先量再加。写死一个数会踩坑 —— 左侧任何一行比它宽，那行就
-# 一个空格都补不上，几行状态位参差不齐（实测踩到过）。
-xc_dispw() {
-	printf '%s' "$1" | od -An -tu1 2>/dev/null | tr -s ' \t\n' '\n' | awk '
-		$1 == "" { next }
-		$1 < 128 { w += 1; next }
-		$1 < 192 { next }
-		$1 >= 192 { w += 2 }
-		END { print w + 0 }'
-}
+# 排版为什么改成"状态在最左"：
+#   原先想做成"左边名称、右边状态"的两列对齐，靠补空格实现。
+#   但模块管理器用的是比例字体（截图里 fast-camera 各字母宽窄不一），
+#   比例字体下一个空格、一个汉字、一个字母的宽度比例都不同 ——
+#   补空格的对齐在真机上必然歪，我这边按等宽算得再准也没用。
+#   所以改成不依赖字体的排法：状态固定在行首，名称与说明顺序跟在后面。
+#   这样无论字体怎么变，状态都在同一列。
 
-_rows=""
-_wmax=0
-_nmax=0
+echo "可选增强档"
 for _pair in \
 	"ENABLE_FAST_CAMERA:fast-camera（快速启动 / 降开销）" \
 	"ENABLE_PERF_THREAD:perf-thread（HAL 线程优先级）" \
@@ -98,42 +104,11 @@ for _pair in \
 do
 	_k="${_pair%%:*}"
 	_d="${_pair#*:}"
-	_v="$(xc_conf "$_k" false)"
-	_rows="$_rows$_k|$_d|$_v
-"
-	_w="$(xc_dispw "$_d")"
-	[ "$_w" -gt "$_wmax" ] && _wmax="$_w"
-	_nm0="${_d%%（*}"
-	_nw0="$(xc_dispw "$_nm0")"
-	[ "$_nw0" -gt "$_nmax" ] && _nmax="$_nw0"
-done
-
-echo "可选增强档"
-echo "状态："
-printf '%s' "$_rows" | while IFS='|' read -r _k _d _v; do
-	[ -n "$_d" ] || continue
-	# 右侧状态要对齐，左侧的"（说明）"起点也要对齐 ——
-	# 档位名长短不一（fast-camera 11 列、night-multiframe 16 列），
-	# 只按整行补空格的话，括号起点会参差不齐（真机截图反馈过）。
-	# 所以拆成两段补：先把档位名补到等宽，再整行补到等宽。
-	_nm="${_d%%（*}"
-	_ds="${_d#*（}"
-	[ "$_ds" = "$_d" ] && _ds=""
-	_nw="$(xc_dispw "$_nm")"
-	_npad=$((_nmax - _nw + 1))
-	_nsp=""
-	_i=0
-	while [ "$_i" -lt "$_npad" ]; do _nsp="$_nsp "; _i=$((_i + 1)); done
-	_left="$_nm$_nsp"
-	[ -n "$_ds" ] && _left="$_left（$_ds"
-	_w="$(xc_dispw "$_left")"
-	_pad=$((_wmax - _w + 2))
-	[ "$_pad" -lt 1 ] && _pad=1
-	_sp=""
-	_i=0
-	while [ "$_i" -lt "$_pad" ]; do _sp="$_sp "; _i=$((_i + 1)); done
-	if [ "$_v" = "true" ]; then _st="〔开〕"; else _st="〔关〕"; fi
-	printf '  %s%s%s\n' "$_left" "$_sp" "$_st"
+	if [ "$(xc_conf "$_k" false)" = "true" ]; then
+		printf '  〔开〕 %s\n' "$_d"
+	else
+		printf '  〔关〕 %s\n' "$_d"
+	fi
 done
 echo "  详细说明与代价见 config/xcam.conf"
 
@@ -170,11 +145,15 @@ fi
 [ "$_issue" = "1" ] && echo ""
 
 # --- 下一步 -----------------------------------------------------------------
-# 这几项混了命令与文件，原先排成两列会换行（真机截图里 config/xcam.conf
-# 和 xcamctl rollback 都被折到下一行）。改单列，每条写清是什么、做什么。
+# 这里有三条命令 + 一个配置文件。原先混在一列里，用户分不清哪个是命令、
+# 哪个是文件，真机反馈过。改成按"命令 / 文件"分组，各自标注清楚。
 echo "常用操作"
+echo ""
+echo "命令："
 echo "  xcamctl check        查看详细状态"
 echo "  xcamctl cams         查看每颗摄像头"
 echo "  xcamctl rollback     撤销全部改动"
+echo ""
+echo "配置文件："
 echo "  config/xcam.conf     增强档开关与说明"
 echo ""

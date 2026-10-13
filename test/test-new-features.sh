@@ -244,10 +244,10 @@ fi
 # 管理器输出必须短（说明搬走后不该再有长段文字）
 _mtk="$(sh tools/demo-action.sh "Redmi" "22041216C" "xaga" "mt6895" 2>&1)"
 _n_line="$(printf '%s\n' "$_mtk" | grep -c .)"
-if [ "$_n_line" -le 20 ]; then
+if [ "$_n_line" -le 24 ]; then
 	ok "管理器输出已精简（$_n_line 行）"
 else
-	bad "管理器输出还是太长（$_n_line 行，应 <= 20）"
+	bad "管理器输出还是太长（$_n_line 行，应 <= 24）"
 fi
 # 但状态该报的还得报
 if printf '%s' "$_mtk" | grep -q '增强'; then
