@@ -6,7 +6,7 @@
 #
 #  `xcamctl night-tune apply <帧数> <降噪> <范围>` 是用户最关心的功能之一
 #  （"我只想调主摄，不想动其他"）。但它从来没有端到端验证过：
-#    · PROJECT-STATE 附二明确写着"函数级已验证，链路未过"
+#    · STATE 附二明确写着"函数级已验证，链路未过"
 #    · 附三又指出 camera id 校验当时"没加上"
 #  这一整套用的是真实设备上的文件，本地不测就只能靠刷机 —— 而本项目
 #  已经多次出现"语法合法 + 不报错 + 结果全空"的静默失效（光圈那次）。
@@ -20,7 +20,7 @@
 #
 #  怎么做到不刷机
 #    把 MODDIR 指向一个临时目录，造出：
-#      · 假的 dumpsys media.camera 输出（样本取自 project-docs/PROJECT-STATE.md 附三
+#      · 假的 dumpsys media.camera 输出（样本取自 project-docs/STATE.md 附三
 #        记录的真实结构：字段名 `android.lens...` + 值在下一行）
 #      · 假的 morpho_lowlight4.0.xml（<device name="polaris"> + camera 0/1）
 #      · 假的 getprop（返回 ro.product.device=polaris）
@@ -60,11 +60,11 @@ cp "$SRC/config/night-floors.list"  "$TMP/mod/config/"     2>/dev/null
 cat > "$TMP/mod/module.prop" <<'EOF'
 id=xcam_no_slack
 name=相机不摆烂
-version=v1.0.4
+version=v1.0.5
 EOF
 
 # ---- 假的 dumpsys media.camera ---------------------------------------------
-# 结构与 project-docs/PROJECT-STATE.md 附三记录的真实结构一致：
+# 结构与 project-docs/STATE.md 附三记录的真实结构一致：
 #   字段名是 android.lens.info.availableApertures / availableFocalLengths
 #   值在字段名的下一行，写成 [1.8]
 # 焦距刻意造成 1.85(超广角) / 4.216(主摄) / 7.0(长焦)

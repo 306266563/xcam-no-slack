@@ -1,4 +1,15 @@
-# 从小米相机 App 里提取到的真实键名
+# 相机键名总表
+
+相机 App 与 CamX 的键名实证记录。原 APK-KEYS.md / CAMX-KEYS.md 并入本文件。
+
+
+---
+
+## 相机 App 实测键名
+
+（原文件 APK-KEYS.md，已并入本文件）
+
+## 从小米相机 App 里提取到的真实键名
 
 > 来源：`Leica_M9_M3_B54_MoreCamera.apk`（小米徕卡相机，286 MB）
 > 方法：`tools/apk-info.py <apk> props` —— 从 `classes*.dex` 与 `lib/**/*.so` 里提取字符串
@@ -8,7 +19,7 @@
 
 ---
 
-## 一、⚠ 一个重要的诚实修正：MFNR 是**会话级**参数
+### 一、⚠ 一个重要的诚实修正：MFNR 是**会话级**参数
 
 ```
 org.codeaurora.qcamera3.sessionParameters.enableMFNR
@@ -43,7 +54,7 @@ App 内部存在"HDR+MFNR 用单次拍摄"这个选项。也就是说
 
 ---
 
-## 二、App 真实读取的 `persist.vendor.camera.*`
+### 二、App 真实读取的 `persist.vendor.camera.*`
 
 以下全部是从 APK 里提取到的字面量（`xN` 表示出现次数）：
 
@@ -85,7 +96,7 @@ persist.vendor.cameraid.totalnum                    x1
 
 ---
 
-## 三、App 自己的 `vendor.camera.*` 调试键
+### 三、App 自己的 `vendor.camera.*` 调试键
 
 ```
 vendor.camera.debug.xrisp.evlist
@@ -95,7 +106,7 @@ vendor.camera.sensor.logsystem
 
 ---
 
-## 四、小米私有会话参数（`com.xiaomi.*`）
+### 四、小米私有会话参数（`com.xiaomi.*`）
 
 ```
 com.xiaomi.sessionParams.enableVideoSuperEis          视频超级防抖
@@ -112,7 +123,7 @@ ro.camerax.extensions.enabled
 
 ---
 
-## 五、App 内部的算法行为开关（从代码串里看到的）
+### 五、App 内部的算法行为开关（从代码串里看到的）
 
 ```
 disableHdrWhenEvChanged=
@@ -136,7 +147,7 @@ forceOISOn =
 
 ---
 
-## 六、这份提取**不能**做什么（避免期待错位）
+### 六、这份提取**不能**做什么（避免期待错位）
 
 **不能把算法搬进模块。** APK 里的算法是三种形态，都不是"能移动的代码"：
 
@@ -154,7 +165,7 @@ forceOISOn =
 
 **模块能从 APK 得到的，只有"键名"这一件事。** 而这件事确实有价值 —— 就是本文档。
 
-### 顺带看到的 App 算法清单（证明它们都是独立 `.so`）
+#### 顺带看到的 App 算法清单（证明它们都是独立 `.so`）
 
 ```
 libmialgo_monopan.so        17.46 MB   全景
@@ -173,9 +184,9 @@ assets/leica_filter_param_m9_preview.bin   1.6 MB   徕卡滤镜参数
 没有任何一个是"可以抽出来放进另一个程序"的形态。
 ---
 
-# 附录：五机型相机 App 横向对比（2026-10 补充）
+## 附录：五机型相机 App 横向对比（2026-10 补充）
 
-## 分析的 5 个 APK
+### 分析的 5 个 APK
 
 | 文件 | 大小 | 家族 | 属性命中 |
 |---|---|---|---|
@@ -185,9 +196,9 @@ assets/leica_filter_param_m9_preview.bin   1.6 MB   徕卡滤镜参数
 | `AGC_v8.4.300_9.3.apk` | 146.3 MB | **GCam 移植** | **与上面完全一致** |
 | `相机_16.apk` | 7.6 MB | ? | 0 条（空壳） |
 
-## 三个结论
+### 三个结论
 
-### 1. AGC 就是 GCam 8.4.300 改的（版本号完全吻合）
+#### 1. AGC 就是 GCam 8.4.300 改的（版本号完全吻合）
 
 `AGC_v8.4.300_9.3` 与 `相机_8.4.300.414775575.18` 提取到的键**一模一样**，
 且版本号都含 `8.4.300`。所以 AGC 是**基于 GCam 8.4.300 的二次修改版**。
@@ -196,7 +207,7 @@ assets/leica_filter_param_m9_preview.bin   1.6 MB   徕卡滤镜参数
 判断，而不是按"哪个 GCam 版本"——因为所有 GCam 系（含各移植版）
 走的都是同一套标准 Camera2 接口，不用厂商属性。
 
-### 2. ⭐ `org.codeaurora.qcamera3.sessionParameters.*` 是一个完整族
+#### 2. ⭐ `org.codeaurora.qcamera3.sessionParameters.*` 是一个完整族
 
 从这些 APK 里共找到三个同族键：
 
@@ -218,7 +229,7 @@ org.codeaurora.qcamera3.sessionParameters.enableStatsVisualizer 3A 统计可视�
 **能碰到这一层的，只有相机 App 自己。** 模块（以及任何 Magisk 模块）
 都在 App 之外，够不到 capture request。
 
-### 3. 小米私有会话参数（`com.xiaomi.*`）
+#### 3. 小米私有会话参数（`com.xiaomi.*`）
 
 ```
 com.xiaomi.gpu.enableGPURotation                    GPU 旋转（省 CPU）
@@ -234,7 +245,7 @@ com.xiaomi.camera.smoothTransition.enableOptZoomratio 变焦平滑过渡
 **新 sensor 的硬件技术**，用于提升高动态范围。它出现在会话参数里，
 说明这是**硬件能力 + App 开关**的组合，不是能靠改配置变出来的。
 
-## 有意没写进模块的东西
+### 有意没写进模块的东西
 
 | 项 | 为什么不写 |
 |---|---|
@@ -245,3 +256,117 @@ com.xiaomi.camera.smoothTransition.enableOptZoomratio 变焦平滑过渡
 
 **`xcamctl apk-keys` 会把这些 session 类键标成 `○` 而不是 `➖`** ——
 因为"查不到"对它们来说是**正确结果**，不是缺陷。
+
+
+---
+
+## CamX 配置键与对照
+
+（原文件 CAMX-KEYS.md，已并入本文件）
+
+## 高通 CamX 覆盖键名册
+
+> 来源：高通平台 Camera 调试文档整理（社区版）+ 本机出厂配置实读。
+> 用途：查某个键的真实名字、取值、以及它会改变什么。
+> **不进模块包** —— 模块用的键写在 `profiles/` 里，本文件只是查阅用。
+
+### 一、日志类（纯开销，关掉不影响成像）
+
+键名有**两种写法**，作用相同：
+
+- 属性：`persist.vendor.camera.<key>`
+- 文件：写进 `/vendor/etc/camera/camxoverridesettings.txt`
+
+| 键 | 取值 | 说明 |
+|---|---|---|
+| `logVerboseMask` | 0x0 关 | 逐帧详细日志，最啰嗦的一档 |
+| `logInfoMask` | 0x0 关 | 常规信息日志 |
+| `logWarningMask` | 0x0 关 | 警告日志 |
+| `logPerfInfoMask` | 0x0 关 | 性能统计日志 |
+| `logEntryExitMask` | 0x0 关 | 函数进出日志（量大） |
+| `assertMask` | 0x0 关 | 断言日志 |
+| `logDRQEnable` | FALSE | DRQ（数据请求）日志 |
+| `traceGroupsEnable` | 0x0 | atrace 分组 |
+| `systemLogEnable` | FALSE | 系统日志转发 |
+| `enableFPSLog` | FALSE | 帧率日志 |
+| `overrideLogLevels` | 1 | **总详细度**，出厂常见 7（最高）。0x1F 是开 CHI 日志 |
+
+#### mask 是位掩码，按模块分 bit
+
+需要精确定位某个模块日志时按位或。例如只开 AF：
+
+```
+logVerboseMask = 0x8000000      # (1<<27) = AF
+```
+
+常见位：`Sensor 1<<1` `ISP 1<<3` `HAL 1<<7` `JPEG 1<<8` `Stats 1<<9`
+`FD 1<<20` `NCS 1<<23` `AEC 1<<25` `AWB 1<<26` `AF 1<<27`
+
+### 二、调试转储缓冲（纯内存占用）
+
+不采集调试数据时只占内存，不影响成像路径。出厂值偏大。
+
+| 键 | 出厂常见值 | 说明 |
+|---|---|---|
+| `debugDataSizeAEC` | 6000 | 3A 调试数据缓冲 |
+| `debugDataSizeAWB` | 550000~650000 | AWB 那个最大，有 650 KB |
+| `debugDataSizeAF` | 70000 | AF 调试数据缓冲 |
+| `tuningDumpDataSizeIFE` | 5000 | IFE 调参转储 |
+| `tuningDumpDataSizeBPS` | 20000 | BPS 调参转储 |
+| `tuningDumpDataSizeIPE` | 150000 | IPE 调参转储 |
+
+### 三、图像转储（调试用，默认必须关）
+
+| 键 | 取值 | 说明 |
+|---|---|---|
+| `imageDumpMask` | 0x0 关 | 0x1=IFE 0x2=IPE 0x4=BPS |
+| `offlineImageDumpOnly` | 0 | |
+| `reprocessDump` | 0 | |
+| `autoImageDump` | 0 | 自动转储，产出 `.RAWMIPI` |
+| `dumpSensorEEPROMData` | 0 | 会往 `/data/misc/camera/` 写 OTP 数据 |
+
+转储落盘位置：`/data/misc/camera/` 或 `/data/vendor/camera/`。
+
+### 四、行为开关（会改变成像或对焦，动之前想清楚）
+
+| 键 | 取值 | 说明 |
+|---|---|---|
+| `overrideDisableZSL` | 0 | **0 = 保住 ZSL**（零延迟快门）。1 = 关掉，按快门要等一次完整拍摄 |
+| `overrideEnableMFNR` | 1 | 多帧降噪。注意：它是 HAL 属性，App 可用 session 参数覆盖 |
+| `disableAECconvergeDependency` | FALSE | FALSE = 快门等 AE 收敛后放行。TRUE = 不等，快门更早可点但可能曝光未稳 |
+| `afFullsweep` | 0 | 0=关 1=远到近 2=近到远 3=双向。全行程更可靠但明显更慢 |
+| `numPCRsBeforeStreamOn` | 1 | stream on 前多跑几帧。调高 = 启动慢一点但 3A 更稳 |
+| `statsProcessingSkipFactor` | 1 | 1=不跳帧 2=跳1帧 3=跳2帧。调高省 CPU 但 3A 变迟滞 |
+| `overrideImageBufferCount` | 8 | 初始化期分配的图像 buffer 数。**调小有管线卡住的风险，不建议动** |
+| `overrideForceUsecaseId` | — | 强制某个 usecase，**改错会黑屏** |
+| `overrideForceSensorMode` | — | 强制 sensor 模式，**改错会花屏/黑屏** |
+| `overrideUseAdvancedUsecase` | 0/1 | 改动面最大的一类，可能直接闪退 |
+
+### 五、明确不该碰的（会改画质或硬件配置）
+
+| 键 | 原因 |
+|---|---|
+| `tintlessEnable` | 去色阴影校正，关了省算力但颜色变差 |
+| `dualCamLtmEnable` | 双摄局部影调映射 |
+| `useHardcodedGamma` / `ignoreChromatixRGammaFlag` | 影调映射 |
+| `fovcEnable` | 视场校正，开=更多算力；关=畸变 |
+| `enableNCSService` | 语义未公开，不猜 |
+| `enableDualIFE` / `enableIPEDependencies` | 硬件吞吐路径配置 |
+| `multiCamera3ASync` | 多摄 3A 同步策略 |
+| `singleIFESupportedWidth/Height` | sensor 读出规格 |
+| `gyroDataReportRate` / `gravityDataReportRate` | 传感器数据率，改了影响 EIS 与功耗 |
+| `overrideFlashTorchCurrent` | 是**手电筒**电流（Torch），不是闪光灯亮度。改它只是让手电筒变暗，纯回退 |
+
+### 六、怎么确认本机到底有哪些键
+
+不要照抄别的机型。先看本机真实情况：
+
+```sh
+xcamctl scan keys        # 扫厂商配置文件里的键
+xcamctl dump             # 打印相机属性与配置文件
+```
+
+`file|` 指令写在档位里时，目录不存在会自动跳过；
+`prop-if-exists|` 在键不存在时自动跳过 —— 所以档位可以跨机型共用，
+但**只有本机真有的键才会生效**，不会静默假装成功。
+

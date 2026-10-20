@@ -129,7 +129,10 @@ case "$CMD" in
 			. \"\$MODDIR/system/bin/xcam-night\"" 2>&1
 		;;
 	xcamctl\ *|"")
-		PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/system/bin/xcamctl" $CMD 2>&1
+		# $CMD 是 "xcamctl cams" 这种整串，执行时要先把开头的 xcamctl 去掉，
+		# 否则它会被当成 $1 传给 xcamctl 自己（实测分发出了未知命令 xcamctl）。
+		_ARGS="${CMD#xcamctl}"
+		PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/system/bin/xcamctl" $_ARGS 2>&1
 		;;
 	*)
 		PATH="$M/fb:$PATH" MODDIR="$M" sh -c "

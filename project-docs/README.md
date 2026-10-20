@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> **版本 v1.0.0** ｜ 作者 SakuraTears ｜ **刷入即生效，全程离线，不需要联网**
+> **版本 v1.0.5** ｜ 作者 SakuraTears ｜ **刷入即生效，全程离线，不需要联网**
 
 ---
 
@@ -485,7 +485,7 @@ HDR+ 的**框架**有正式论文（SIGGRAPH Asia 2016, Hasinoff 等），多帧
 | 让你知道**该走哪条路**（本模块 / GCam / 两者都用） | 不声称能提升 GCam 画质 |
 
 完整的技术分析（两条链的结构图、论文与模型的差别、各移植版与 config 的
-具体做法）见 [`docs/GCAM-ANALYSIS.md`](docs/GCAM-ANALYSIS.md)。
+具体做法）见 [`ANALYSIS.md`](ANALYSIS.md)。
 
 #### 一句话总结
 
@@ -499,7 +499,7 @@ HDR+ 的**框架**有正式论文（SIGGRAPH Asia 2016, Hasinoff 等），多帧
 
 ## 四、支持范围
 
-档位按**相机链世代**分，不按市场型号分。详细清单见 [`docs/SUPPORTED.md`](docs/SUPPORTED.md)。
+档位按**相机链世代**分，不按市场型号分。详细清单见 [`SUPPORTED.md`](SUPPORTED.md)。
 
 | 芯片 | 平台串 | 档位 |
 |---|---|---|
@@ -648,7 +648,7 @@ xcamctl set RISK_LEVEL safe     # 退回零风险
 ### 7.5 固件版本比对
 
 厂商固件升级有时会把某个机型的拍照改差（有实证案例，见
-[`docs/FIRMWARE-HISTORY.md`](docs/FIRMWARE-HISTORY.md)）。
+[`FIRMWARE.md`](FIRMWARE.md)）。
 `xcamctl fw` 让你**不用降级整个系统**，只回退相机配置：
 
 ```sh
@@ -806,30 +806,55 @@ xcam_no_slack/
 ├── action.sh                   管理器操作按钮入口
 ├── diagnose.sh                 一键诊断
 ├── config/
-│   └── xcam.conf               默认配置（每项都写清了填什么、什么效果）
-├── profiles/                   档位（26 个）
+│   ├── xcam.conf               默认配置（每项都写清了填什么、什么效果）
+│   ├── sensor-manual.list      手工指定 sensor 型号（MTK 拿不到型号时用）
+│   ├── sensor-sizes.list       传感器尺寸表（型号反推依据）
+│   ├── sensors.list            型号登记表
+│   ├── night-floors.list       夜景阈值表
+│   ├── apk-keys.list           相机 App 键名表
+│   └── pipeline.list           相机算法管线节点表
+├── profiles/                   档位（30 个，_base-qcom 是模板不算档位）
 │   ├── safe-runtime/           ← 默认档位（顶部自带三档选择说明）
 │   ├── perf-camera/
 │   ├── soc-qcom-*/             10 个高通世代档
-│   ├── soc-mtk-*/              5 个联发科世代档
+│   ├── soc-mtk-*/              6 个联发科世代档
 │   ├── device-*/               机型专属
 │   └── ...
 ├── system/
 │   ├── bin/                    xcamctl / xcam-iso / xcam-night / xcam-libs
 │   │                           / xcam-fw / xcam-scan / xcam-overlay / xcamweb
-│   │                           / xcamd（Rust 核心，可选）
+│   │                           / xcam_common.sh（公共函数）/ xcam_apply.sh（配置应用器）
+│   │                           / webui/（网页界面）/ xcamd（Rust 核心，可选，需自编译）
 │   └── etc/profile.d/xcam.sh   把命令加入 PATH
 ├── local/                      放你自己的文件（换库源文件等）
 ├── run/                        运行时状态、备份、日志
 │   ├── applied.conf            ← 运行时覆盖值（优先级最高，自带档位说明）
 │   ├── applied_props.txt       ← 实际注入了哪些属性 + 原值（回滚依据）
 │   └── state                   当前档位
-└── docs/
-    ├── SUPPORTED.md            支持机型清单
-    ├── FIRMWARE-HISTORY.md     固件版本实证与方法论
-    ├── GCAM-ANALYSIS.md        GCam 可行性分析
-    └── INSTALL-OUTPUT-PREVIEW.txt  刷入输出预览
+├── tools/                      开发脚本（改模块名、合并文档等，刷入用不到）
+└── docs/                       刷入输出预览 + reference 取证材料
+    这里没有 .md，说明文档全在项目仓库的 project-docs/。
 ```
+
+### 文档在哪
+
+模块包里的 `docs/` 只放刷入输出预览和取证材料，没有任何 .md。说明文档
+全在项目仓库的 `project-docs/`：
+
+| 文件 | 看什么 |
+|---|---|
+| `README.md` | 就是你正在看的这份 |
+| `PROFILES.md` | 26 个档位分别改什么、什么机型用哪个 |
+| `SUPPORTED.md` | 支持机型清单与平台串 |
+| `KEYS.md` | 相机 App 与 CamX 的键名实证记录 |
+| `FIRMWARE.md` | 固件取证与历代版本对照 |
+| `LEICA.md` | 徕卡模式与影像技术拆解 |
+| `ANALYSIS.md` | 库文件与竞品相机分析 |
+| `STATE.md` | 项目当前进度与交接说明 |
+| `TODO.md` | 还没做的事 |
+| `CHANGELOG.md` | 完整更新日志 |
+| `CODE-STYLE.txt` | 代码风格约定 |
+| `PRD-v1.1.md` | 下一版的问题清单与计划 |
 
 ### 三个配置文件的分工
 
@@ -886,7 +911,7 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 看逐条明细与
 
 **Q：支持我的机型吗？**
 按平台串匹配世代档，未收录机型一样能用。查
-[`docs/SUPPORTED.md`](docs/SUPPORTED.md)。
+[`SUPPORTED.md`](SUPPORTED.md)。
 
 ---
 
@@ -904,7 +929,7 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 看逐条明细与
 .\test\verify-zip.ps1       # 包结构与默认安全性断言
 ```
 
-`build.ps1` **会在打包前自动跑语法守门**，有语法错误的脚本不会出货。
+`build.ps1` **会在打包前自动跑 19 道门禁**（并行执行，约 4 分钟），任何一道不过就中止打包。每道门「为什么必须有」写在 `test/run-gates.ps1` 里，逐条对着真实事故。日常改完想快一点可以用 `pwsh -File test/run-gates.ps1 -Fast`，只跑 5 道核心门，约 15 秒；出包一律走完整模式。
 
 **权威语法验证**用设备上的 `sh -n`（`dist/诊断包/语法自检.zip`）——
 自制解析器容易误报，设备自己的 shell 才是准的。
@@ -927,6 +952,13 @@ Rust 核心（`rust/xcamd/`，可选加速层，默认 `USE_RUST_CORE=false`）�
 ## 十四、更新日志
 
 完整更新日志见 [`CHANGELOG.md`](CHANGELOG.md)。摘要：
+
+### v1.0.5
+
+- 新增 `xcamctl sensor`：联发科拿不到 sensor 型号时可以手工指定，
+  数据存 `config/sensor-manual.list`
+- 构建门禁改并行，完整打包 640 秒 → 246 秒；日常自检用 `-Fast` 约 15 秒
+- 文档合并去重，20 份 → 12 份
 
 ### v1.0.0
 

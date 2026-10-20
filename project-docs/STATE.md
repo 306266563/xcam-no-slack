@@ -1,6 +1,17 @@
-# 项目状态与交接说明
+# 项目状态与交接
 
-> ★ **新会话请先看 [docs/NEXT-SESSION.md](NEXT-SESSION.md)** —— 一页纸的起点与待办。
+当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 并入本文件。
+
+
+---
+
+## 项目状态
+
+（原文件 PROJECT-STATE.md，已并入本文件）
+
+## 项目状态与交接说明
+
+> ★ **新会话请先看 [STATE.md](STATE.md)** —— 一页纸的起点与待办。
 > 本文档是详细背景（实证、教训、完整清单）。
 
 > 生成时间：2026-10-03
@@ -9,7 +20,7 @@
 
 ---
 
-## 一、项目是什么
+### 一、项目是什么
 
 | 项 | 值 |
 |---|---|
@@ -28,7 +39,7 @@
 
 ---
 
-## 二、目录结构
+### 二、目录结构
 
 ```
 xcam-camera/
@@ -67,7 +78,7 @@ xcam-camera/
 
 ---
 
-## 三、验证体系（本地就能跑，不必刷机）
+### 三、验证体系（本地就能跑，不必刷机）
 
 | 检查 | 命令 | 当前 |
 |---|---|---|
@@ -77,7 +88,7 @@ xcam-camera/
 | 档位 lint | `pwsh test/lint-profiles.ps1` | 146 |
 | 包结构 | `pwsh test/verify-zip.ps1` | 133 |
 
-### ★ 关键能力：本地有真 bash
+#### ★ 关键能力：本地有真 bash
 
 ```
 D:\Git\bin\bash.exe   (GNU bash 5.3)
@@ -89,7 +100,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 ---
 
-## 四、固件拆解工具（`tools/`）
+### 四、固件拆解工具（`tools/`）
 
 | 工具 | 用途 |
 |---|---|
@@ -98,7 +109,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 | `bootinfo.py` | 解析 Android boot 镜像（info/list/grep/extract） |
 | `apk-info.py` | 提取 APK 信息（list/strings/props/assets） |
 
-### 踩过的坑（都已修，写在代码注释里）
+#### 踩过的坑（都已修，写在代码注释里）
 
 1. **LP 元数据头位置**：标准公式给 73728，实测在 **12288** → 用扫描定位
 2. **`target_data` 单位是 512 字节扇区**，不是字节（3 个分区独立验证）
@@ -109,9 +120,9 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 ---
 
-## 五、从固件挖出的关键实证
+### 五、从固件挖出的关键实证
 
-### MIX 2S（polaris / sdm845）
+#### MIX 2S（polaris / sdm845）
 
 - `camxoverridesettings.txt` **Android 10 与 17 两版逐字节相同**（厂商 5 年未动）
 - 里面 **`logPerfInfoMask=0` 等日志键本来就是 0** → **「技术①降低 HAL 开销」在此机型收益 = 0**
@@ -120,7 +131,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 - `CAMERA_ICP.elf`：**32 位 ARM，未 strip，带完整 DWARF**，含 390 个源文件路径与 298 个 `BPS_*` 标识符
   - 全部以 `_LUT_PROGRAM` 结尾 → **ISP 算法 = 硬件 LUT，由固件编程，值来自 tuning bin**
 
-### ★ 最重要的实证：morpho 多帧帧数
+#### ★ 最重要的实证：morpho 多帧帧数
 
 ```
 /vendor/lib/camera/components/etc/morpho_lowlight4.0.xml  (+ _adrc_high, _adrc_high_1)
@@ -132,13 +143,13 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 **主摄与前摄都是单帧硬扛 —— 实测确认。** 这也解释了"夜景噪点多"。
 
-### Redmi Note 11T Pro（xaga / mt6895）
+#### Redmi Note 11T Pro（xaga / mt6895）
 
 - 真实 sensor（从 `*_tuning.so` 库名反推）：**主摄 S5KHM2**、超广角 S5K4H7、前摄 OV16A1、景深 OV02B10、微距 GC02M1
 - **原注册表写的 S5KHM6 是错的，已修正为 S5KHM2**
 - MTK 的 tuning 是**编译进 `.so`**（不是独立参数表）→ 印证"MTK 画质参数改不了"
 
-### boot.img
+#### boot.img
 
 - **有**：相机内核驱动（`techpack/camera-sdm845/...`，含 `cam_isp_context.c`）、V4L2 框架
 - **没有**：`mfnr` / `chromatix` / `imx363` —— 算法不在 kernel
@@ -146,7 +157,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 ---
 
-## 六、三个底层文件能不能改（`docs/BINARY-ANALYSIS.md`）
+### 六、三个底层文件能不能改（`ANALYSIS.md`）
 
 | 文件 | 能改吗 | 提升画质吗 | 风险 | 决定性问题 |
 |---|---|---|---|---|
@@ -158,7 +169,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 ---
 
-## 七、本会话修掉的真 bug（都有教训价值）
+### 七、本会话修掉的真 bug（都有教训价值）
 
 | # | bug | 症状 | 根因 | 教训 |
 |---|---|---|---|---|
@@ -173,7 +184,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 | 9 | **`RISK_LEVEL` 门控被我在重写时弄丢** | 手动模式绕过"默认不改文件" | 替换分支时删掉了门控 | 必须加**回归检查** |
 | 10 | **检查器盲点** | 诊断输出被 `sed` 截取，把关键证据滤掉 | 我为了"报告简洁"加了过滤 | **诊断输出不要截取** |
 
-### 反复出现的元教训
+#### 反复出现的元教训
 
 1. **手写 shell 解析器不可靠** → 用 `bash -n`
 2. **`sh -n` 通过 ≠ 函数被正确定义** → 要做**功能验证**（source 后 `declare -F`）
@@ -183,7 +194,7 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 
 ---
 
-## 八、当前命令清单
+### 八、当前命令清单
 
 ```sh
 # 状态与开关
@@ -205,7 +216,7 @@ xcamctl gcam | diag | dump | overlay build|list|clear
 xcam-iso start|shoot|finish
 ```
 
-### `night-tune` 三种取值来源
+#### `night-tune` 三种取值来源
 
 ```
 ① config/night-floors.list 有本机条目（人工决定）→ 用表
@@ -222,28 +233,28 @@ xcam-iso start|shoot|finish
 
 ---
 
-## 九、待办
+### 九、待办
 
-### 高优先级
+#### 高优先级
 1. **刷 `dist/诊断包/统一验证.zip` 验证**（改了很多，都没在设备上跑过）
    - 重点：第 6c 节（函数体检）、第 6 节第 3 段（morpho 帧数应报出）、6d（全摄像头）
 2. **清理：`check-nesting.py` 有误报**（`${var}` 处理不好），已从 `build.ps1` 撤下；
    要么修好要么删。
 
-### 中优先级
+#### 中优先级
 3. **各机型 sensor 知识库太薄** —— `xc_sensor_desc` 只收录约 19 个型号
 4. **`night-floors.list` 只有 polaris 是【实测】**，其余是【推断】
    → 想扩大实测覆盖，需要**拿其他机型固件包读 morpho 配置**
    （已有：MIX 2S、Note 11T Pro；缺：K40/alioth、小米15/dada）
 
-### 低优先级
+#### 低优先级
 5. Rust 核心（`rust/xcamd/`）默认不用（`USE_RUST_CORE=false`）——
    老机型可能跑不了，可用性优先
 6. 开源发布：**已暂停**（用户要求先确认能用）
 
 ---
 
-## 十、交付物
+### 十、交付物
 
 ```
 dist/
@@ -256,7 +267,7 @@ dist/
 
 ---
 
-## 十一、用户偏好（重要）
+### 十一、用户偏好（重要）
 
 - **要诚实**：效果不保证就说不保证；做不到就说做不到
 - **不要只优化测试机**：MIX 2S 只用来**借鉴**，不能当其他机型的默认
@@ -267,9 +278,9 @@ dist/
 - **反复要求实测验证**，不接受推测当结论
 ---
 
-# 附：2026-10-03 会话补充（含未完成项）
+## 附：2026-10-03 会话补充（含未完成项）
 
-## 本会话又修/加了什么
+### 本会话又修/加了什么
 
 | # | 项目 | 状态 |
 |---|---|---|
@@ -282,9 +293,9 @@ dist/
 | 7 | **按摄像头定向修改**（`xc_patch_xml_floor` 第 5 参 = camera id） | ✅ 函数级已验证：`scope=0` 只改 cam0、`scope=1` 只改 cam1 |
 | 8 | **前摄帧数错误**：文档写"2~4 帧"，实测**全部摄像头都是 1 帧** | ✅ 已修正全部文档 |
 
-## ★ 未完成项（下次继续）
+### ★ 未完成项（下次继续）
 
-### 高优先级
+#### 高优先级
 1. **`night-tune` 的 scope 参数端到端未验证**
    底层函数已验证可用，但经 `xcamctl night-tune apply 2 3 主摄` 这条链路
    在测试环境里没跑通（测试脚本自身的问题，未隔离完）。
@@ -295,7 +306,7 @@ dist/
    - 要说明**各档位之间的区别**
    - `config/xcam.conf` 要检查有没有**错别字**
 
-### 中优先级
+#### 中优先级
 3. **删除冗余/过期/重复代码**（用户要求）
    ⚠️ **必须在功能验证通过之后做**，而且要小步走 + 每步跑三道门。
    本会话的教训：删代码本身就会引入 bug（`xc_dt_model` 被我拼接坏、
@@ -306,7 +317,7 @@ dist/
 5. `night-floors.list` 只有 polaris 是【实测】，其余是【推断】
    → 要扩大实测覆盖，需要其他机型固件（缺 alioth / dada）
 
-## ★★ 本会话最重要的三条教训
+### ★★ 本会话最重要的三条教训
 
 1. **变量名冲突是隐形地雷**：POSIX sh 没有 `local`，两个函数用同名变量
    会导致**调用方变量被被调方覆盖**，而且**返回成功**。
@@ -318,7 +329,7 @@ dist/
 3. **负向测试是必须的**：功能验证门第一版**抓不到** RISK_LEVEL 门控被删
    （因为注释里也含这个词）。不做负向测试就会以为门是好的。
 
-## 交付（截至本会话末）
+### 交付（截至本会话末）
 
 ```
 dist/
@@ -330,9 +341,9 @@ dist/
 **任一门不过就中止，不出坏包。**
 ---
 
-# 附二：2026-10-03 会话末状态（重要 —— 下次从这里接）
+## 附二：2026-10-03 会话末状态（重要 —— 下次从这里接）
 
-## 按摄像头定向修改：已实现，四个角色都支持
+### 按摄像头定向修改：已实现，四个角色都支持
 
 `xcamctl night-tune apply <帧数> <降噪> [范围]`
 
@@ -353,7 +364,7 @@ scope=0    -> cam0=3 cam1=1    ★ 只改主摄
 scope=1    -> cam0=1 cam1=3    ★ 只改另一颗
 ```
 
-## ★ 未完成（下次第一件事）
+### ★ 未完成（下次第一件事）
 
 1. **camera id 校验没加上**
    风险：**morpho 的 camera id 与 dumpsys 的 camera id 可能不是同一套编号**
@@ -371,7 +382,7 @@ scope=1    -> cam0=1 cam1=3    ★ 只改另一颗
 
 5. `test/check-nesting.py` 有误报，修好或删掉
 
-## ⚠️ 关于"删除冗余代码"的强烈建议
+### ⚠️ 关于"删除冗余代码"的强烈建议
 
 **本会话我因为文本替换弄坏文件的次数：7 次**
 
@@ -393,7 +404,7 @@ scope=1    -> cam0=1 cam1=3    ★ 只改另一颗
 **删代码必须在状态好、上下文充裕时做，小步 + 每步跑三道门。**
 现在有 4 个未验证项，**叠加结构清理 = 风险不可控**。
 
-## 交付（会话末）
+### 交付（会话末）
 
 ```
 dist/相机不摆烂-v1.0.0-20261003-1645.zip    503 KB
@@ -403,9 +414,9 @@ SHA256: e03a9a2d9ed7b46cea017bc2810ad78431c2c434687997f27927a77c4f041c6c
 三道门：语法 17 / bash 16 / 功能 12 —— 全绿
 ---
 
-# 附三：光圈字段的精确修法（已定位，待实施）
+## 附三：光圈字段的精确修法（已定位，待实施）
 
-## 根因（已从设备实测数据确认）
+### 根因（已从设备实测数据确认）
 
 MIX 2S 的 `dumpsys media.camera` **真实结构**：
 
@@ -428,7 +439,7 @@ MIX 2S 的 `dumpsys media.camera` **真实结构**：
    → 原解析器找 `Available apertures:`，**从来没匹配过**。
    → **待修**：见下方代码。
 
-## 待实施的修改（在 `xc_camera_list` 的 awk 里）
+### 待实施的修改（在 `xc_camera_list` 的 awk 里）
 
 ```awk
 # 字段名行：记住下一个 [...] 行属于哪个字段
@@ -457,7 +468,7 @@ pend != "" && /^[ \t]*\[/ {
 
 **同时保留老写法**（`Available apertures:` 等）以兼容其它 Android 版本。
 
-## ⚠️ 实施时的注意
+### ⚠️ 实施时的注意
 
 **这次修改导致过严重损坏**：用 PowerShell 按"找首行/找末行"的方式定位替换范围时，
 `$s` 算成了 0，**一次删掉了 1092 行**（1977 → 885）。
@@ -468,7 +479,7 @@ pend != "" && /^[ \t]*\[/ {
   而代码会照常执行。**必须先断言边界内容符合预期，不符就退出**（这次断言写得不严）。
 - 改大文件优先用 `edit` 工具（字面匹配），不用行号。
 
-## 影响评估
+### 影响评估
 
 **光圈只是展示项**，不影响任何功能：
 - 逐颗摄像头识别 ✅
@@ -477,3 +488,218 @@ pend != "" && /^[ \t]*\[/ {
 - 档位应用 ✅
 
 **所以这一项可以慢慢修，不急。**
+
+
+---
+
+## 下次开工先看
+
+（原文件 NEXT-SESSION.md，已并入本文件）
+
+## 新会话从这里开始
+
+> 这是一页纸的交接起点。**详细背景看 `STATE.md`**（21 KB，含全部实证与教训）。
+
+---
+
+### 项目一句话
+
+**相机不摆烂**（`xcam_no_slack`）—— Magisk / KernelSU 模块，
+**在拍照管线之外**，只改管线读取的条件（属性、配置数值）。
+纯离线，无联网，无代码注入。
+
+- 路径：`C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera`
+- 测试机：小米 MIX 2S（`polaris` / sdm845），KernelSU
+- 用户偏好：**要诚实、不接受推测当结论、兼容第一、要更新日志**
+
+---
+
+### 当前状态：**功能完好，可以用**
+
+```
+dist\相机不摆烂-v1.0.0-20261003-1705.zip   507 KB
+SHA256: 1d95b64c64d28e0caa3cf26f0f32544b0d787d622633fe9fb866782640b58985
+```
+
+**三道门全绿**（打包时自动跑，不过就不出包）：
+```
+语法守门 17  →  bash -n 16  →  功能验证门 12
+```
+
+**设备实测已确认正常**：
+- 逐颗摄像头识别：主摄 IMX363 / **超广角: 无** / 长焦 s5k3m3 / 前置 ov5675
+- morpho 读取：`morpho_lowlight4.0.xml`，机型段 `polaris`，两摄像头全部 1 帧
+- 摄像头数量：后摄 4 颗 + 前摄 1 颗
+
+---
+
+### 待办（按建议顺序）
+
+#### ① 修「光圈」显示为空（小，已定位到具体代码）
+
+**根因已确认**，见 `STATE.md` 的**附三**（含可直接用的 awk 代码）。
+
+实际数据结构：
+```
+156:    Facing: Back
+221:      android.lens.info.availableApertures (90000): float[1]
+222:      [1.8]                                     ← 值在下一行
+```
+
+**只是展示项，不影响任何功能。**
+
+#### ② 让「全摄像头 sensor 列表」成为公共能力（中，有明确做法）
+
+**问题**：`xcamctl status` / `xcamctl resolve` 里只显示**主摄** sensor：
+
+```sh
+xcamctl:106   printf 'sensor     : %s\n' "$(xc_sensor_guess)"     # status
+xcamctl:289   printf '  %-12s : %s\n' 'sensor' "$(xc_sensor_guess)"  # resolve
+```
+
+**这不是 bug** —— `xc_sensor_guess` 的设计目标就是"找出**主摄**型号"
+（sysfs → dumpsys → 机型注册表，三条路都只返回一个值）。
+
+**但**完整四颗摄像头的列表**只存在于 `xcam-night` 第 1 节**里，
+因为那段"按角色匹配 sensor"的逻辑（约 40 行）是**内联写在 xcam-night 里的**，
+**没做成公共函数** → `xcamctl` 想用也用不上。
+
+**这是真实的设计缺陷**：`xc_sensor_desc` / `xc_sensor_role` 已经在公共库了，
+唯独"列出所有摄像头"这一块留在了使用处。
+
+##### 做法
+
+在 `xcam_common.sh` 里加一个公共函数（放在 `xc_sensor_role` 附近）：
+
+```sh
+# 输出（|分隔）：角色|sensor型号|规格说明
+# 角色取值：主摄 / 超广角 / 长焦 / 前置 / 未知
+xc_cam_sensor_rows() {
+    _main="$(xc_sensor_guess 2>/dev/null)"
+    [ "$_main" = "unknown" ] && _main=""
+    # 收厂商 tuning 表里的型号（滤掉 default 兜底项、去掉模组厂前缀）
+    _sens_list=""
+    for _s in $(xc_tuning_sensors 2>/dev/null) ; do
+        case "$_s" in default|Default|DEFAULT) continue ;; esac
+        case "$_s" in
+            semco_*|primax_*|sunny_*|ofilm_*|qtech_*|liteon_*) _s="${_s#*_}" ;;
+        esac
+        [ -n "$_s" ] || continue
+        case "$_sens_list" in *" $_s "*) continue ;; esac
+        _sens_list="$_sens_list $_s "
+    done
+    _lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+    _used=" $(_lc "$_main") "
+    for _role in 主摄 超广角 长焦 前置 ; do
+        _found=""
+        [ "$_role" = "主摄" ] && _found="$_main"
+        if [ -z "$_found" ]; then
+            for _s in $_sens_list ; do
+                case "$_used" in *" $(_lc "$_s") "*) continue ;; esac
+                [ "$(xc_sensor_role "$_s")" = "$_role" ] && { _found="$_s"; break; }
+            done
+        fi
+        if [ -z "$_found" ]; then
+            printf '%s|无|\n' "$_role"
+        else
+            _used="$_used$(_lc "$_found") "
+            printf '%s|%s|%s\n' "$_role" "$_found" "$(xc_sensor_desc "$_found")"
+        fi
+    done
+}
+```
+
+**然后**：
+1. `xcam-night` 第 1 节改成调它（**去掉内联的重复实现**）
+2. `xcamctl status` / `resolve` / `cams` 也调它，显示全部摄像头
+
+##### ⚠️ 注意
+
+**这个改动要同时动 `xcam_common.sh`（加函数）和 `xcamctl`（改调用）** ——
+正是上个会话最容易出错的两个文件。**务必**：
+- 先固定恢复源：`7z e dist/相机不摆烂-*.zip system/bin/xcam_common.sh`
+- 用 `edit` 工具，不用行号
+- **每改一步立刻 `bash -n`**，不过就还原，不硬修
+- 全部改完跑 `build.ps1`（三道门）
+
+**建议与 ① 一起做** —— 都要改 `xcam_common.sh` 的 sensor 相关区域，
+**一次改完一次验证**，比分两次改风险低。
+
+#### ③ 档位文档（纯文档，零风险）
+
+`profiles/*/overrides.list` 要说明：
+- 每个配置项**对应什么功能**
+- **各档位之间的区别**
+
+`config/xcam.conf` 要**检查错别字**。
+
+#### ④ 删冗余/过期/重复代码
+
+**⚠️ 必须小步走 + 每步跑三道门。** 见下方"血泪教训"。
+**前面几项做完再动这个。**
+
+---
+
+### ⚠️ 血泪教训：改文件的方式
+
+**上个会话我因为文本替换弄坏文件 9 次**，最严重一次**删掉 1092 行**
+（`xc_common.sh` 1977 → 885 行）。
+
+| 弄坏了什么 | 怎么坏的 |
+|---|---|
+| `night_prop_patterns` 少 `}` | 导致 3 个函数被吞，`sh -n` 查不出 |
+| `RISK_LEVEL` 门控被删 | 重写分支时连带删掉（**安全机制失效**） |
+| `xc_sensor_desc` 被删 **2 次** | 替换范围把它包进去 |
+| `bash-check.ps1` 调用被删 | 撤下另一段时连带 |
+| `printf` 引号被拆坏 | `.Replace()` 边界错 |
+| **`xc_common.sh` 删掉 1092 行** | **"搜首行+搜末行"定位，搜不到→索引退化成 0** |
+
+#### 必须遵守的规则
+
+1. **优先用 `edit` 工具**（字面匹配），**不要用行号**
+2. 非要用行号时，**必须先断言边界内容符合预期，不符立刻退出**
+3. **改完立刻 `bash -n`**，不过就**立即还原，不硬修**
+4. **先把恢复源固定好**：
+   ```
+   7z e dist/相机不摆烂-*.zip system/bin/<文件>
+   ```
+   **这是救命手段 —— 上个会话用了两次。**
+5. **诊断输出不要截取** —— 曾用 `grep` 只挑关键行，把证据滤掉了，白查好几轮
+
+---
+
+### 本地验证（不用刷机）
+
+```powershell
+cd C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera
+pwsh -File rust\check.ps1              # Rust 50 项
+pwsh -File test\bash-check.ps1         # 真 bash 跑 sh -n（权威）
+pwsh -File test\check-functions.ps1    # 功能验证门（查函数被删/门控丢失）
+pwsh -File test\lint-profiles.ps1      # 档位 lint
+pwsh -File build.ps1                   # 打包（自动跑三道门，不过就中止）
+```
+
+**关键**：本地有真 bash → `D:\Git\bin\bash.exe`
+**判据与设备上的 `sh -n` 一致** —— 不要手写 shell 解析器（试过，至少 3 次误报）。
+
+---
+
+### 设备验证
+
+刷 `dist\诊断包\统一验证.zip`（安装为独立 ID `xcam_verify`，**不会覆盖正式模块**），
+然后把 `/sdcard/xcam-verify-*.txt` 发回来。
+
+---
+
+### 环境备忘
+
+| 项 | 值 |
+|---|---|
+| 真 bash | `D:\Git\bin\bash.exe` |
+| 7-Zip | `D:\7-Zip\7z.exe` |
+| Python | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
+| MIX 2S 固件 | `D:\mix2s刷机包\polaris_images_OS4.0.0.31...\images\` |
+
+**注意**：PowerShell 对 `${}`、`$rel:`、嵌套中文引号、反引号很容易出错 ——
+**把 shell 写到文件里再执行，不要塞进 PowerShell 字符串。**
+

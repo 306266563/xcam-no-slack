@@ -269,18 +269,29 @@ if [ -n "$_cams" ]; then
 		printf '      底尺寸: %s mm\n' "$(printf '%s' "$_ps" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		printf '      像素  : %s\n' "$(printf '%s' "$_px" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		[ -n "$_iso" ] && printf '      ISO   : %s\n' "$(printf '%s' "$_iso" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-		# sensor 型号：主摄用注册表，其余按 tuning 表的典型角色
-		_sm=""
-		case "$_role" in
-			主摄) [ -n "$_main" ] && _sm="$_main" ;;
-			*)
-				for _s in $_sens_list ; do
-					[ "$(xc_sensor_role "$_s" 2>/dev/null)" = "$_role" ] && { _sm="$_s"; break; }
-				done
-				;;
-		esac
+		# sensor 型号三级来源，按可信度排：
+		#   ① 用户手工填的（config/sensor-manual.list，明确知道，最可信）
+		#   ② 主摄走机型注册表，其余走 tuning 表的典型角色
+		#   ③ 都没有就按底尺寸反推（下面 else 分支）
+		_sm="$(xc_sensor_manual "$_id" 2>/dev/null)"
+		_src="手工指定"
+		[ -n "$_sm" ] || {
+			_src=""
+			case "$_role" in
+				主摄) [ -n "$_main" ] && _sm="$_main" ;;
+				*)
+					for _s in $_sens_list ; do
+						[ "$(xc_sensor_role "$_s" 2>/dev/null)" = "$_role" ] && { _sm="$_s"; break; }
+					done
+					;;
+			esac
+		}
 		if [ -n "$_sm" ]; then
-			printf '      传感器: %s  %s\n' "$_sm" "$(xc_sensor_desc "$_sm" 2>/dev/null)"
+			if [ -n "$_src" ]; then
+				printf '      传感器: %s  %s（%s）\n' "$_sm" "$(xc_sensor_desc "$_sm" 2>/dev/null)" "$_src"
+			else
+				printf '      传感器: %s  %s\n' "$_sm" "$(xc_sensor_desc "$_sm" 2>/dev/null)"
+			fi
 		else
 			# 型号读不到 -> 用底尺寸反推候选。
 			# 底尺寸是型号的物理指纹（像素数 × 单像素尺寸），
@@ -294,6 +305,7 @@ if [ -n "$_cams" ]; then
 				printf '      传感器: 按底尺寸反推 -> %s\n' "$_cand"
 			else
 				printf '      传感器: 型号未识别（厂商未放在可读位置）\n'
+				printf '              可用 xcamctl sensor set %s <型号> 手工补上\n' "$_id"
 			fi
 		fi
 		printf '\n'

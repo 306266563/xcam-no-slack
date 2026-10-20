@@ -55,7 +55,7 @@ prop-set|persist.vendor.camera.disablePDAF|0
 #      App 显式传了 enableMFNR=0           ❌ 被会话参数覆盖
 #      App 显式传了 enableMFNR=1           ➖ 本来就开着，写了无变化
 #
-#    所以它只能算"可能生效，不保证"。（完整依据见 project-docs/CAMX-KEYS.md，不在模块包内）
+#    所以它只能算"可能生效，不保证"。（完整依据见 project-docs/KEYS.md，不在模块包内）
 #
 # ★ 真正可靠的降噪抓手是 morpho XML（night-multiframe 档位那条路径）：
 #   那是 Morpho 低光算法库自己读的配置文件，不经过 App 的会话参数，

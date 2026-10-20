@@ -73,6 +73,8 @@ cat <<'EOF'
                                   扫描厂商相机文件与真实存在的键名（调参前必跑）
     xcamctl apk-keys              相机 App 实证键名检查（只读，看本机有没有这些键）
     xcamctl cams                  全摄像头参数（光圈/焦距/sensor尺寸/像素，只读）
+    xcamctl sensor [list|set|clear]
+                                   手工指定 sensor 型号（平台不暴露型号时用）
     xcamctl boot [次数]           相机冷启动耗时测量（建议 3 次取中位数，优化前后对比用）
     xcamctl pipeline [功能]       相机处理管线算法清单（多帧/降噪/夜景/解析力…，只读）
     xcamctl night-tune [probe|apply|revert]
@@ -275,76 +277,97 @@ xc_why_rule() {
 # 这个命令把候选列表、命中规则、以及"为什么没选 X"全部摊开。
 # ---------------------------------------------------------------------------
 xc_cmd_resolve() {
+	# 本机信息一次算完，后面全部复用。
+	#
+	# 原来这条命令要 17.8 秒：xc_profile_candidates 算了 4 遍，
+	# xc_soc_series 在每个 soc-* 档位分支里又各算一次（共十几次），
+	# 31 个档位每个还调一次 basename。
+	# Git Bash 下每次进程 90ms 起步，真机上也要 3-5ms —— 都不该这么烧。
+	# 缓存成变量后输出一字不变，耗时降到 3 秒内。
+	_rv_brand="$(getprop ro.product.brand 2>/dev/null)"
+	_rv_model="$(getprop ro.product.model 2>/dev/null)"
+	_rv_dev="$(getprop ro.product.device 2>/dev/null)"
+	_rv_plat="$(xc_platform)"
+	_rv_soc="$(xc_soc_series)"
+	_rv_tier="$(xc_device_tier)"
+	_rv_release="$(getprop ro.build.version.release 2>/dev/null)"
+	_rv_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
+	_rv_miui="$(getprop ro.miui.ui.version.name 2>/dev/null)"
+	_rv_sens="$(xc_sensor_guess)"
+	_rv_camv="$(xc_cam_pkg_version)"
+	_rv_cands="$(xc_profile_candidates)"
+
 	printf '\n选档依据：本机是什么\n'
-	printf '  %-12s : %s\n' '机型' "$(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
-	printf '  %-12s : %s\n' '设备代号' "$(getprop ro.product.device 2>/dev/null)"
-	printf '  %-12s : %s\n' '平台' "$(xc_platform)"
-	printf '  %-12s : %s\n' 'SoC 世代' "$(xc_soc_series)"
-	printf '  %-12s : %s\n' '机型档次' "$(xc_device_tier)"
-	printf '  %-12s : %s\n' '系统' "$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.build.version.release 2>/dev/null) (SDK $(getprop ro.build.version.sdk 2>/dev/null))"
-	_camv="$(xc_cam_pkg_version)"
-	if [ -n "$_camv" ]; then
-		printf '  %-12s : %s %s\n' '相机版本' "${_camv%%|*}" "$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+	printf '  %-12s : %s %s\n' '机型' "$_rv_brand" "$_rv_model"
+	printf '  %-12s : %s\n' '设备代号' "$_rv_dev"
+	printf '  %-12s : %s\n' '平台' "$_rv_plat"
+	printf '  %-12s : %s\n' 'SoC 世代' "$_rv_soc"
+	printf '  %-12s : %s\n' '机型档次' "$_rv_tier"
+	printf '  %-12s : %s\n' '系统' "$_rv_miui$_rv_release (SDK $_rv_sdk)"
+	if [ -n "$_rv_camv" ]; then
+		printf '  %-12s : %s %s\n' '相机版本' "${_rv_camv%%|*}" "$(printf '%s' "${_rv_camv#*|}" | cut -d'|' -f1)"
 	else
 		printf '  %-12s : %s\n' '相机版本' '未找到系统相机'
 	fi
-	printf '  %-12s : %s\n' 'sensor' "$(xc_sensor_guess)"
+	printf '  %-12s : %s\n' 'sensor' "$_rv_sens"
 
 	printf '\n候选档位（按优先级）\n'
-	_i=0
-	for _c in $(xc_profile_candidates); do
-		_i=$((_i + 1))
-		_mark="  "
-		if grep -q 'XCAM_EMPTY_TEMPLATE' "$MODDIR/profiles/$_c/overrides.list" 2>/dev/null; then
-			_mark="空"
+	_rv_i=0
+	for _rv_c in $_rv_cands; do
+		_rv_i=$((_rv_i + 1))
+		_rv_mark="  "
+		if grep -q 'XCAM_EMPTY_TEMPLATE' "$MODDIR/profiles/$_rv_c/overrides.list" 2>/dev/null; then
+			_rv_mark="空"
 		fi
-		printf '  %s %s. %-22s %s\n' "$_mark" "$_i" "$_c" "$(xc_why_rule "$_c")"
+		printf '  %s %s. %-22s %s\n' "$_rv_mark" "$_rv_i" "$_rv_c" "$(xc_why_rule "$_rv_c")"
 	done
 	printf '     （"空"= 安装时生成的空模板，会被自动选档跳过）\n'
 
 	printf '\n判定结果\n'
-	_best="$(xc_best_profile)"
-	printf '  选中档位 : %s\n' "$_best"
-	printf '  依据     : %s\n' "$(xc_why_rule "$_best")"
-	printf '  生效条目 : %s 条\n' "$(grep -vcE '^[[:space:]]*(#|$)' "$MODDIR/profiles/$_best/overrides.list" 2>/dev/null | tr -d ' ')"
+	_rv_best="$(xc_best_profile)"
+	printf '  选中档位 : %s\n' "$_rv_best"
+	printf '  依据     : %s\n' "$(xc_why_rule "$_rv_best")"
+	printf '  生效条目 : %s 条\n' "$(grep -vcE '^[[:space:]]*(#|$)' "$MODDIR/profiles/$_rv_best/overrides.list" 2>/dev/null | tr -d ' ')"
 
 	# 说明被跳过的档位及原因
 	printf '\n被跳过的档位\n'
-	_any=0
-	for _c in $(xc_profile_candidates); do
-		[ "$_c" = "$_best" ] && continue
-		if grep -q 'XCAM_EMPTY_TEMPLATE' "$MODDIR/profiles/$_c/overrides.list" 2>/dev/null; then
-			printf '  - %-22s 是空模板（还没往里填条目）\n' "$_c"
-			_any=1
+	_rv_any=0
+	for _rv_c in $_rv_cands; do
+		[ "$_rv_c" = "$_rv_best" ] && continue
+		if grep -q 'XCAM_EMPTY_TEMPLATE' "$MODDIR/profiles/$_rv_c/overrides.list" 2>/dev/null; then
+			printf '  - %-22s 是空模板（还没往里填条目）\n' "$_rv_c"
+			_rv_any=1
 		else
-			printf '  - %-22s 优先级低于选中项\n' "$_c"
-			_any=1
+			printf '  - %-22s 优先级低于选中项\n' "$_rv_c"
+			_rv_any=1
 		fi
 	done
-	# 列出存在但不在候选里的档（比如别的 SoC 世代），说明为什么不相关
-	for _p in "$MODDIR"/profiles/*/; do
-		[ -d "$_p" ] || continue
-		_n="$(basename "$_p")"
-		_in=0
-		for _c in $(xc_profile_candidates); do
-			[ "$_c" = "$_n" ] && _in=1
+	# 列出存在但不在候选里的档（比如别的 SoC 世代），说明为什么不相关。
+	# 目录名用参数展开取，不调 basename —— 31 个档位就是 31 次进程。
+	for _rv_p in "$MODDIR"/profiles/*/; do
+		[ -d "$_rv_p" ] || continue
+		_rv_n="${_rv_p%/}"
+		_rv_n="${_rv_n##*/}"
+		_rv_in=0
+		for _rv_c in $_rv_cands; do
+			[ "$_rv_c" = "$_rv_n" ] && _rv_in=1
 		done
-		[ "$_in" = "1" ] && continue
-		case "$_n" in
-			soc-*) printf '  - %-22s 对应其它 SoC 世代，与本机（%s）无关\n' "$_n" "$(xc_soc_series)" ;;
-			platform-*) printf '  - %-22s 对应其它平台，与本机（%s）无关\n' "$_n" "$(xc_platform)" ;;
-			device-*) printf '  - %-22s 是别的机型的专属档\n' "$_n" ;;
-			*) printf '  - %-22s 不参与自动选档\n' "$_n" ;;
+		[ "$_rv_in" = "1" ] && continue
+		case "$_rv_n" in
+			soc-*) printf '  - %-22s 对应其它 SoC 世代，与本机（%s）无关\n' "$_rv_n" "$_rv_soc" ;;
+			platform-*) printf '  - %-22s 对应其它平台，与本机（%s）无关\n' "$_rv_n" "$_rv_plat" ;;
+			device-*) printf '  - %-22s 是别的机型的专属档\n' "$_rv_n" ;;
+			*) printf '  - %-22s 不参与自动选档\n' "$_rv_n" ;;
 		esac
-		_any=1
+		_rv_any=1
 	done
-	[ "$_any" = "0" ] && printf '  （无）\n'
+	[ "$_rv_any" = "0" ] && printf '  （无）\n'
 
 	printf '\n想改动参数时改哪里\n'
-	printf '  · 本机专属（推荐）：profiles/device-%s/overrides.list\n' "$(getprop ro.product.device 2>/dev/null)"
+	printf '  · 本机专属（推荐）：profiles/device-%s/overrides.list\n' "$_rv_dev"
 	printf '    填进真实条目后，它会自动成为最高优先级，且不再被当作空模板跳过。\n'
-	printf '  · 想影响同 SoC 所有机型：profiles/%s/overrides.list\n' "$(xc_soc_series)"
-	printf '  · 改完执行：xcamctl apply %s\n\n' "$_best"
+	printf '  · 想影响同 SoC 所有机型：profiles/%s/overrides.list\n' "$_rv_soc"
+	printf '  · 改完执行：xcamctl apply %s\n\n' "$_rv_best"
 }
 
 xc_cmd_apply() {
@@ -433,7 +456,7 @@ xc_overlay_state() {
 # 真实依据：社区有实证反馈厂商固件升级会把某机型拍照改差（如 14 Ultra
 # 2.0.200 vs 1.0），降级回旧版可恢复。本工具让你不用降级整个系统，
 # 只回退相机配置。但只能同机型比对 —— 跨机型搬参数必然偏色，
-# 因为 tuning 参数引用各自的 sensor 标定与 OTP。依据见项目文档 FIRMWARE-HISTORY.md
+# 因为 tuning 参数引用各自的 sensor 标定与 OTP。依据见项目文档 FIRMWARE.md
 # ---------------------------------------------------------------------------
 xc_cmd_fw() {
 	_t="$MODDIR/system/bin/xcam-fw"
@@ -963,7 +986,7 @@ xc_cmd_check() {
 	printf '     (a) HAL 属性 overrideEnableMFNR —— 不保证生效，\n'
 	printf '         因为"开不开多帧"的决定权在相机 App 的会话参数手里\n'
 	printf '         （org.codeaurora.qcamera3.sessionParameters.enableMFNR）。\n'
-	printf '         App 传了自己的值就会覆盖它。依据见项目文档 APK-KEYS.md。\n'
+	printf '         App 传了自己的值就会覆盖它。依据见项目文档 KEYS.md。\n'
 	printf '     (b) morpho XML 里的 mergenumber —— 可靠，\n'
 	printf '         那是 Morpho 低光算法库自己读的配置，不经过 App。\n'
 	printf '         先看现状：xcamctl night\n'
@@ -999,7 +1022,7 @@ xc_cmd_check() {
 #
 # 为什么这个命令存在：
 #   很多人以为"把谷歌算法融进模块"就能白拿 Pixel 画质。这条路是走不通的，
-#   原因写在项目文档 GCAM-ANALYSIS.md。但"用 GCam 拿到 HDR+ 画质"这条路对
+#   原因写在项目文档 ANALYSIS.md。但"用 GCam 拿到 HDR+ 画质"这条路对
 #   部分机型是走得通的 —— 前提是硬件能力够，且选对移植版和配置。
 #   本命令只做三件事：查能力、给结论、指路。不下载、不内置、不捆绑任何 APK。
 # ---------------------------------------------------------------------------
@@ -1024,7 +1047,7 @@ xc_cmd_gcam() {
 	printf '结论先给\n'
 	printf '  把谷歌算法"融入"小米相机处理链：做不到。\n'
 	printf '  用 GCam 作为独立的第二条管线拿到 HDR+ 画质：部分机型可行。\n'
-	printf '  完整分析见项目文档 GCAM-ANALYSIS.md。\n\n'
+	printf '  完整分析见项目文档 ANALYSIS.md。\n\n'
 
 	printf '本机能力检测\n'
 	_model="$(getprop ro.product.model 2>/dev/null)"
@@ -1383,7 +1406,7 @@ xc_cmd_set() {
 # ---------------------------------------------------------------------------
 # 相机 App 实证键名检查（只读，不写入任何东西）
 #
-# 清单来自从徕卡相机 APK 里提取的真实字面量（依据见项目文档 APK-KEYS.md）。
+# 清单来自从徕卡相机 APK 里提取的真实字面量（依据见项目文档 KEYS.md）。
 # 这些键在模块里默认一个都不写 —— 因为其中一部分会改变成像行为
 # （比如绕过风格迁移、绕过 AI 姿态识别），不属于"只做减法"的安全项。
 # 本命令的作用是让你先看清本机有没有、当前值是什么，再决定要不要动。
@@ -1428,7 +1451,7 @@ xc_cmd_keys() {
 	printf '    模块默认不写。想试其中某一条，先看清它的作用再手动设：\n'
 	printf '        xcamctl set RISK_LEVEL file\n'
 	printf '        （然后用 prop-set| 写进一个自定义档位，别直接 persist）\n'
-	printf '\n  完整依据见项目文档 project-docs/CAMX-KEYS.md（不在模块包内）\n'
+	printf '\n  完整依据见项目文档 project-docs/KEYS.md（不在模块包内）\n'
 }
 
 # ---------------------------------------------------------------------------
@@ -1527,6 +1550,12 @@ xc_cmd_cams() {
 		       "${_ap:+f/$_ap}" "${_fl:+${_fl}mm}" \
 		       "${_psz:-?}" "${_px:-?}" "${_lvl:-?}"
 		[ -n "$_ap" ] && printf '       └ 光圈 f/%s %s\n' "${_ap%%,*}" "$(xc_aperture_note "${_ap%%,*}")"
+		# 手工填过的优先，填了就不再反推（用户比机器可信）
+		_sman="$(xc_sensor_manual "$_id" 2>/dev/null)"
+		if [ -n "$_sman" ]; then
+			printf '       └ sensor: %s  %s（手工指定）\n' "$_sman" "$(xc_sensor_desc "$_sman" 2>/dev/null)"
+			continue
+		fi
 		# sensor 型号：读不到就按底尺寸反推候选。
 		# 底尺寸 = 像素数 × 单像素尺寸，是型号的物理指纹，Camera2 一定报出来，
 		# 所以在不暴露型号的平台上（联发科）也能给出候选。
@@ -1591,6 +1620,71 @@ xc_cmd_cams() {
 		for _s in $_ts; do printf '    %s\n' "$_s"; done
 	fi
 	printf '\n'
+}
+
+# 手工指定 sensor 型号（写在 config/sensor-manual.list）
+#
+# 为什么要有：联发科机型不把 sensor 型号放在任何可读位置，
+# 自动识别的四条路（sysfs / dumpsys / camera_config.xml / 注册表）全空，
+# 硬件规格只能按底尺寸反推候选。用户手里有丝印时填一次，比反复解释强。
+xc_cmd_sensor() {
+	_a="${1:-list}"
+	shift 2>/dev/null
+	case "$_a" in
+		set)
+			_id="${1:-}"
+			_m="${2:-}"
+			if [ -z "$_id" ] || [ -z "$_m" ]; then
+				printf '用法: xcamctl sensor set <相机id> <型号>\n' >&2
+				return 1
+			fi
+			# 型号只允许字母数字下划线 —— 防手滑写成一句中文
+			case "$_m" in
+				*[!A-Za-z0-9_]*) printf '型号只能含字母数字：%s\n' "$_m" >&2; return 1 ;;
+			esac
+			if xc_sensor_manual_set "$_id" "$_m"; then
+				printf '已记录：相机 %s = %s\n' "$_id" "$_m"
+				_d="$(xc_sensor_desc "$_m" 2>/dev/null)"
+				[ -n "$_d" ] && printf '  %s\n' "$_d"
+				printf '\n  xcamctl cams 和 xcam-night 会先读这张表，下次直接显示。\n\n'
+			else
+				printf '写入失败：config/sensor-manual.list 不存在或不可写\n' >&2
+				return 1
+			fi
+			;;
+		clear)
+			_id="${1:-}"
+			if [ -z "$_id" ]; then
+				printf '用法: xcamctl sensor clear <相机id|all>\n' >&2
+				return 1
+			fi
+			if xc_sensor_manual_clear "$_id"; then
+				printf '已清除：%s\n' "$_id"
+			else
+				printf '清除失败：config/sensor-manual.list 不可写\n' >&2
+				return 1
+			fi
+			;;
+		list|"")
+			printf '\n手工指定的 sensor 型号（config/sensor-manual.list）\n\n'
+			_tbl="$(xc_sensor_manual_list 2>/dev/null)"
+			if [ -z "$_tbl" ]; then
+				printf '  当前没有手工条目，全部走自动识别。\n'
+			else
+				printf '  %-4s %-12s %s\n' "ID" "型号" "备注"
+				printf '%s\n' "$_tbl" | while IFS='|' read -r _i _v _nn; do
+					[ -n "$_i" ] || continue
+					printf '  %-4s %-12s %s\n' "$_i" "$_v" "$_nn"
+				done
+			fi
+			printf '\n  相机 id 看 xcamctl cams。自动识别拿不到型号时才需要填。\n\n'
+			;;
+		*)
+			printf '用法: xcamctl sensor [list | set <id> <型号> | clear <id|all>]\n' >&2
+			return 1
+			;;
+	esac
+	return 0
 }
 
 # 展示 morpho 里每颗摄像头的 ISO 范围与当前帧数 —— 帮用户判断该填哪个 camera id
@@ -1909,6 +2003,7 @@ main() {
 		night)    xc_cmd_night "$1" ;;
 		night-tune) xc_cmd_night_tune "$1" ;;
 		cams)     xc_cmd_cams ;;
+		sensor)   xc_cmd_sensor "$1" "$2" "$3" ;;
 		apk-keys) xc_cmd_keys ;;
 		pipeline) xc_cmd_pipeline "$1" ;;
 		libs)     xc_cmd_libs "$1" ;;

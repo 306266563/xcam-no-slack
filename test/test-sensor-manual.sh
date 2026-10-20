@@ -1,0 +1,88 @@
+#!/bin/sh
+# ============================================================================
+#  test/test-sensor-manual.sh —— 手工指定 sensor 型号的端到端检查
+#
+#  这道门存在的理由：这个功能是给"平台不暴露型号"的机型补数据的，
+#  写错一行就等于给用户报错的硬件信息 —— 比不显示更糟。
+#  而它的入口有三条（配置文件 / xcamctl sensor / 硬件规格显示），
+#  靠手测必然漏掉其中一条。
+#
+#  在模拟设备里跑（不需要手机）：sh test/test-sensor-manual.sh
+# ============================================================================
+set -u
+cd "$(dirname "$0")/.." || exit 1
+
+PN=0; FN=0
+oci() { PN=$((PN + 1)); printf '  [ok] %s\n' "$1"; }
+bad() { FN=$((FN + 1)); printf '  [!!] %s\n' "$1"; }
+ck()  { if [ "$2" = "$3" ]; then oci "$1"; else bad "$1（期望「$3」实际「$2」）"; fi; }
+ckin(){ case "$2" in *"$3"*) oci "$1" ;; *) bad "$1（输出里没有「$3」）" ;; esac; }
+
+# 所有检查都在模拟设备里跑，最后把结果带回来
+run_sim() {
+	sh tools/sim-device.sh xaga "$1" 2>&1
+}
+
+echo "手工 sensor 型号"
+
+# ① 空表时必须老实说没有条目，不能输出空标题让人以为坏了
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor list')"
+ckin "空表提示" "$_o" "当前没有手工条目"
+
+# ② 写入后文件里要有这一行，且格式是 id|型号
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor set 0 S5KGW1 >/dev/null 2>&1
+	grep "^0|" "$MODDIR/config/sensor-manual.list"')"
+ck "写文件格式" "$_o" "0|S5KGW1"
+
+# ③ list 要列得出来
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor set 0 S5KGW1 >/dev/null 2>&1
+	sh "$MODDIR/system/bin/xcamctl" sensor list')"
+ckin "list 列出条目" "$_o" "S5KGW1"
+
+# ④ 硬件规格与 cams 都要标出"手工指定"，否则用户不知道这值哪来的
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor set 0 S5KGW1 >/dev/null 2>&1
+	sh "$MODDIR/system/bin/xcamctl" cams 2>/dev/null')"
+ckin "cams 标注来源" "$_o" "（手工指定）"
+
+# ⑤ 重复写同一 id 只能留一条（不能越改越多）
+_o="$(run_sim 'X="$MODDIR/system/bin/xcamctl"
+	sh "$X" sensor set 0 S5KGW1 >/dev/null 2>&1
+	sh "$X" sensor set 0 S5KHM2 >/dev/null 2>&1
+	grep -c "^0|" "$MODDIR/config/sensor-manual.list"
+	grep "^0|" "$MODDIR/config/sensor-manual.list"')"
+ck "重复写入不叠加" "$_o" "1
+0|S5KHM2"
+
+# ⑥ 清单条：清掉 2 之后 0 还要在
+_o="$(run_sim 'X="$MODDIR/system/bin/xcamctl"
+	sh "$X" sensor set 0 S5KGW1 >/dev/null 2>&1
+	sh "$X" sensor set 2 GC02M1 >/dev/null 2>&1
+	sh "$X" sensor clear 2 >/dev/null 2>&1
+	grep -c "^[0-9]" "$MODDIR/config/sensor-manual.list"
+	grep "^0|" "$MODDIR/config/sensor-manual.list"')"
+ck "清单条只删那一条" "$_o" "1
+0|S5KGW1"
+
+# ⑦ 全清
+_o="$(run_sim 'X="$MODDIR/system/bin/xcamctl"
+	sh "$X" sensor set 0 S5KGW1 >/dev/null 2>&1
+	sh "$X" sensor clear all >/dev/null 2>&1
+	grep -c "^[0-9]" "$MODDIR/config/sensor-manual.list" || true')"
+ck "全清后无数据行" "$_o" "0"
+
+# ⑧ 型号写中文要被拒 —— 写进去就是假数据
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor set 2 超广角 >/dev/null 2>&1; echo "rc=$?"')"
+ck "拒非法型号" "$_o" "rc=1"
+
+# ⑨ 缺参数要被拒
+_o="$(run_sim 'sh "$MODDIR/system/bin/xcamctl" sensor set >/dev/null 2>&1; echo "rc=$?"')"
+ck "拒缺参数" "$_o" "rc=1"
+
+# ⑩ 注释行不能被当成数据（表里默认就全是注释）
+_o="$(run_sim 'awk "/^[[:space:]]*#/{next} /^[[:space:]]*$/{next}" "$MODDIR/config/sensor-manual.list" | grep -c . || true')"
+ck "注释不算数据" "$_o" "0"
+
+echo ""
+echo "  通过: $PN   失败: $FN"
+[ "$FN" -eq 0 ] || exit 1
+exit 0

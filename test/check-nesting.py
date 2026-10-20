@@ -217,7 +217,7 @@ def main():
     # 为什么内置：这个检查器**必须证明它抓得住那个 bug**。
     # 实测教训 —— 它曾因误报被从 build.ps1 撤下；修误报的过程中
     # 又很容易"改成永远不报"。不做自检就会以为门是好的。
-    # （同一条教训见 PROJECT-STATE：功能验证门第一版抓不到 RISK_LEVEL 门控被删）
+    # （同一条教训见 STATE：功能验证门第一版抓不到 RISK_LEVEL 门控被删）
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         return selftest()
 

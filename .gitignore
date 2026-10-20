@@ -2,9 +2,13 @@
 dist/
 rust/target/
 rust/out/
+rust/*/target/
+rust/*/out/
 # 本机运行时数据
 run/
 local/
 # 临时
 *.tmp
 *.bak
+# 文件工具写盘时留下的空锁文件
+.dsh-ops-update-*.lock

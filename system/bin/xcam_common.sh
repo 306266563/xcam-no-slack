@@ -1136,6 +1136,108 @@ xc_sensor_guess() {
 }
 
 # ---------------------------------------------------------------------------
+# 手工指定的 sensor 型号
+#
+# 为什么需要：联发科机型不把 sensor 型号放在任何可读位置 ——
+# dumpsys、camera_config.xml、sysfs、注册表四条路实测全空。
+# 这时硬件规格只能按底尺寸反推，多颗同规格就列一堆候选。
+# 让用户填一次，比反复解释"识别不出"有用。
+#
+# 空表等于什么都不改，所以对能自动识别的机型没有影响。
+# ---------------------------------------------------------------------------
+xc_sensor_manual_file() {
+	printf '%s' "${MODDIR:-.}/config/sensor-manual.list"
+}
+
+# 读某个相机 id 手工填的型号。没有就输出空。
+xc_sensor_manual() {
+	_mid="$1"
+	[ -n "$_mid" ] || return 0
+	_mf="$(xc_sensor_manual_file)"
+	[ -f "$_mf" ] || return 0
+	awk -F'|' -v id="$_mid" '
+		/^[[:space:]]*#/ { next }
+		/^[[:space:]]*$/ { next }
+		{
+			k = $1; v = $2
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+			if (k == id && v != "") { print v; exit }
+		}
+	' "$_mf" 2>/dev/null
+}
+
+# 写入或覆盖一条。型号传空等于删除。
+xc_sensor_manual_set() {
+	_mid="$1"
+	_mmodel="$2"
+	[ -n "$_mid" ] || return 1
+	_mf="$(xc_sensor_manual_file)"
+	[ -f "$_mf" ] || return 1
+	[ -w "$_mf" ] || return 1
+	_tmp="${_mf}.tmp.$$"
+	awk -F'|' -v id="$_mid" -v m="$_mmodel" '
+		/^[[:space:]]*#/ { print; next }
+		/^[[:space:]]*$/ { print; next }
+		{
+			k = $1
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			if (k == id) {
+				# 碰到同 id 的行就地替掉（只替第一条），多出来的丢掉
+				if (m != "" && !wrote) { print id "|" m; wrote = 1 }
+				next
+			}
+			print
+		}
+		END {
+			if (m != "" && !wrote) print id "|" m
+		}
+	' "$_mf" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; return 1; }
+	mv -f "$_tmp" "$_mf" 2>/dev/null || { rm -f "$_tmp"; return 1; }
+	return 0
+}
+
+# 清掉某一条，或全部（传 all）。
+xc_sensor_manual_clear() {
+	_mid="$1"
+	_mf="$(xc_sensor_manual_file)"
+	[ -f "$_mf" ] || return 0
+	[ -w "$_mf" ] || return 1
+	_tmp="${_mf}.tmp.$$"
+	awk -F'|' -v id="$_mid" '
+		/^[[:space:]]*#/ { print; next }
+		/^[[:space:]]*$/ { print; next }
+		{
+			k = $1
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			if (id == "all") next
+			if (k == id) next
+			print
+		}
+	' "$_mf" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; return 1; }
+	mv -f "$_tmp" "$_mf" 2>/dev/null || { rm -f "$_tmp"; return 1; }
+	return 0
+}
+
+# 列出整张表（去掉注释和空行）。
+xc_sensor_manual_list() {
+	_mf="$(xc_sensor_manual_file)"
+	[ -f "$_mf" ] || return 0
+	awk -F'|' '
+		/^[[:space:]]*#/ { next }
+		/^[[:space:]]*$/ { next }
+		{
+			k = $1; v = $2; n = $3
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", n)
+			if (k == "" || v == "") next
+			print k "|" v "|" n
+		}
+	' "$_mf" 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------
 # LOFIC 能力探测（Lateral Overflow Integration Capacitor）
 #
 # LOFIC 是 sensor 的物理结构：每个像素多一个电容存溢出电荷，
@@ -1718,7 +1820,7 @@ xc_camera_list() {
 		# 表现为「光圈/焦距栏一直是空的」且不报错。两种排版都试。
 		#
 		# ⚠ 用 `want` 而不是复用 Camera ID 用的 `pend`：
-		#   同名变量互相踩且不报错，本仓库已经因此出现过大坑（见 PROJECT-STATE）。
+		#   同名变量互相踩且不报错，本仓库已经因此出现过大坑（见 STATE）。
 		#
 		# ⚠ 不能对字段名行做 `.*\[` 取方括号 —— 没有方括号的字段名本来是好的，
 		#   那样会被整行吃掉、取到空值。所以只有值行才去方括号。

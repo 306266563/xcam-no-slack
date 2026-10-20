@@ -7,7 +7,7 @@
 #   社区有大量实证反馈：厂商固件升级会把某个机型的拍照"改差"。
 #   例：小米 14 Ultra 升到 2.0.200 系列后，用户实测反馈"数码味浓、涂抹感强、
 #   发白发灰"，降级回 1.0 后恢复通透。也有用户投诉"升级后拍照严重劣化，
-#   官方拒绝降级恢复"。（来源见 docs/FIRMWARE-HISTORY.md）
+#   官方拒绝降级恢复"。（来源见 project-docs/FIRMWARE.md）
 #
 #   这说明"哪个版本拍照好"是真实存在的差异，值得处理。
 #
@@ -330,6 +330,6 @@ case "${1:-}" in
 		printf '  tuning 参数表是每颗 sensor 在工厂单独标定的，还引用你 sensor 的\n'
 		printf '  OTP/EEPROM（暗角、AF 行程、AWB 色温曲线）。跨机型搬参数必然偏色。\n'
 		printf '  换 .so 库同理 —— 画质差异不在库代码里。\n\n'
-		printf '真实案例与依据见: docs/FIRMWARE-HISTORY.md\n'
+		printf '真实案例与依据见: project-docs/FIRMWARE.md\n'
 		;;
 esac

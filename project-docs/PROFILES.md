@@ -115,7 +115,7 @@ device-<代号>  →  soc-<世代>  →  platform-<平台>  →  safe-defaults
 > 它是 **HAL 层属性**，而"这次会话开不开多帧"的真正决定权在**相机 App** 手里：
 > App 创建拍照会话时会显式传
 > `org.codeaurora.qcamera3.sessionParameters.enableMFNR`（从 APK 里提取到的真实字面量），
-> **很可能覆盖** HAL 属性的效果。见 `docs/APK-KEYS.md` 第一节。
+> **很可能覆盖** HAL 属性的效果。见 `KEYS.md` 第一节。
 >
 > | 情况 | 属性是否有效 |
 > |---|---|
