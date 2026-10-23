@@ -311,7 +311,42 @@ else
 fi
 ui_print ""
 
-# 7. 自检
+# 7. 装机引导
+#
+# 为什么要有这一段：刷完之后用户面对的是一堆命令，没有人告诉他
+# "你这台机器能开什么、建议从哪档起"。档位有 30 个，绝大多数跟平台
+# 无关，真正的分歧只有平台这一条。这里直接把结论给出来，不让他试。
+ui_print "这台机器可以开什么"
+_plat_txt="$(xc_iq_capability_text "$_plat")"
+ui_print "  画质可调性：${_plat_txt}"
+
+_rec="$(xc_recommend_profiles "$_plat" 2>/dev/null)"
+if [ -n "$_rec" ]; then
+	ui_print "  建议档位（按收益从高到低）："
+	printf '%s\n' "$_rec" | while IFS='|' read -r _pn _pdesc; do
+		[ -n "$_pn" ] || continue
+		if [ -f "$MODDIR/profiles/$_pn/overrides.list" ]; then
+			ui_print "    ${_pn}"
+			ui_print "      ${_pdesc}"
+		fi
+	done
+fi
+
+_avoid="$(xc_avoid_profiles "$_plat" 2>/dev/null)"
+if [ -n "$_avoid" ]; then
+	ui_print "  这些档位不用开："
+	printf '%s\n' "$_avoid" | while IFS='|' read -r _an _adesc; do
+		[ -n "$_an" ] || continue
+		ui_print "    ${_an}：${_adesc}"
+	done
+fi
+
+ui_print "  打开方式：xcamctl apply <档位名>"
+ui_print "  取消全部改动：xcamctl rollback"
+ui_print "  逐项看还有什么：xcamctl check"
+ui_print ""
+
+# 8. 自检
 ui_print "安装自检"
 _miss=""
 for _f in module.prop customize.sh service.sh uninstall.sh action.sh \

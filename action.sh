@@ -112,6 +112,23 @@ do
 done
 echo "  详细说明与代价见 config/xcam.conf"
 
+# 本机建议开哪几档：与安装引导同一份判断（xc_recommend_profiles）。
+# 为什么放在这里：上面那六个是「有哪几个开关」，这里回答「你这台机器该开哪个」。
+# 前者是清单，后者是结论 —— 缺了结论，用户还是得逐个试。
+if command -v xc_recommend_profiles >/dev/null 2>&1; then
+	echo ""
+	echo "本机建议"
+	xc_recommend_profiles "$_plat" 2>/dev/null | while IFS='|' read -r _pn _pdesc; do
+		[ -n "$_pn" ] || continue
+		if [ "$(xc_conf "ENABLE_$(printf '%s' "$_pn" | tr 'a-z-' 'A-Z_')" false)" = "true" ]; then
+			printf '  〔已开〕 %s\n' "$_pn"
+		else
+			printf '  〔建议〕 %s\n' "$_pn"
+		fi
+		printf '           %s\n' "$_pdesc"
+	done
+fi
+
 # 改动量
 _np=0
 [ -f "$MODDIR/run/applied_props.txt" ] && _np=$(grep -c '[^[:space:]]' "$MODDIR/run/applied_props.txt" 2>/dev/null)

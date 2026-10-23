@@ -25,7 +25,7 @@ _newlab() {
 	cp system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl \
 	   system/bin/xcam-night "$T/mod/system/bin/" 2>/dev/null
 	cp -r profiles "$T/mod/" 2>/dev/null
-	printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.4\n' > "$T/mod/module.prop"
+	printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.5\n' > "$T/mod/module.prop"
 	printf 'ENABLE=true\nRISK_LEVEL=file\nENABLE_XML=true\n' > "$T/mod/run/applied.conf"
 }
 # 在假模块里执行一段 shell（已 source 公共库与引擎）
@@ -242,12 +242,14 @@ else
 	bad "说明里没讲代价"
 fi
 # 管理器输出必须短（说明搬走后不该再有长段文字）
+# 上限从 24 提到 30：装上了"本机建议"段（三到四条档位 + 各一行说明），
+# 这一段是结论不是说明书，正是这段输出存在的意义，不该被行数上限挤掉。
 _mtk="$(sh tools/demo-action.sh "Redmi" "22041216C" "xaga" "mt6895" 2>&1)"
 _n_line="$(printf '%s\n' "$_mtk" | grep -c .)"
-if [ "$_n_line" -le 24 ]; then
+if [ "$_n_line" -le 30 ]; then
 	ok "管理器输出已精简（$_n_line 行）"
 else
-	bad "管理器输出还是太长（$_n_line 行，应 <= 24）"
+	bad "管理器输出还是太长（$_n_line 行，应 <= 30）"
 fi
 # 但状态该报的还得报
 if printf '%s' "$_mtk" | grep -q '增强'; then
@@ -260,6 +262,94 @@ if printf '%s' "$_mtk" | grep -q 'xcamctl rollback'; then
 else
 	bad "管理器没给回滚命令"
 fi
+
+# --- 装机引导（D 项）：刷完必须给出"这台机器能开什么"的结论 ----------------
+#
+# 为什么单测这一段：引导里的档位名、平台分支、收益描述都是硬编码字符串，
+# 改档位名或改文案时极易一边改一边漏 —— 引导会指向一个不存在的档位，
+# 用户照着敲命令得到"档位不存在"。这类错误在安装输出里没人会逐行核对。
+printf '\n== 装机引导 ==\n'
+# 自己建 lab：前面第 4 节那个 for 循环在循环体内 rm 掉了 $T，
+# 循环结束后 $T 指向的目录已经不存在。沿用它会得到一堆空结果，
+# 看起来像"功能坏了"，其实只是没有实验环境。
+_newlab
+for _pf in qcom mtk; do
+	_rec="$(MODDIR="$T/mod" sh -c "
+		. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+		xc_conf_init >/dev/null 2>&1
+		xc_platform() { printf '%s' '$_pf'; }
+		xc_recommend_profiles" 2>&1)"
+	_n="$(printf '%s\n' "$_rec" | grep -c .)"
+	if [ "$_n" -ge 3 ]; then
+		ok "引导[${_pf}]给出 $_n 个建议档位"
+	else
+		bad "引导[${_pf}]只给出 $_n 个建议档位（应 >= 3）"
+	fi
+	# 每一条建议的档位必须真实存在，否则用户照着敲会得到"档位不存在"
+	_miss=""
+	for _pn in $(printf '%s\n' "$_rec" | cut -d'|' -f1); do
+		[ -f "$T/mod/profiles/$_pn/overrides.list" ] || _miss="$_miss $_pn"
+	done
+	if [ -z "$_miss" ]; then
+		ok "引导[${_pf}]建议的档位全部存在"
+	else
+		bad "引导[${_pf}]建议了不存在的档位：$_miss"
+	fi
+	# 每条都要有一句人话说明，不能只有档位名
+	_empt="$(printf '%s\n' "$_rec" | awk -F'|' 'NF<2 || $2==""' | grep -c .)"
+	if [ "$_empt" -eq 0 ]; then
+		ok "引导[${_pf}]每个档位都带说明"
+	else
+		bad "引导[${_pf}]有 $_empt 条档位缺说明"
+	fi
+done
+
+# 避开清单里的档位同样必须存在（写错了会指向一个不存在的名字）
+_av="$(MODDIR="$T/mod" sh -c "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_conf_init >/dev/null 2>&1
+	xc_platform() { printf mtk; }
+	xc_avoid_profiles" 2>&1)"
+_miss=""
+for _pn in $(printf '%s\n' "$_av" | cut -d'|' -f1); do
+	[ -f "$T/mod/profiles/$_pn/overrides.list" ] || _miss="$_miss $_pn"
+done
+if [ -n "$_av" ] && [ -z "$_miss" ]; then
+	ok "引导的"不用开"清单指向真实档位"
+else
+	bad "引导的"不用开"清单有问题：$_miss"
+fi
+
+# 两个平台给的结论必须不同 —— 否则等于没做平台区分
+_recq="$(MODDIR="$T/mod" sh -c "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_conf_init >/dev/null 2>&1
+	xc_platform() { printf qcom; }; xc_recommend_profiles" 2>&1)"
+_recm="$(MODDIR="$T/mod" sh -c "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_conf_init >/dev/null 2>&1
+	xc_platform() { printf mtk; }; xc_recommend_profiles" 2>&1)"
+if [ "$_recq" != "$_recm" ]; then
+	ok "高通与联发科的建议档位不同"
+else
+	bad "两个平台给出完全相同的建议（平台区分失效）"
+fi
+
+# 开关名映射：建议里的档位名必须能映射到 config/xcam.conf 里的开关，
+# 否则管理器里的"〔已开〕/〔建议〕"会永远显示"建议"。
+_mapmiss=""
+for _pn in $(printf '%s\n' "$_recq" "$_recm" | cut -d'|' -f1 | grep . | sort -u); do
+	_k="ENABLE_$(printf '%s' "$_pn" | tr 'a-z-' 'A-Z_')"
+	grep -qE "^${_k}=" "$T/mod/config/xcam.conf" || _mapmiss="$_mapmiss $_pn($_k)"
+done
+if [ -z "$_mapmiss" ]; then
+	ok "建议档位都能映射到 xcam.conf 开关"
+else
+	bad "建议档位缺对应开关：$_mapmiss"
+fi
+
+rm -rf "$T"
+
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0
 exit 1

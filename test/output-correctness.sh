@@ -27,7 +27,7 @@ cp "$SRC/config/"*.list "$T/mod/config/" 2>/dev/null
 cp "$SRC/config/xcam.conf" "$T/mod/config/" 2>/dev/null
 cp "$SRC/profiles" -r "$T/mod/" 2>/dev/null
 cp "$SRC/system/bin/"* "$T/mod/system/bin/" 2>/dev/null
-printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.4\n' > "$T/mod/module.prop"
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.5\n' > "$T/mod/module.prop"
 
 # ---------------------------------------------------------------------------
 # 场景 A：联发科（xaga）。特点：dumpsys 不含任何 sensor 型号；
@@ -316,11 +316,13 @@ if [ -f "$_demo" ]; then
 		bad "管理器没报改动量"
 	fi
 	# 必须短（说明已搬走，不该再长篇）
+	# 上限 30：装上了「本机建议」段（三到四条档位 + 各一行说明）。
+	# 那一段是结论不是说明书，正是这段输出存在的意义，不该被行数上限挤掉。
 	_n="$(printf '%s\n' "$_mtk_out" | grep -c .)"
-	if [ "$_n" -le 24 ]; then
+	if [ "$_n" -le 30 ]; then
 		ok "管理器输出精简（$_n 行，说明已移到 xcam.conf）"
 	else
-		bad "管理器输出过长（$_n 行，应 <= 24）"
+		bad "管理器输出过长（$_n 行，应 <= 30）"
 	fi
 	# 芯片商品名
 	if printf '%s' "$_mtk_out" | grep -q '天玑 8100'; then
