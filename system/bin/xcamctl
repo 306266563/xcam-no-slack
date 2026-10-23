@@ -99,7 +99,12 @@ xc_cmd_status() {
 	printf '厂商       : %s\n' "$(xc_oem)"
 	printf '平台       : %s (%s)\n' "$(xc_platform)" "$(xc_soc_series)"
 	printf '机型       : %s %s\n' "$(getprop ro.product.brand 2>/dev/null)" "$(getprop ro.product.model 2>/dev/null)"
-	printf '系统       : %s / API %s\n' "$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.build.version.release 2>/dev/null)" "$(getprop ro.build.version.sdk 2>/dev/null)"
+	# 有值才拼，缺值不占位（"17 / API " 这种尾巴比不显示更糟）
+	_s_rel="$(getprop ro.build.version.release 2>/dev/null)"
+	_s_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
+	_s_sys="$_s_rel"
+	[ -n "$_s_sdk" ] && _s_sys="$_s_sys / API $_s_sdk"
+	printf '系统       : %s\n' "${_s_sys:-未知}"
 	# 相机 App 版本：这是"你依赖的参数档何时需要重新验证"的关键一维
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
@@ -131,7 +136,16 @@ xc_cmd_status() {
 	fi
 	_prof="$(cat "$XC_MODSTATE" 2>/dev/null)"
 	printf '当前profile: %s\n' "${_prof:-<未应用>}"
-	printf '属性注入   : %s 项（可回滚）\n' "$(wc -l < "$(xc_prop_path)" 2>/dev/null | tr -d ' ')"
+	# 文件不存在时不能用 `wc -l < "$f"` —— 重定向在命令执行前就失败，
+	# 报错会直接打到用户屏幕上（实测 status 输出里夹着
+	# "applied_props.txt: No such file or directory"）。先判存在再读。
+	_pp="$(xc_prop_path 2>/dev/null)"
+	if [ -f "$_pp" ]; then
+		_pn="$(wc -l < "$_pp" 2>/dev/null | tr -d ' ')"
+		printf '属性注入   : %s 项（可回滚）\n' "${_pn:-0}"
+	else
+		printf '属性注入   : 0 项（还没应用过档位）\n'
+	fi
 	printf '熔断计数   : %s / %s\n' "$(cat "$(xc_fuse_file)" 2>/dev/null || printf 0)" "$(xc_conf FUSE_FAIL_LIMIT 3)"
 	printf '相机HAL    : %s\n' "$(xc_camera_health && printf '正常' || printf '异常')"
 	# 分区可写性：决定 file| 补丁能否生效。现代 Android 的 /vendor 常为 EROFS 只读，
@@ -303,7 +317,10 @@ xc_cmd_resolve() {
 	printf '  %-12s : %s\n' '平台' "$_rv_plat"
 	printf '  %-12s : %s\n' 'SoC 世代' "$_rv_soc"
 	printf '  %-12s : %s\n' '机型档次' "$_rv_tier"
-	printf '  %-12s : %s\n' '系统' "$_rv_miui$_rv_release (SDK $_rv_sdk)"
+	# SDK 拿不到时不能留 "(SDK )" 这种空括号
+	_rv_sys="$_rv_miui$_rv_release"
+	[ -n "$_rv_sdk" ] && _rv_sys="$_rv_sys (SDK $_rv_sdk)"
+	printf '  %-12s : %s\n' '系统' "$_rv_sys"
 	if [ -n "$_rv_camv" ]; then
 		printf '  %-12s : %s %s\n' '相机版本' "${_rv_camv%%|*}" "$(printf '%s' "${_rv_camv#*|}" | cut -d'|' -f1)"
 	else
@@ -776,10 +793,15 @@ xc_cmd_check() {
 		"$(getprop ro.product.device 2>/dev/null)"
 	printf '  平台     : %s  -> 档位标签 %s (tier=%s)\n' \
 		"$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series)" "$(xc_device_tier)"
-	printf '  系统     : Android %s / SDK %s / %s\n' \
-		"$(getprop ro.build.version.release 2>/dev/null)" \
-		"$(getprop ro.build.version.sdk 2>/dev/null)" \
-		"$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.miui.ui.version.code 2>/dev/null)"
+	# 逐段拼接，有值才显示。以前写成固定三段格式，
+	# 缺值时就打出 "Android 17 / SDK  / " 这种尾巴，看着像坏了。
+	_rel="$(getprop ro.build.version.release 2>/dev/null)"
+	_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
+	_ver="$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.miui.ui.version.code 2>/dev/null)"
+	_sys="Android ${_rel:-未知}"
+	[ -n "$_sdk" ] && _sys="$_sys / SDK $_sdk"
+	[ -n "$_ver" ] && _sys="$_sys / $_ver"
+	printf '  系统     : %s\n' "$_sys"
 	_rom="$(getprop ro.build.version.incremental 2>/dev/null)"
 	case "$(getprop ro.build.display.id 2>/dev/null)$_rom" in
 		*lineage*|*Lineage*|*evolution*|*PixelExperience*|*crDroid*|*AOSP*)
@@ -913,13 +935,6 @@ xc_cmd_check() {
 		esac
 	done
 	set +f
-	if [ "$_cf" -eq 0 ]; then
-		printf '  ✅ 未发现会与本模块争抢相机链的模块\n'
-	else
-		printf '  → 发现 %s 处潜在冲突，见上。\n' "$_cf"
-	fi
-	printf '  ℹ 与 GCam 的关系：GCam 绕开厂商链，本模块参数对它无效，\n'
-	printf '    但两者互不冲突（各走各的链），可以共存。\n'
 	if [ "$_cf" -eq 0 ]; then
 		printf '  ✅ 未发现会与本模块争抢相机链的模块\n'
 	else
@@ -1598,10 +1613,14 @@ xc_cmd_cams() {
 			"$_ncam" "$(xc_camera_count_logical 2>/dev/null)"
 		if ! xc_sensor_coverage; then
 			# 区分两种情况，别把"平台不暴露"说成"识别失败"。
-			#   有 tuning 表（高通）却没认全 -> 确实值得提醒
-			#   没有 tuning 表（MTK）     -> 平台就没有这个数据源，
-			#                               报"有 N 颗未识别"只会让人以为坏了
-			if [ -z "$(xc_tuning_sensors 2>/dev/null)" ]; then
+			#   高通有 tuning 表却没认全   -> 确实值得提醒
+			#   联发科压根没有这个数据源 -> 报"有 N 颗未识别"只会让人以为坏了
+			#
+			# ⚠ 判据必须是平台本身，不能用"tuning 表是否为空"代替。
+			#   两者看着等价，实际不是：vendor 分区读不到（权限、分区布局变化、
+			#   模拟环境）时，高通机也会返回空，用户就在高通机上看到"联发科常见"。
+			#   实测在 polaris fixture 上复现过。
+			if [ "$(xc_platform 2>/dev/null)" = mtk ]; then
 				printf '                本机平台不暴露 sensor 型号（联发科常见）\n'
 				printf '                但每颗摄像头的底尺寸与像素是真实读数，\n'
 				printf '                上面的「按底尺寸反推」就是拿它比出来的候选型号\n'

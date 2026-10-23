@@ -15,10 +15,18 @@
 #        sh tools/sim-device.sh polaris xcam-night
 #        sh tools/sim-device.sh polaris action
 #        sh tools/sim-device.sh polaris verify      # 跑验证包 customize.sh
+#        sh tools/sim-device.sh polaris suite       # 常用组合，只建一次环境
+#
+#  suite 为什么存在（用户 m02485：跑一条要一两分钟，太慢）：
+#    Git Bash 下一次 fork 约 90ms，而单条命令内部本来就有一两百次 fork。
+#    以前的用法是每条命令跑一次脚本，每次都重新 cp 一遍 config/profiles/system
+#    （几十个文件），光搭环境就占掉相当一部分时间。
+#    suite 把常用命令在一次会话里连着跑，临时目录只建一次，
+#    输出统一带标题分隔。总耗时和单跑一条命令差不多，能测的东西多一倍。
 #
 #  已固化的机型（数据来自用户真机回传）：
-#    polaris  Xiaomi MIX 2S          sdm845  高通  相机正常，有 morpho（覆盖 id 0/1）
-#    xaga     Redmi Note 11T Pro     mt6895  联发科  相机正常，无 morpho
+#    polaris  Xiaomi MIX 2S          sdm845  高通  Android 17，有 morpho（覆盖 id 0/1）
+#    xaga     Redmi Note 11T Pro     mt6895  联发科  Android 13，无 morpho
 #    dada     Xiaomi 15 (新世代)      sun     高通  CamX 键名未知
 # ============================================================================
 set -u
@@ -42,6 +50,8 @@ case "$DEV" in
 			_n="${d%/}"; _n="${_n##*/}"
 			[ -f "$d/desc" ] && printf '  %-10s %s\n' "$_n" "$(cat "$d/desc")"
 		done
+		echo ""
+		echo "特殊命令: suite = 一次跑完 cams/status/resolve/check/night/action"
 		exit 0
 		;;
 	*) echo "未知机型: $DEV"; exit 1 ;;
@@ -57,11 +67,30 @@ M="$T/xcam_verify"
 # 目录名必须含 xcam_verify：验证脚本的 MODDIR 定位靠这个关键字匹配
 # （真机上是 /data/adb/modules_update/xcam_verify）。叫别的名字会"定位失败"。
 mkdir -p "$M/config" "$M/run" "$M/system/bin" "$M/fb"
-cp config/*.list "$M/config/" 2>/dev/null
-cp config/xcam.conf "$M/config/" 2>/dev/null
-cp system/bin/* "$M/system/bin/" 2>/dev/null
-cp -r profiles "$M/" 2>/dev/null
-cp action.sh "$M/" 2>/dev/null
+
+# 用硬链接搭环境：同一台机器上同一分区，不需要真的复制内容。
+# 模块脚本只读不写这些文件，硬链接完全够用；Git Bash 的 cp 每次都真实复制
+# 几十个文件，这就是"搭环境"里最费的部分。
+# 跨分区（mktemp 落在别处）时 ln 会失败，退回 cp。
+_link() {
+	_src="$1"; _dst="$2"
+	ln "$_src" "$_dst" 2>/dev/null || cp "$_src" "$_dst" 2>/dev/null
+}
+for _f in config/*.list config/xcam.conf; do
+	[ -f "$_f" ] && _link "$_f" "$M/config/${_f##*/}"
+done
+for _f in system/bin/*; do
+	[ -f "$_f" ] && _link "$_f" "$M/system/bin/${_f##*/}"
+done
+[ -f action.sh ] && _link action.sh "$M/action.sh"
+# profiles 是目录树，逐个文件链接
+_cwd="$(pwd)"
+( cd profiles 2>/dev/null && find . -type f ) 2>/dev/null | while read -r _p; do
+	_d="$M/profiles/${_p#./}"
+	mkdir -p "${_d%/*}" 2>/dev/null
+	ln "$_cwd/profiles/${_p#./}" "$_d" 2>/dev/null || cp "$_cwd/profiles/${_p#./}" "$_d" 2>/dev/null
+done
+
 printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=%s\n' \
 	"$(grep -E '^version=' module.prop 2>/dev/null | cut -d= -f2-)" > "$M/module.prop"
 printf 'ENABLE=true\nRISK_LEVEL=file\nENABLE_XML=true\n' > "$M/run/applied.conf"
@@ -71,15 +100,26 @@ _brand="$(cat "$DF/brand" 2>/dev/null)"
 _model="$(cat "$DF/model" 2>/dev/null)"
 _code="$(cat "$DF/code" 2>/dev/null)"
 _plat="$(cat "$DF/platform" 2>/dev/null)"
+# SDK 由 fixture 的 sdk 文件给；没有就留空。
+# 以前这里写死 33，于是"Android 17 / SDK 33"这种自相矛盾的输出出现过 ——
+# 假数据造得比真机还离谱，测试就没意义了。
+_sdk="$(cat "$DF/sdk" 2>/dev/null)"
 XC_FX="$DF" export XC_FX
 cat > "$M/fb/getprop" <<EOF
 #!/bin/sh
+# 先查假 resetprop 写入的值（模拟"运行时注入后能读回"）
+if [ -f "${M}/fb/props.db" ]; then
+  # 注意引号层数：heredoc 会把 \$ 变成 $ 交给生成的脚本，
+  # 少一个反斜杠会被本体 shell 提前展开成空串，多一个会变成字面量 \$1。
+  _v="\$(grep "^\$1=" "${M}/fb/props.db" 2>/dev/null | tail -1 | cut -d= -f2-)"
+  [ -n "\$_v" ] && { printf '%s\n' "\$_v"; exit 0; }
+fi
 case "\$1" in
   ro.product.brand) printf '%s\n' "$_brand" ;;
   ro.product.model) printf '%s\n' "$_model" ;;
   ro.product.device) printf '%s\n' "$_code" ;;
   ro.board.platform) printf '%s\n' "$_plat" ;;
-  ro.build.version.sdk) printf '33\n' ;;
+  ro.build.version.sdk) printf '%s\n' "$_sdk" ;;
   # 系统版本（fixture 里没有就退回 Android 版本号）
   ro.mi.os.version.name) cat "${XC_FX}/osver" 2>/dev/null ;;
   ro.build.version.release) cat "${XC_FX}/android" 2>/dev/null ;;
@@ -87,6 +127,18 @@ case "\$1" in
 esac
 EOF
 chmod +x "$M/fb/getprop"
+
+# ---- 假 resetprop：写入 props.db，供上面的 getprop 读回 ----
+# 不补这个的话 xc_setprop 一律判失败，模拟环境里 prop 类指令永远"没生效"，
+# 测不出真实路径（会让人误以为档位写错了）。
+cat > "$M/fb/resetprop" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = "-n" ] && shift
+[ $# -ge 2 ] || exit 1
+printf '%s=%s\n' "$1" "$2" >> "$(dirname "$0")/props.db"
+exit 0
+EOF
+chmod +x "$M/fb/resetprop"
 
 # ---- 假 dumpsys：返回该机型真实回传的 dumpsys ----
 if [ -f "$DF/dumpsys.txt" ]; then
@@ -101,44 +153,59 @@ else
 	printf '#!/bin/sh\nexit 0\n' > "$M/fb/dumpsys"
 fi
 chmod +x "$M/fb/dumpsys"
+# 假 setprop：PC 上没有 setprop，不补的话所有 prop-* 指令一律算失败，
+# 模拟环境里永远"生效 0 条"，测不出 prop 路径的真实行为。
+printf '#!/bin/sh\nexit 0\n' > "$M/fb/setprop"; chmod +x "$M/fb/setprop"
 printf '#!/bin/sh\nexit 0\n' > "$M/fb/sleep"; chmod +x "$M/fb/sleep"
 
-# ---- 按命令分发 ----
-case "$CMD" in
-	verify)
-		# 真正跑一遍验证包（与刷机时 execute 的路径一致）
-		ZIP="$SRC/dist/诊断包/统一验证.zip"
-		[ -f "$ZIP" ] || { echo "先跑 tools/build-verify.ps1 生成验证包"; exit 1; }
-		"D:/7-Zip/7z.exe" e "$ZIP" customize.sh -o"$T" -y >/dev/null 2>&1
-		cp "$T/customize.sh" "$M/customize.sh"
-		# 验证脚本会把报告写到 /sdcard/（真机路径）。PC 上没有这个目录，
-		# 不建的话它连第一行都跑不到就退出。Git Bash 里 /sdcard 落在 D:/Git/sdcard。
-		_SDCARD="$(cd / && pwd -W 2>/dev/null)/sdcard"
-		mkdir -p "$_SDCARD" 2>/dev/null
-		PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/customize.sh" 2>&1
-		# 顺手把生成的报告路径报出来，方便查看完整输出
-		_last="$(ls -t "$_SDCARD"/xcam-verify-*.txt 2>/dev/null | head -1)"
-		[ -n "$_last" ] && echo "" && echo "（完整报告: $_last）"
-		;;
-	action)
-		PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/action.sh" 2>&1
-		;;
-	xcam-night)
-		PATH="$M/fb:$PATH" MODDIR="$M" sh -c "
-			. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
-			. \"\$MODDIR/system/bin/xcam-night\"" 2>&1
-		;;
-	xcamctl\ *|"")
-		# $CMD 是 "xcamctl cams" 这种整串，执行时要先把开头的 xcamctl 去掉，
-		# 否则它会被当成 $1 传给 xcamctl 自己（实测分发出了未知命令 xcamctl）。
-		_ARGS="${CMD#xcamctl}"
-		PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/system/bin/xcamctl" $_ARGS 2>&1
-		;;
-	*)
-		PATH="$M/fb:$PATH" MODDIR="$M" sh -c "
-			. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
-			xc_conf_init 2>/dev/null
-			. \"\$MODDIR/system/bin/xcam_apply.sh\" >/dev/null 2>&1
-			$CMD" 2>&1
-		;;
-esac
+# ---- 执行器 ----
+# 一个命令一个函数，参数就是原样的命令行，便于 suite 复用。
+run_cmd() {
+	_c="$1"
+	case "$_c" in
+		verify)
+			ZIP="$SRC/dist/诊断包/统一验证.zip"
+			[ -f "$ZIP" ] || { echo "先跑 tools/build-verify.ps1 生成验证包"; return 1; }
+			"D:/7-Zip/7z.exe" e "$ZIP" customize.sh -o"$T" -y >/dev/null 2>&1
+			cp "$T/customize.sh" "$M/customize.sh"
+			# 验证脚本会把报告写到 /sdcard/（真机路径）。PC 上没有这个目录，
+			# 不建的话它连第一行都跑不到就退出。Git Bash 里 /sdcard 落在 D:/Git/sdcard。
+			_SDCARD="$(cd / && pwd -W 2>/dev/null)/sdcard"
+			mkdir -p "$_SDCARD" 2>/dev/null
+			PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/customize.sh" 2>&1
+			_last="$(ls -t "$_SDCARD"/xcam-verify-*.txt 2>/dev/null | head -1)"
+			[ -n "$_last" ] && echo "" && echo "（完整报告: $_last）"
+			;;
+		action)
+			PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/action.sh" 2>&1
+			;;
+		xcam-night)
+			PATH="$M/fb:$PATH" MODDIR="$M" sh -c "
+				. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+				. \"\$MODDIR/system/bin/xcam-night\"" 2>&1
+			;;
+		xcamctl\ *|"")
+			# 先把开头的 xcamctl 去掉，否则它会被当成 $1 传进去（实测分发出未知命令）
+			PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/system/bin/xcamctl" ${_c#xcamctl} 2>&1
+			;;
+		*)
+			PATH="$M/fb:$PATH" MODDIR="$M" sh -c "
+				. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+				xc_conf_init 2>/dev/null
+				. \"\$MODDIR/system/bin/xcam_apply.sh\" >/dev/null 2>&1
+				$_c" 2>&1
+			;;
+	esac
+}
+
+if [ "$CMD" = suite ]; then
+	# 常用组合：一次建环境，连着跑。顺序有讲究 ——
+	# 先 resolve/status/cams 这类只读的，最后才 check（它最慢）。
+	for _c in "xcamctl resolve" "xcamctl status" "xcamctl cams" "xcam-night" "action" "xcamctl check"; do
+		printf '\n===== %s =====\n' "$_c"
+		run_cmd "$_c"
+	done
+	exit 0
+fi
+
+run_cmd "$CMD"

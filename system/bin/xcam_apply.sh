@@ -85,6 +85,17 @@ xc_apply_profile() {
 					_XC_APPLY_STACK="${_XC_APPLY_STACK:-}${_XC_APPLY_STACK:+:}$_prof"
 					xc_apply_profile "$_base"
 					_XC_APPLY_STACK="${_XC_APPLY_STACK%:*}"
+					# shell 函数没有局部作用域：上面这次递归把 _prof / _pfile 改成了
+					# 父档位的值，直接往下用就会把父档位名当成用户选中的档位。
+					# 实测症状：apply device-xaga 之后 run/state 里写的是 safe-defaults。
+					# 位置参数是每次调用各自独立的，从 $1 重新取最可靠。
+					_prof="$1"
+					_pfile=""
+					for _c in "${MODDIR:-.}/profiles/$_prof/overrides.list" \
+					          "${MODDIR:-.}/config/profiles/$_prof/overrides.list"
+					do
+						[ -f "$_c" ] && { _pfile="$_c"; break; }
+					done
 				fi
 				;;
 		esac
@@ -377,33 +388,31 @@ xc_apply_profile() {
 		esac
 	done < "$_pfile"
 
-	# 只有最外层调用才写状态，避免子 profile 覆盖父 profile 的名字
+	# 只有最外层调用才写状态、才打摘要。
+	# 以前只有写状态做了这层判断，摘要没做 —— 于是继承链有几层就打几遍，
+	# 实测 xaga 上同一段摘要刷了三次。
 	if [ "$_XC_DEPTH" = "1" ]; then
 		printf '%s' "$_prof" > "$XC_MODSTATE"
 		xc_conf_set ACTIVE_PROFILE "$_prof"
-	fi
-	xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
-	# 同时把摘要打到 stdout —— 原先只进日志文件，用户在终端里
-	# 敲完 xcamctl apply 看到的是一片空白，不知道生没生效。
-	# 生效 0 条时必须说清原因，否则用户会以为模块坏了。
-	printf '\n'
-	if [ "$_n" -gt 0 ]; then
-		printf '  已生效：%s 条\n' "$_n"
-	else
-		printf '  已生效：0 条\n'
-	fi
-	if [ "$_skipped" -gt 0 ]; then
-		printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
-	fi
-	if [ "$_n" -eq 0 ]; then
+		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
+		# 摘要打到 stdout —— 原先只进日志文件，用户在终端里
+		# 敲完 xcamctl apply 看到的是一片空白，不知道生没生效。
+		# 生效 0 条时必须说清原因，否则用户会以为模块坏了。
 		printf '\n'
-		printf '  这个档位在本机没有可改的东西。常见原因：\n'
-		printf '    · 键/文件不存在（换机型的档位用在本机上了）\n'
-		printf '    · 风险等级为 safe（改配置需要 xcamctl risk file）\n'
-		printf '    · 分区只读（需要 xcamctl overlay build 后重启）\n'
-		printf '  用 xcamctl scan keys 可以看本机真实有哪些键。\n'
+		printf '  已生效：%s 条\n' "$_n"
+		if [ "$_skipped" -gt 0 ]; then
+			printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
+		fi
+		if [ "$_n" -eq 0 ]; then
+			printf '\n'
+			printf '  这个档位在本机没有可改的东西。常见原因：\n'
+			printf '    · 键/文件不存在（换机型的档位用在本机上了）\n'
+			printf '    · 风险等级为 safe（改配置需要 xcamctl risk file）\n'
+			printf '    · 分区只读（需要 xcamctl overlay build 后重启）\n'
+			printf '  用 xcamctl scan keys 可以看本机真实有哪些键。\n'
+		fi
+		printf '  详细过程：xcamctl log\n'
 	fi
-	printf '  详细过程：xcamctl log\n'
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
 }
