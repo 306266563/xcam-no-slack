@@ -29,10 +29,19 @@ xc_log() {
 		*) log -t "$XC_TAG" -p i "$_msg" 2>/dev/null ;;
 	esac
 	printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$_level" "$_msg" >> "$_lf" 2>/dev/null
-	# 安装阶段没有 log 二进制时直接回显
-	if [ -t 1 ] || [ "$XC_STAGE" = "install" ]; then
-		printf '%s\n' "$_msg"
-	fi
+	# 什么时候回显到终端：
+	#   · install 阶段：刷入过程用户正盯着看，必须回显
+	#   · E/W 级：错误与警告无论什么场景都要让人看见
+	#   · 其余：只在交互终端里回显，避免被脚本调用时刷屏
+	#
+	# 以前这里只判断 [ -t 1 ]，结果 E/W 也一起被吞了 ——
+	# 用户在管理器里点执行、或者把输出重定向/接管道时，
+	# 报错一条都看不到，只剩一个退出码，"为什么失败"完全没线索。
+	# 这与"命令必须让人看见结果"是同一个原则。
+	case "$_level" in
+		E|W) printf '%s\n' "$_msg" ;;
+		*) [ -t 1 ] || [ "$XC_STAGE" = "install" ] && printf '%s\n' "$_msg" ;;
+	esac
 }
 
 xc_info()  { xc_log I "$@"; }

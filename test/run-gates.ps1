@@ -178,15 +178,23 @@ $gates += NewGate '输出正确性' $gateBash @("$R/test/output-correctness.sh",
 #     它的入口有三条（配置文件 / xcamctl sensor / 硬件规格显示），手测必漏。
 $gates += NewGate 'sensor手工表' $gateBash @("$R/test/test-sensor-manual.sh") '手工 sensor 表写错，给用户报假型号' $true $false
 
-# 19 全盘排查门
+# 19 子命令冒烟门
+#     27 个子命令里，转发类（fw/libs/scan/overlay/night）与破坏性类
+#     （rollback/disable）从来没被自动测过 —— 手工点到的次数太少，
+#     改别处时碰坏了没人发现。回滚更是整个模块最该保证的一条：
+#     用户敢用就是因为「改坏了能退」。这道门第一次跑就抓出了
+#     xc_err/xc_warn 在非终端环境被吞掉的真 bug。
+$gates += NewGate '子命令冒烟' $gateBash @("$R/test/test-subcommands.sh") '子命令被改坏、回滚失效、报错看不见' $true $false
+
+# 20 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
-$gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面 18 道门之外的一切' $false $false
+$gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面 19 道门之外的一切' $false $false
 
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 19 道门在这台机器上要五六分钟（4 核 + Git Bash，进程启动 90ms 一次），
+# 完整 20 道门在这台机器上要五六分钟（4 核 + Git Bash，进程启动 90ms 一次），
 # 改一个字符等五分钟不现实。快速模式只留五道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、全盘兜底。
 #
@@ -226,6 +234,7 @@ $checkPaths = @{
 	'新增功能'  = "$Root\test\test-new-features.sh"
 	'输出正确性' = "$Root\test\output-correctness.sh"
 	'sensor手工表' = "$Root\test\test-sensor-manual.sh"
+	'子命令冒烟' = "$Root\test\test-subcommands.sh"
 	'全盘排查'  = "$Root\test\full-audit.ps1"
 }
 foreach ($k in $checkPaths.Keys) {
