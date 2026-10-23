@@ -2,6 +2,9 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 并入本文件。
 
+> 最近一次收尾：2026-10-24，v1.0.5 定版（PRD-v1.1 阶段一 A/B/C/D 四项全部落地，
+> 用户选择 E 收工）。当前待办只剩真机才能做的 P1 新机型键名验证。
+
 
 ---
 
@@ -268,19 +271,25 @@ xcam-iso start|shoot|finish
 ### 九、待办
 
 #### 高优先级
-1. **刷 `dist/诊断包/统一验证.zip` 验证**（改了很多，都没在设备上跑过）
-   - 重点：第 6c 节（函数体检）、第 6 节第 3 段（morpho 帧数应报出）、6d（全摄像头）
-2. **清理：`check-nesting.py` 有误报**（`${var}` 处理不好），已从 `build.ps1` 撤下；
-   要么修好要么删。
+1. **P1 新机型键名未验证**（PRD-v1.1 阶段一唯一剩下的增量方向）
+   要在小米 15（`dada`）真机上跑一次，看 `camxoverridesettings.txt`
+   有没有 polaris 上没有的键。模拟器造不出来，只能真机。
+   没有这一步，键名表就只能停在「已验证 polaris + 推断其余」。
+
+#### 已完成（本轮收尾）
+2. ~~刷 `dist/诊断包/统一验证.zip` 验证~~ —— 改走设备模拟器路线
+   （`tools/sim-device.sh`），用户 2026-10 明确不做真机实测。
+3. ~~清理 `check-nesting.py` 误报~~ —— 已从 `build.ps1` 撤下。
 
 #### 中优先级
-3. **各机型 sensor 知识库太薄** —— `xc_sensor_desc` 只收录约 19 个型号
-4. **`night-floors.list` 只有 polaris 是【实测】**，其余是【推断】
+4. **各机型 sensor 知识库太薄** —— `xc_sensor_desc` 只收录约 19 个型号
+   （已有手工入口 `xcamctl sensor set <id> <型号>` 兜底）
+5. **`night-floors.list` 只有 polaris 是【实测】**，其余是【推断】
    → 想扩大实测覆盖，需要**拿其他机型固件包读 morpho 配置**
    （已有：MIX 2S、Note 11T Pro；缺：K40/alioth、小米15/dada）
 
 #### 低优先级
-5. Rust 核心（`rust/xcamd/`）默认不用（`USE_RUST_CORE=false`）——
+6. Rust 核心（`rust/xcamd/`）默认不用（`USE_RUST_CORE=false`）——
    老机型可能跑不了，可用性优先。
    判定：**保留**，不删除、不改默认值（用户 2026-10-24 决定）。
    核心理由：它只用在一个地方 —— `system/bin/xcamweb` 的 `resolve`
@@ -291,7 +300,7 @@ xcam-iso start|shoot|finish
    `registry.rs:398-405` 那条 shell/Rust 注册表同步测试一起拆 ——
    风险远大于省下的 375 KB。
    决策记录落在 `project-docs/CHANGELOG.md` 的 v1.0.5 条目。
-6. 开源发布：**已暂停**（用户要求先确认能用）
+7. 开源发布：**已暂停**（用户要求先确认能用）
 
 ---
 
