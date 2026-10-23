@@ -177,7 +177,7 @@ xc_conf_doc() {
 		printf "%s\n" "#   生效：属性类立即生效；档位类需要 xcamctl apply 或重启。"
 		printf "%s\n" "#"
 		printf "%s\n" "# 本文件里真正生效的键就是下面这几行（# 开头的是说明，不是配置）"
-		printf "%s\n" "#   ACTIVE_PROFILE   当前档位，由 xcamctl apply 写入"
+		printf "%s\n" "#   ACTIVE_PROFILE   该填什么：填 profiles/ 下的档位名（由 xcamctl apply 自动写入）"
 		printf "%s\n" "#   其余 xcamctl set 过的键也会追加在下面"
 		printf "%s\n" "#   没写在这里的键 = 用 config/xcam.conf 里的默认值"
 		printf "%s\n" "#"

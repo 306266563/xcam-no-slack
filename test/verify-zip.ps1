@@ -161,7 +161,7 @@ try {
 		@{ file = 'profiles/_base-qcom/overrides.list'; pat = 'overrideEnableMFNR'; desc = '高通基底含多帧降噪（各世代继承）' },
 		@{ file = 'profiles/soc-qcom-845/base';           pat = '_base-qcom';  desc = '845 档继承 _base-qcom' },
 		@{ file = 'profiles/soc-qcom-8elite/base';        pat = '_base-qcom';  desc = '8至尊版 档继承 _base-qcom' },
-		@{ file = 'customize.sh';                         pat = '直接继续安装';        desc = '安装默认直接继续（不读按键，避免脆弱段导致刷入失败）' },
+		@{ file = 'customize.sh';                         pat = '默认直接继续';        desc = '安装默认直接继续（不读按键，避免脆弱段导致刷入失败）' },
 		@{ file = 'customize.sh';                         pat = 'ENABLE_VOLUME_KEY_CONFIRM'; desc = '保留可选的人工确认开关' },
 		@{ file = 'system/bin/xcam_common.sh';            pat = "cat <<'EOF'";        desc = '注册表 here-doc 起始存在（丢失会导致刷入失败）' }
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = 'prop-set|persist.vendor.camera.logVerboseMask'; desc = '默认档位用 prop-set（不存在也写，否则永不生效）' },
@@ -170,11 +170,11 @@ try {
 		@{ file = 'config/xcam.conf';                     pat = '怎么改（推荐用命令';   desc = '配置文件写清了改法' },
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = '三个档位怎么选';       desc = '档位文档写明三档区别' }
 		@{ file = 'system/bin/xcam_common.sh';            pat = 'xc_conf_doc';        desc = '有往 applied.conf 写说明的函数' },
-		@{ file = 'system/bin/xcam_common.sh';            pat = 'ACTIVE_PROFILE 该填什么'; desc = 'applied.conf 说明含档位填法' },
+		@{ file = 'system/bin/xcam_common.sh';            pat = 'ACTIVE_PROFILE\s+该填什么'; desc = 'applied.conf 说明含档位填法' },
 		@{ file = 'customize.sh';                         pat = 'xc_conf_doc';        desc = '安装时写入档位说明' },
 		@{ file = 'system/etc/profile.d/xcam.sh';         pat = 'PATH=';              desc = 'shell 初始化把命令加入 PATH' },
-		@{ file = 'customize.sh';                         pat = '命令已加入 PATH';     desc = '安装时告知命令可直接执行' },
-		@{ file = 'customize.sh';                         pat = '检测配置生效情况';     desc = '安装时检测哪些配置会生效' },
+		@{ file = 'customize.sh';                         pat = '路径：/data/adb/xcam/bin/'; desc = '安装时告知命令可直接执行' },
+		@{ file = 'customize.sh';                         pat = '配置检测';            desc = '安装时检测哪些配置会生效' },
 		@{ file = 'customize.sh';                         pat = 'ENABLE=true';        desc = '刷入即生效' },
 		@{ file = 'action.sh';                            pat = '状态';               desc = '操作按钮脚本在包内' },
 		@{ file = 'action.sh';                            pat = '模块库加载失败';      desc = '操作按钮有兜底输出' },

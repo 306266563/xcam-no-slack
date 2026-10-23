@@ -54,26 +54,28 @@ xcam-camera/
 │   ├── xcam.conf          运行配置（RISK_LEVEL 等）
 │   ├── apk-keys.list      39 条实证键名（含来源/类别标注）
 │   └── night-floors.list  夜景下限表（按机型/世代，无全局兜底）
-├── profiles/              27 个档位
+├── profiles/              30 个档位 + 1 个模板（_base-qcom）
 │   ├── safe-defaults/  safe-runtime/          ← 安全档（只写内存属性）
-│   ├── perf-camera/                            ← 进取档
+│   ├── perf-camera/  fast-camera/             ← 进取档 / 快门提速档
+│   ├── perf-thermal/  perf-thread/            ← 调优档（按需手动开）
+│   ├── mtk-liveview/                          ← 联发科取景叠加（诊断用）
 │   ├── night-multiframe/                       ← 实验档（改 morpho XML）
 │   ├── device-{polaris,alioth,dada,xaga}/      ← 按机型
 │   ├── soc-qcom-*/ soc-mtk-*/                  ← 按世代
 │   ├── platform-{qcom,mtk}/
 │   └── _base-qcom/
 ├── system/bin/
-│   ├── xcam_common.sh     公共库（70 个函数）
+│   ├── xcam_common.sh     公共库（93 个函数）
 │   ├── xcam_apply.sh      档位应用引擎
-│   ├── xcamctl            主控制台（31 个命令函数）
+│   ├── xcamctl            主控制台（26 个命令函数，27 个子命令）
 │   ├── xcam-night         夜景/进光量检查
 │   ├── xcam-{iso,libs,fw,scan,overlay}
 │   └── xcamweb            日志收集（WebUI 已废弃，保留作日志工具）
 ├── system/etc/profile.d/xcam.sh   PATH 包装
 ├── rust/xcamd/            Rust 控制核心（可选，默认不用）
-├── test/                  5 个自检脚本
+├── test/                  27 个自检脚本 + fixtures
 ├── tools/                 固件拆解工具（见下）
-└── docs/                  8 份文档
+└── docs/                  刷入输出预览 + reference 取证材料（5 个文件，无 .md）
 ```
 
 ---
@@ -84,9 +86,25 @@ xcam-camera/
 |---|---|---|
 | Rust 单元测试 | `pwsh rust/check.ps1` | 50/50 |
 | **shell 语法（权威）** | `pwsh test/bash-check.ps1` | 16/16 |
-| shell 静态 | `pwsh test/check-scripts.ps1` | 145 |
-| 档位 lint | `pwsh test/lint-profiles.ps1` | 146 |
-| 包结构 | `pwsh test/verify-zip.ps1` | 133 |
+| shell 静态 | `pwsh test/check-scripts.ps1` | 全部通过 |
+| 档位 lint | `pwsh test/lint-profiles.ps1` | 192/192 |
+| 包结构（开发期，查源目录） | `pwsh test/verify-zip.ps1` | 124/124 |
+
+出包用的 19 道门禁由 `test/run-gates.ps1` 统一调度，并行跑：
+
+```sh
+pwsh test/run-gates.ps1          # 完整模式，约 350 秒
+pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒（改完代码先跑这个）
+```
+
+完整模式 19 道：语法守门 17 / bash 语法 16 / 功能验证 12 / 解析器回归 3 /
+角色判定 / 平台判定 56 / 全命令审计 27 / 读取回退 8 / morpho 字段 9 /
+scope 链路 28 / 文档不入包 / toybox 兼容 16 / 验证包结构 9 / 跨平台 15 /
+通用性一致性 11 / 新增功能 38 / 输出正确性 / sensor 手工指定 10 / 全盘排查 12 类。
+
+快速模式 5 道：语法守门 / 功能验证 / 解析器回归 / 角色判定 / 全盘排查。
+
+`build.ps1` 出包时一律走完整模式，不接受 `-Fast`。
 
 #### ★ 关键能力：本地有真 bash
 
@@ -97,6 +115,20 @@ D:\Git\bin\bash.exe   (GNU bash 5.3)
 **这让 `sh -n` 可以在本地跑，判据与设备一致。**
 此前靠手写解析器查语法，**至少三次误报**（把正确代码报成括号不平衡）。
 **以后一律用 bash -n，不要手写解析器。**
+
+#### 设备模拟器（不必刷机就能跑真命令）
+
+```sh
+sh tools/sim-device.sh xaga suite          # 连跑 resolve/status/cams/night/action/check
+sh tools/sim-device.sh polaris 'xcamctl cams'
+```
+
+fixture 在 `test/fixtures/device/{xaga,polaris,dada}/`，是这三台真机抓回来的
+dumpsys 与属性。环境自带假的 `getprop` / `resetprop` / `setprop` / `dumpsys`，
+`resetprop` 写入的值 `getprop` 能读回，所以 `prop|` 类指令能真实走通。
+
+**fixture 里的值必须是真机抓的，不能凭记忆填。** 曾经 polaris 的安卓版本
+手填成 14（实际是 17），排查了半天才发现是假数据造的假象。
 
 ---
 

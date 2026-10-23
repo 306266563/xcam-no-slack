@@ -1,8 +1,0 @@
-ro.product.device=xaga
-ro.board.platform=mt6895
-ro.product.model=22041216C
-ro.product.brand=Xiaomi
-ro.product.cpu.abi=arm64-v8a
-ro.miui.ui.version.name=V14.0
-ro.build.version.release=13
-ro.build.version.sdk=33

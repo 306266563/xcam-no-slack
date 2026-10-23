@@ -1,2 +1,0 @@
-VERSION=2
--  /vendor/etc/camera/a.txt

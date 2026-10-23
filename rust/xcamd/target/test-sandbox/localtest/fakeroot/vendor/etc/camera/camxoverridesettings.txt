@@ -1,5 +1,0 @@
-# camx overrides (厂商原始)
-numPCRsBeforeStreamOn=1
-overrideEnableMFNR=0
-someVendorKey=xyz
-statsProcessingSkipFactor=1

@@ -833,7 +833,7 @@ xcam_no_slack/
 │   └── state                   当前档位
 ├── tools/                      开发脚本（改模块名、合并文档等，刷入用不到）
 └── docs/                       刷入输出预览 + reference 取证材料
-    这里没有 .md，说明文档全在项目仓库的 project-docs/。
+    这里不放 .md，说明文档全在项目仓库的 project-docs/。
 ```
 
 ### 文档在哪
@@ -844,7 +844,7 @@ xcam_no_slack/
 | 文件 | 看什么 |
 |---|---|
 | `README.md` | 就是你正在看的这份 |
-| `PROFILES.md` | 26 个档位分别改什么、什么机型用哪个 |
+| `PROFILES.md` | 30 个档位分别改什么、什么机型用哪个 |
 | `SUPPORTED.md` | 支持机型清单与平台串 |
 | `KEYS.md` | 相机 App 与 CamX 的键名实证记录 |
 | `FIRMWARE.md` | 固件取证与历代版本对照 |

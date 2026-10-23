@@ -296,27 +296,37 @@ xcamctl rollback            # 不满意就全撤
 
 ---
 
-## 附：全档位清单（27 个）
+## 附：全档位清单（30 个 + 1 个模板）
+
+数字是 `overrides.list` 里真正生效的指令条数，不含注释。
 
 ```
 安全档（只写内存）
   safe-runtime        14 条   ★ 装机默认
   safe-defaults        5 条   兜底（全 prop-if-exists）
   perf-camera         15 条   进取（功耗/发热上升）
+  fast-camera         33 条   快门就绪提速（关 ZSL 之外的日志与 dump 开销）
 
 平台/世代档
-  _base-qcom          19 条   ← soc-qcom-* 的父档
+  _base-qcom          19 条   ← soc-qcom-* 的父档（模板，不算档位）
   platform-qcom       10 条
   platform-mtk         4 条   ← soc-mtk-* 的父档
-  soc-qcom-845 … 8elite-gen6   0 条（说明 + 验证区）
-  soc-mtk-d6xxx … d9300        0 条（说明）
+  soc-qcom-845 … 8elite-gen6  0 条（说明 + 验证区）
+  soc-mtk-d6xxx … d9300       0 条（说明）
 
 机型档
-  device-polaris       5 条   MIX 2S（唯一有实测）
-  device-alioth       11 条   K40
-  device-dada          3 条   小米 15
-  device-xaga          9 条   Redmi Note 11T Pro
+  device-polaris       1 条   MIX 2S（唯一有实测）
+  device-alioth        1 条   K40
+  device-dada          0 条   小米 15
+  device-xaga          7 条   Redmi Note 11T Pro
+
+调优档（按需手动开）
+  perf-thermal         4 条   抬高相机场景 CPU 降频阈值
+  perf-thread         12 条   抬高相机 HAL 线程优先级
+  mtk-liveview         4 条   MTK：取景画面叠加实时参数（诊断用）
 
 实验档
-  night-multiframe     2 条   改 morpho 多帧帧数
+  night-multiframe    14 条   改 morpho 多帧帧数
 ```
+
+统计口径：`grep -vcE '^\s*(#|$)' profiles/<名字>/overrides.list`。

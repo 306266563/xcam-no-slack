@@ -341,7 +341,7 @@ xcamctl set DEBUG true
 |---|---|
 | `project-docs/SUPPORTED.md` | 支持机型清单（按芯片查 / 按机型查 / 收益预期）+ 零风险方案 + 「能触碰的算法层」 |
 | `project-docs/FIRMWARE.md` | 固件版本实证（14 Ultra 2.0.200 vs 1.0）+ 为什么跨机型搬参数必然偏色（OTP 标定原理） |
-| `docs/INSTALL-OUTPUT-PREVIEW.txt` | 刷入输出的完整预览，含各种机型情况的差异 |
+| `docs/INSTALL-OUTPUT-PREVIEW.txt` | 刷入输出的完整预览，含各种机型情况的差异（在模块包内，不是 .md） |
 | `project-docs/ANALYSIS.md` | 为什么 GCam 算法无法注入厂商处理链 |
 
 档位模板独立成纯文本文件（`tools/profile-templates/`），生成器只做拼装。
