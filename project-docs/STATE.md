@@ -281,7 +281,16 @@ xcam-iso start|shoot|finish
 
 #### 低优先级
 5. Rust 核心（`rust/xcamd/`）默认不用（`USE_RUST_CORE=false`）——
-   老机型可能跑不了，可用性优先
+   老机型可能跑不了，可用性优先。
+   判定：**保留**，不删除、不改默认值（用户 2026-10-24 决定）。
+   核心理由：它只用在一个地方 —— `system/bin/xcamweb` 的 `resolve`
+   与 `status` 两条读命令（`xcamweb:192,204`），Rust 跑不了就当场退回
+   `xc_best_profile` / shell 路径，模块功能与画质不受任何影响。
+   留着不影响任何人，删了要把 `xcamweb`、`config/xcam.conf`、
+   `customize.sh`、`test/verify-zip.ps1`、`rust/` 整个目录、
+   `registry.rs:398-405` 那条 shell/Rust 注册表同步测试一起拆 ——
+   风险远大于省下的 375 KB。
+   决策记录落在 `project-docs/CHANGELOG.md` 的 v1.0.5 条目。
 6. 开源发布：**已暂停**（用户要求先确认能用）
 
 ---
