@@ -1087,7 +1087,12 @@ xc_cam_pkg_version() {
 	return 1
 }
 
-# 只判断包是否存在（不依赖 xcamctl 里的实现，保持本库自洽）
+# 判断包是否存在。
+#
+# 这里和 xcamctl 里的 xc_pkg_installed 曾经是同一功能的两份实现，
+# 只差最后一条 `pm list packages` 兜底 —— 同一件事两种写法，
+# 改一处忘一处是这类分裂的必然结局（本仓库已经在 _skipped/_nskip、
+# 门禁文案上踩过两次）。现在两边逻辑一致，xcamctl 那份直接转调本函数。
 xc_pkg_exists() {
 	_p="$1"
 	[ -n "$_p" ] || return 1
@@ -1097,6 +1102,11 @@ xc_pkg_exists() {
 	for _d in /data/app/*"$_p"* /data/app/*/*"$_p"* /system/app/*"$_p"* /system/priv-app/*"$_p"*; do
 		if [ -e "$_d" ]; then return 0; fi
 	done
+	# 最后尝试 pm list packages：少数 ROM 上 pm path 不返回，
+	# 但包确实装着（只有这一条能判出来）。
+	if xc_has_cmd pm; then
+		if pm list packages 2>/dev/null | grep -q "package:$_p\$"; then return 0; fi
+	fi
 	return 1
 }
 
@@ -2347,33 +2357,103 @@ xc_setprop_soft() {
 # 所以这里尽力而为，读不到就明确输出 unknown，绝不猜一个等级给用户。
 # ---------------------------------------------------------------------------
 xc_camera2_caps() {
-	# 1) 有些机型把等级放在属性里（非标准，但确实存在）
-	_lvl="$(getprop ro.camera.hardware.level 2>/dev/null)"
+	# 1) 硬件等级：先从 Camera2 的 dump 里读，再退回属性。
+	#
+	# 顺序不能反。原实现只查 getprop 的 ro.camera.hardware.level 与
+	# persist.vendor.camera.hardware.level —— 这两条是非标准属性，绝大多数
+	# 机型根本没有，于是等级永远显示 unknown，而同一台机器的
+	# `xcamctl cams` 却能逐颗报出 LIMITED/FULL（它是从 dumpsys 读的）。
+	# 实测凭据：xaga 的 dumpsys media.camera 里每颗都有
+	# `Hardware level: LIMITED`，属性却一条都没有 -> status 说 unknown，
+	# cams 说 LIMITED，同一台机器两个说法。
+	#
+	# dumpsys media.camera 的等级有两种排版，都要认（与 xc_camera_list
+	# 里那份解析保持一致）：
+	#   (a) 文本：`Hardware level: LIMITED`
+	#   (b) 数值：`android.info.supportedHardwareLevel (150000): byte[1]`
+	#       值在下一行，形如 `[3 ]` / `[FULL ]`
+	# 只补 (a) 的话，polaris 那种走 (b) 的机型仍然显示 unknown。
+	_lvl=""
+	# dumpsys media.camera 一次就够：下面三项都从这份输出里取。
+	# 原先是每项各跑一遍 dumpsys，真机上一份 380 KB，白跑两遍。
+	_dump_c2=""
+	if xc_has_cmd dumpsys; then
+		_dump_c2="$(dumpsys media.camera 2>/dev/null)"
+	fi
+	if [ -n "$_dump_c2" ]; then
+		_lvl="$(printf '%s\n' "$_dump_c2" \
+			| grep -m1 -E '(Hardware level|Info supported hardware level)[[:space:]]*:' \
+			| sed -e 's/.*:[[:space:]]*//' -e 's/[[:space:]]*$//')"
+		if [ -z "$_lvl" ]; then
+			_lvl="$(printf '%s\n' "$_dump_c2" \
+				| grep -A1 -m1 -E 'android\.info\.supportedHardwareLevel' \
+				| tail -n 1 \
+				| sed -e 's/[][[:space:]]//g')"
+		fi
+	fi
+	[ -z "$_lvl" ] && _lvl="$(getprop ro.camera.hardware.level 2>/dev/null)"
 	[ -z "$_lvl" ] && _lvl="$(getprop persist.vendor.camera.hardware.level 2>/dev/null)"
+	# 先判 FULL 再判 LIMITED：LEVEL_3 里含 "3" 也含 "_"，数字分支不能抢先。
 	case "$_lvl" in
-		*FULL*|*full*|*LEVEL_3*|*level_3*|*3) _norm="FULL" ;;
-		*LIMITED*|*limited*|*1)                _norm="LIMITED" ;;
-		*LEGACY*|*legacy*|*0)                  _norm="LEGACY" ;;
-		*)                                     _norm="unknown" ;;
+		*FULL*|*full*|*LEVEL_3*|*level_3*|*LEVEL_3*) _norm="FULL" ;;
+		*LIMITED*|*limited*)                         _norm="LIMITED" ;;
+		*LEGACY*|*legacy*)                           _norm="LEGACY" ;;
+		*3*)                                         _norm="FULL" ;;
+		*1*)                                         _norm="LIMITED" ;;
+		*0*)                                         _norm="LEGACY" ;;
+		*)                                           _norm="unknown" ;;
 	esac
 	printf 'level=%s' "$_norm"
 
-	# 2) RAW 能力：从相机 provider 的 dump 里找能力列表
+	# 2) RAW 能力：看能力列表里到底有没有 RAW，而不是"整段 dump 里出现过 RAW 这个词"。
+	#
+	# 原实现是 `grep -m1 -iE 'RAW|BACKWARD_COMPATIBLE|availableCapabilities'`
+	# 取第一行命中 —— 三个问题：
+	#   · 命中的可能是任意一颗摄像头，不看是哪颗（前摄通常不支持 RAW）
+	#   · 值行里出现 "RAW" 子串就算有，而 RAW10/RAW12 这类输出格式名也含 RAW，
+	#     同样会被误判成 yes
+	#   · 只看第一行，多摄机型必然只反映第一颗
+	#
+	# 取值形态（polaris 真机 dumpsys 实测）：
+	#       android.request.availableCapabilities (c000c): byte[9]
+	#         [BACKWARD_COMPATIBLE ... RAW ... MANUAL_POST_PROCESSING ]
+	#   键名行只写类型（byte[9]），真正的列表在下一行。
+	#   所以要先定位键名行，再取它的下一行，不能直接 grep RAW。
 	_raw="unknown"
-	if xc_has_cmd dumpsys; then
-		_d="$(dumpsys media.camera 2>/dev/null | grep -m1 -iE 'RAW|BACKWARD_COMPATIBLE|availableCapabilities' )"
-		case "$_d" in
-			*RAW*) _raw="yes" ;;
-			"")    _raw="unknown" ;;
-			*)     _raw="no" ;;
-		esac
+	if [ -n "$_dump_c2" ]; then
+		_d="$(printf '%s\n' "$_dump_c2" \
+			| grep -A1 -m1 -E 'android\.request\.availableCapabilities' \
+			| tail -n 1)"
+		# 只在能力列表这一段里找独立词 RAW（前后是非字母数字才算），
+		# 免得 RAW10 / RAW_SENSOR 这类格式名把结论带偏。
+		if [ -n "$_d" ]; then
+			if printf '%s' "$_d" | grep -qE '(^|[^A-Za-z0-9_])RAW([^A-Za-z0-9_]|$)'; then
+				_raw="yes"
+			else
+				_raw="no"
+			fi
+		fi
 	fi
 	printf ';raw=%s' "$_raw"
 
 	# 3) 相机 ID 数量（能从中大致判断是否多摄可见）
+	#
+	# 原来数的是 `^[[:space:]]*Camera [0-9]+` 这种行 —— 实测两个真机
+	# dumpsys 里都没有这种行（xaga 是 `== Camera device 0 information ==`，
+	# polaris 是 `Device 0 maps to "0"`），所以这一项永远是 unknown。
+	#
+	# 权威来源是开头那句 `Number of camera devices: N`，
+	# 两种 dumpsys 排版都有，也跟 xc_camera_count_logical 用的是同一句。
 	_n="unknown"
-	if xc_has_cmd dumpsys; then
-		_c="$(dumpsys media.camera 2>/dev/null | grep -cE '^[[:space:]]*Camera [0-9]+' 2>/dev/null)"
+	if [ -n "$_dump_c2" ]; then
+		_c="$(printf '%s\n' "$_dump_c2" \
+			| grep -m1 -E 'Number of camera devices:' \
+			| sed -e 's/.*:[[:space:]]*//' -e 's/[[:space:]]*$//')"
+		# 拿不到就退回按设备块计数（不同 ROM 的排版差异很大，两条路都留着）
+		if [ -z "$_c" ]; then
+			_c="$(printf '%s\n' "$_dump_c2" \
+				| grep -cE '^[[:space:]]*(Camera device [0-9]+|Device [0-9]+ maps to)' 2>/dev/null)"
+		fi
 		[ -n "$_c" ] && [ "$_c" -gt 0 ] 2>/dev/null && _n="$_c"
 	fi
 	printf ';ids=%s' "$_n"

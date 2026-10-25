@@ -208,7 +208,15 @@ echo " 夜景与进光量能力检查"
 echo "=============================================="
 echo "机型: $(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
 echo "平台: $(getprop ro.board.platform 2>/dev/null)  →  $(xc_soc_series 2>/dev/null)"
-echo "相机: $(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"
+# 拿不到相机包时要明说，不能吐个空行 —— 同一件事 xcamctl status 说的是
+# 「未找到系统相机」，xcamctl check 说的是「未找到系统相机」，
+# 这里原来是空白，三处三种说法，用户不知道该不该管。
+_cam_pkg="$(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"
+if [ -n "$_cam_pkg" ]; then
+	echo "相机: $_cam_pkg"
+else
+	echo "相机: 未找到系统相机（第三方相机拿不到厂商处理链，夜景对比会失真）"
+fi
 echo ""
 
 # ---------------------------------------------------------------------------

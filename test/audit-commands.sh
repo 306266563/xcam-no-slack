@@ -25,7 +25,7 @@ cp "$SRC/config/"*.list "$T/mod/config/" 2>/dev/null
 cp "$SRC/config/xcam.conf" "$T/mod/config/" 2>/dev/null
 cp -r "$SRC/profiles/." "$T/mod/profiles/" 2>/dev/null
 cp "$SRC/system/bin/"* "$T/mod/system/bin/" 2>/dev/null
-printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.4\n' > "$T/mod/module.prop"
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.5\n' > "$T/mod/module.prop"
 
 # 真机实测的 dumpsys（5 个逻辑 ID / 3 颗物理摄像头）
 cp "$SRC/test/fixtures/dumpsys-android10.txt" "$T/mod/run/fake.txt" 2>/dev/null
@@ -227,6 +227,107 @@ else
 	bad "versionCode 解析错：'$_v'（应结尾是 420010000）"
 fi
 rm -rf "$T3" 2>/dev/null
+
+# ---------------------------------------------------------------------------
+# usage 与分发必须一一对应
+#
+# 为什么必须自动查：实测漏过四个子命令（version / libs / fw / night），
+# 它们能跑、有实现、有用法提示，但 `xcamctl` 的用法列表里一个字都没有 ——
+# 用户敲 xcamctl 想看能干什么，这四个等于不存在。
+# 靠手测发现这种遗漏纯属运气，所以做成门禁。
+# ---------------------------------------------------------------------------
+_ctl="$SRC/system/bin/xcamctl"
+# 用法列表：从 xc_usage 的 heredoc 里抽 "xcamctl <名字>"。
+#   两个坑：
+#   1) `xcamctl enable | disable` 是一行两个，要按 | 切开；
+#   2) 「示例」段里 `xcamctl apply $(xcamctl resolve | grep ...)` 的管道
+#      也会被当成 (1) 的分隔符，把 grep 当成子命令名 —— 示例段不参与解析。
+_usage_cmds="$(sed -n '/^xc_usage()/,/^}/p' "$_ctl" \
+	| sed '/^[[:space:]]*示例/,$d' \
+	| grep -oE 'xcamctl [a-z][a-z0-9-]*(\s*\|\s*[a-z][a-z0-9-]*)*' \
+	| sed -e 's/^xcamctl //' -e 's/[[:space:]]*|[[:space:]]*/\n/g' \
+	| sort -u | grep -v '^$')"
+# 实际分发：末尾 case 分发段里 "<名字>)  xc_cmd_xxx" 或 "<名字>) case"。
+#   fuse 那行写成 `fuse)     case "$1" in reset)`，所以不能只认 xc_cmd_。
+_disp_cmds="$(grep -oE '^[[:space:]]+[a-z][a-z0-9-]*\)[[:space:]]+(xc_cmd_|case |grep )' "$_ctl" \
+	| grep -oE '^[[:space:]]+[a-z][a-z0-9-]*\)' \
+	| sed -e 's/^[[:space:]]*//' -e 's/)$//' | sort -u)"
+
+_missing=""
+for _c in $_disp_cmds; do
+	printf '%s\n' "$_usage_cmds" | grep -qx "$_c" || _missing="$_missing $_c"
+done
+if [ -z "$_missing" ]; then
+	ok "用法列表覆盖全部子命令"
+else
+	bad "有子命令没写进用法列表：$_missing（用户敲 xcamctl 看不到它们）"
+fi
+
+# 反向：用法里写了但根本没实现（死帮助，用户照着敲会报未知命令）
+_ghost=""
+for _c in $_usage_cmds; do
+	printf '%s\n' "$_disp_cmds" | grep -qx "$_c" || _ghost="$_ghost $_c"
+done
+if [ -z "$_ghost" ]; then
+	ok "用法列表没有写错的子命令"
+else
+	bad "用法列表里有不存在的子命令：$_ghost"
+fi
+
+# ---------------------------------------------------------------------------
+# 熔断必须真的会开火
+#
+# 为什么必须自动查：xc_fuse_trip() 曾经从头到尾没有任何调用点 ——
+# xcamctl status 照样显示「熔断计数 0/3」、xcamctl fuse reset 照样能清，
+# 计数却永远不涨，用户拿到的是一个假的自我保护承诺。
+# 死函数门抓不到这种：只要有一处写着调用就绿了，不验它真会涨。
+# 这里验三档行为：计数会累加 / 到阈值会停用 / 阈值以下不动手。
+# ---------------------------------------------------------------------------
+_ft="$(mktemp -d 2>/dev/null)" || _ft="/tmp/xcam-ft.$$"
+mkdir -p "$_ft"
+cp -a "$SRC/config" "$_ft/" 2>/dev/null
+mkdir -p "$_ft/run"
+
+_ft_out="$(MODDIR="$_ft" sh -c '
+	. "'"$SRC"'/system/bin/xcam_common.sh" >/dev/null 2>&1
+	i=1
+	while [ "$i" -le 2 ]; do xc_fuse_trip; i=$((i + 1)); done
+	printf "cnt=%s\n" "$(cat "$MODDIR/run/fuse.count" 2>/dev/null)"
+	printf "en=%s\n" "$(xc_conf ENABLE true)"
+	printf "dis=%s\n" "$([ -f "$MODDIR/disable" ] && echo y || echo n)"
+	i=1
+	while [ "$i" -le 2 ]; do xc_fuse_trip; i=$((i + 1)); done
+	printf "en3=%s\n" "$(xc_conf ENABLE true)"
+	printf "dis3=%s\n" "$([ -f "$MODDIR/disable" ] && echo y || echo n)"
+' 2>/dev/null)"
+
+case "$_ft_out" in
+	*cnt=2*) ok "熔断计数会累加（不是永远 0/3 的摆设）" ;;
+	*) bad "熔断计数没涨：'$_ft_out'（熔断器又变摆设了）" ;;
+esac
+case "$_ft_out" in
+	*en=true*) ok "熔断阈值以下不动手（2 次 / 上限 3 次不误熔断）" ;;
+	*) bad "没到阈值就误熔断：'$_ft_out'" ;;
+esac
+case "$_ft_out" in
+	*en3=false*) ok "熔断到阈值自动停用模块" ;;
+	*) bad "到阈值没停用模块：'$_ft_out'" ;;
+esac
+case "$_ft_out" in
+	*dis3=y*) ok "熔断后留 disable 文件（管理器据此提示用户）" ;;
+	*) bad "熔断后没留 disable 文件：'$_ft_out'" ;;
+esac
+
+# 应用档位之后必须真的做健康检查 —— 这是熔断唯一的触发入口。
+# 判据只找调用点，不管缩进（实际写在 if 里面，用过严的锚点会误报）。
+if grep -qE 'xc_camera_health' "$SRC/system/bin/xcam_apply.sh" \
+   && grep -qE 'xc_fuse_trip' "$SRC/system/bin/xcam_apply.sh"; then
+	ok "应用档位后接入了 HAL 健康检查（熔断有触发入口）"
+else
+	bad "xcam_apply.sh 里没有接 HAL 健康检查，熔断永远不会被触发"
+fi
+
+rm -rf "$_ft" 2>/dev/null
 
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0

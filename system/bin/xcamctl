@@ -80,9 +80,15 @@ cat <<'EOF'
     xcamctl night-tune [probe|apply|revert]
                                   ★ 通用多帧/降噪调整：运行时自动发现文件与标签；
                                     默认 probe 只报告不改，apply 只抬高不降低
+    xcamctl night [keys|guide]    夜景相关键名与操作指引（先看现状再决定要不要 night-tune）
+    xcamctl fw [baseline|history|diff|compare|make-profile]
+                                  固件前后比对：厂商是否偷改过拍照策略，用指纹说话
+    xcamctl libs [list|check <文件>]
+                                  相机库清单与替换检查（确认某库是不是原厂版本）
     xcamctl gcam                  谷歌相机可行性与选型（不下载任何 APK，只做检测与指路）
     xcamctl diag                  采集诊断包（属性、配置清单、指纹、日志）到内部存储
     xcamctl dump                  只打印相机相关属性与关键配置
+    xcamctl version               只打印版本号（脚本里取值用）
     xcam-iso start|shoot|finish   拍摄条件随机化基准（固定 ISO/快门后再做 A/B 对比）
 
   示例
@@ -764,20 +770,11 @@ xc_cmd_disable() {
 # ---------------------------------------------------------------------------
 xc_pkg_installed() {
 	# xc_pkg_installed <包名>  返回 0 表示已安装
-	_p="$1"
-	[ -n "$_p" ] || return 1
-	if xc_has_cmd pm; then
-		if pm path "$_p" >/dev/null 2>&1; then return 0; fi
-	fi
-	# 兜底：直接看 /data/app 下有没有对应目录
-	for _d in /data/app/*"$_p"* /data/app/*/*"$_p"* /system/app/*"$_p"* /system/priv-app/*"$_p"*; do
-		if [ -e "$_d" ]; then return 0; fi
-	done
-	# 最后尝试 pm list packages
-	if xc_has_cmd pm; then
-		if pm list packages 2>/dev/null | grep -q "package:$_p\$"; then return 0; fi
-	fi
-	return 1
+	#
+	# 本函数只做名字兼容：实现已经并入 xcam_common.sh 的 xc_pkg_exists。
+	# 原先两份实现逐行相同、只差一条 pm list packages 兜底，
+	# 典型的「改一处忘一处」结构，合并掉。
+	xc_pkg_exists "$1"
 }
 
 xc_cmd_check() {
@@ -816,7 +813,13 @@ xc_cmd_check() {
 	_stock=""
 	for _p in $(xc_stock_camera_pkgs); do
 		if xc_pkg_installed "$_p"; then
-			_ver="$(dumpsys package "$_p" 2>/dev/null | grep -m1 versionName | tr -d ' ' | cut -d= -f2)"
+			# 取值顺序与 xc_cam_pkg_version 一致：先 cut 再取字段。
+			#   不能先 tr -d ' ' —— 会把相邻字段粘起来
+			#   （versionCode=420010000 minSdk=29 -> 420010000minSdk=29）。
+			#   这里原来写的是 `grep -m1 versionName | tr -d ' ' | cut -d= -f2`，
+			#   正是那个被修过的写法漏改的一处。
+			_ver="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
+				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 			printf '  ✅ 系统相机存在: %s %s\n' "$_p" "${_ver:+(${_ver})}"
 			[ -z "$_stock" ] && _stock="$_p"
 		fi

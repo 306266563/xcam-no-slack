@@ -412,6 +412,18 @@ xc_apply_profile() {
 			printf '  用 xcamctl scan keys 可以看本机真实有哪些键。\n'
 		fi
 		printf '  详细过程：xcamctl log\n'
+
+		# 熔断接线：应用完一轮之后看相机 HAL 还活着没有。
+		# 为什么放在这里：以前 xc_fuse_trip() 从头到尾没被调用过 ——
+		# xcamctl status 会显示「熔断计数 0/3」，xcamctl fuse reset 也能清，
+		# 但计数永远不会涨，等于给用户一个假的自我保护承诺。
+		# 只在最外层查：继承链有五六层，每层都探一次既慢又会把计数重复累加。
+		if command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
+			command -v xc_fuse_trip >/dev/null 2>&1 && xc_fuse_trip
+		else
+			# HAL 正常：把计数清零，避免偶发失败攒着变成误熔断。
+			command -v xc_fuse_reset >/dev/null 2>&1 && xc_fuse_reset
+		fi
 	fi
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
