@@ -1,0 +1,91 @@
+联发科 tuning 参数表结构（实测解码结论）
+========================================
+
+来源
+  天玑 8100（MT6895）实机 dump 的结构分析报告，设备红米 Note 11T Pro（xaga）。
+  参数表位置：/vendor/bin/crossbuild/DataSet/SQLiteModule/db/tuning_DB/<sensor>/mt6895/
+  本文只记录结构事实与它对模块的意义，不涉及任何绕过保护的手段。
+
+一、参数表是什么
+  三个 SQLite 文件，均为可读数据库：
+    ISP_param.db    16,535,552 B  参数本体，121 个 ISP 模块的 BLOB
+    ISP_mapping.db  360 KB 级     场景树、锚点、寻址表
+    ISP_info.db     155,648 B     121 个模块的元信息（维度标记、结构类型）
+
+  每个 sensor 目录是指向同目录 mt6895/ 的符号链接，实际只有一份文件。
+
+二、索引维度（9 维锚点）
+  来自 ISP_mapping.db 的 Anchor_* 表，锚点值全部明文：
+
+    CT（色温 K）   2300 3000 3300 3700 4000 4500 5200 5550 6250 7100   10 档
+    LV（亮度等级） -30 -10 10 50 80 120                                 6 档
+    Ratio（变焦）  100 200 300 400 500                                  5 档
+    DR（动态范围） 0 8 16                                               3 档
+    ToneGain       0 4 16                                               3 档
+    Zoom           100 200 400                                          3 档
+    Tripod         否 / 是                                              2 档
+    FaceDetection  否 / 是                                              2 档
+    ISO            见 Anchor_ISOMap_00..09，10 套，每套 6~18 档
+
+  默认场景参与的维度是 7 个：Tripod Stage FaceDetection Ratio LV CT ISO
+  拍摄场景是 6 个（去掉 Tripod）。
+
+三、寻址机制
+  ScenarioTree 表 21 行、809 列。前 12 列是场景键，之后每模块占 4 列：
+    Xxx_Hash / Xxx_Base / Xxx_Count / Xxx_ISOMap
+
+  偏移公式：偏移 =（Base - 1）× 记录长度
+
+  以 CCM 为例：Base 只有 15 个不同值（1,13,25,...,169），Count 恒为 12，
+  而 ccm BLOB 正好 180 条记录（15 × 12 = 180）。
+
+  Hash 格式 hash<序号>_<9 位二进制掩码>，掩码位序对应
+  ToneGain / DR / Tripod / Stage / FaceDetection / Ratio / LV / CT / ISO。
+
+四、模块可解析性
+  明文可读（结构已确认）：
+    CCM          66,960 B     180 条 × 93 个 32 位值
+    C3D_LUT_17   294,780 B    73,695 = 4,913 × 15（17³ 格点）
+    COLOR_PARAM  720 B        15 组 × 12 值，与 CCM 的 15 个 Base 一一对应
+    LSC 配置族   lscconfig / lscen / lscpara / lsczoom，全部明文
+    TCC / BSS / MFNR / OBC / AIISP 系列
+
+  加密或混淆（无法直接读）：
+    LSC 数据体 lsccapct0~3tbl（各 425,984 B）
+    TSF / SNR / CNR / ABR / EE / FW_COLOR / FW_LMC / COLOR 主表 / BPC 系列
+
+  加密判定依据（不是猜的）：
+    熵 6.86 bits/byte（明文纹理约 4~5，AES 约 8.0）
+    平滑度  相邻差/均值 = 1.21（正常 LSC 网格应小于 0.05）
+    压缩格式全部排除：raw deflate / zlib / bz2 / lzma 逐一试过，全部报错
+    16 字节块几乎无重复：26,624 块里有 2,048 种
+
+  加密表里最反常的一点：明文配置说 LSC 网格是 17×17 × 4 通道 = 1,156 个值，
+  按每值 4 字节算是 4,624 B，但实际每块 32,768 B。说明 32 KB 里的内容远多于
+  一个 17×17 网格 —— 配置里的 17 是插值网格，不是存储网格。
+
+五、对模块意味着什么（结论）
+  参数表能读，但改不了：
+    1. 表在 /vendor 分区，改它要过 dm-verity。模块不碰只读分区，这是硬边界。
+    2. 加密的那些表（LSC / SNR / EE / COLOR）没有可用的解码方式。
+       统计特征显示是私有置乱，不是标准压缩。
+    3. 参数是针对具体 sensor 加具体镜头标定的，换硬件即失效。
+    4. 参数表只描述「是什么」，怎么用写在 lib3a.*.so 里。没有代码，光有表算不出图。
+
+  所以模块对 MTK 平台的能力边界不变：降 HAL 开销、减少日志与转储、诊断留证。
+  改不了噪点、影调、色彩。这一点在每次安装输出里都写了，不要指望靠这张表翻盘。
+
+  能借鉴的只有设计思路，不是数据：
+    9 维锚点加场景树这套骨架，是任何自研 ISP 参数系统都能照搬的。
+    Base/Count 这种「大表按场景切段」的寻址方式也很轻量。
+    但那是写新算法时的事，跟本模块无关。
+
+六、顺带确认的事实
+  vidhance_calibration（/vendor/etc/camera/，3,520 B）明文字头可读：
+    Version: 2 / Date: 2022-04-08 / Device: L16
+    Description: EIS calibration for L16 (108M)
+  CFR_para_*.bin 五个文件（各 2,126 B）数据体多为 0xFF，
+  五文件相似度 68.6%~78.9%，判定为几乎全空的默认模板。
+
+  /vendor/etc/camera/ 下的 102_*.png ~ 128_*.png 共 27 个文件是
+  512×512 的滤镜预览图，不是参数数据。别把它们当 tuning 文件分析。
