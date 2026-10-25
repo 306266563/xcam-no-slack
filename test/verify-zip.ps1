@@ -200,7 +200,10 @@ try {
 		@{ file = 'module.prop';               pat = '(?m)^name=相机不摆烂$'; desc = '显示名为 相机不摆烂' },
 		@{ file = 'module.prop';               pat = '(?m)^id=xcam_no_slack$';       desc = '模块 id 为 xcam_no_slack' },
 		@{ file = 'module.prop';               pat = '(?m)^name=相机不摆烂$';     desc = '模块名为「相机不摆烂」' },
-		@{ file = 'module.prop';               pat = '不让厂商的省电策略拖累相机'; desc = '模块介绍与实际定位相符' },
+		# 介绍会被反复重写，别把某一版的具体文案写死在这里 ——
+		# 上一版断言「不让厂商的省电策略拖累相机」，文案一换就报假失败。
+		# 只查它说的是不是本模块真正在做的事。
+		@{ file = 'module.prop';               pat = '(?m)^description=.+多帧合成'; desc = '模块介绍说到了核心动作（多帧合成）' },
 		# xcamweb 的关键校验函数必须存在
 		@{ file = 'system/bin/xcamweb';        pat = 'valid_profile_name'; desc = '档位名白名单存在' },
 		@{ file = 'system/bin/xcamweb';        pat = 'valid_toggle_name';  desc = '开关名白名单存在' },

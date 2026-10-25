@@ -98,7 +98,9 @@ if [ "$(grep 'KeepThisNode' "$fakedir/camera_config.xml")" = "$before_other" ]; 
 else
 	bad "其他节点被改动了"
 fi
-if [ "$(grep -c '<Setting' "$fakedir/camera_config.xml")" = "2" ]; then
+# 数节点要带空格：'<Setting' 会把根标签 <Settings> 也算进去，
+# 于是永远比实际多 1，报假失败。
+if [ "$(grep -c '<Setting ' "$fakedir/camera_config.xml")" = "2" ]; then
 	ok "节点数未变化（未误追加）"
 else
 	bad "节点数变化了"
@@ -181,39 +183,44 @@ head1 "7b. SoC 映射表（含 845 精确匹配回归测试）"
 _map_fn() {
 	# 打印 xc_soc_series 里 case 的第一个匹配分支，模拟 shell 的 case 语义
 	# （case 取第一个匹配的分支，所以顺序错了这里就会暴露）
+	#
+	# 为什么要重写：旧实现分两步（先记住上一行的 printf 值、再匹配模式），
+	# 但这张表里模式和 printf 写在同一行：
+	#   sdm845|sdm845p|sda845)      printf 'qcom-845' ;;
+	# 于是值永远取不到（全是空），而且相邻分支的值会串味。
+	# 另外旧正则 [a-z0-9*|_-]+\) 匹配不到含大写字母的模式。
+	# 现在用一条正则同时抓「模式串」和「该分支打印的值」。
 	_fn="$1"; _val="$2"
 	awk -v V="$_val" '
-		/^xc_soc_series\(\)/ { inf=1 }
-		inf && /^[ \t]*case / { incase=1 }
-		# 分支行：以 "pattern)" 开头
-		incase && /^[ \t]*[a-z0-9*|_-]+\)/ {
-			line=$0
-			sub(/^[ \t]+/, "", line)
-			sub(/\).*/, "", line)
-			n=split(line, pats, "|")
-			for (i=1; i<=n; i++) {
-				p=pats[i]
+		# 必须先定位到 xc_soc_series 函数体再开始找 case ——
+		# 文件前面还有别的 case（xc_log 的日志分级），
+		# 不设这道门就会撞上它的 esac 提前退出。
+		/^xc_soc_series\(\)/ { inf=1; next }
+		inf && /^}/ { exit }
+		inf && /^[ \t]*case / { incase=1; next }
+		incase && /^[ \t]*esac/ { exit }
+		incase && match($0, /^[ \t]*([A-Za-z0-9*|_.-]+\))[ \t]*(printf)?[ \t]*.([A-Za-z0-9_.-]+)./) {
+			pats = $0
+			sub(/^[ \t]*/, "", pats)
+			sub(/\).*/, "", pats)
+			# 取值：先切掉 printf 之前的一切，再切掉 ;;; 之后，
+			# 最后去掉引号与首尾空白。别用单条贪婪 sub 一步到位 ——
+			# 那个写法在这张表上取出来是空的。
+			val = $0
+			sub(/.*printf[ \t]*/, "", val)
+			gsub(/\x27/, "", val)
+			gsub(/;;.*/, "", val)
+			gsub(/^[ \t]+|[ \t]+$/, "", val)
+			n = split(pats, arr, "|")
+			for (i = 1; i <= n; i++) {
+				p = arr[i]
 				if (p == "") continue
 				if (index(p, "*") > 0) {
-					prefix=substr(p, 1, length(p)-1)
-					if (index(V, prefix) == 1) { print OUT; exit }
-				} else if (p == V) { print OUT; exit }
+					prefix = substr(p, 1, length(p) - 1)
+					if (index(V, prefix) == 1) { print val; exit }
+				} else if (p == V) { print val; exit }
 			}
 		}
-		# 记录本分支将要打印的值
-		incase && /printf/ {
-			line=$0
-			idx=index(line, "printf ")
-			if (idx > 0) {
-				rest=substr(line, idx+7)
-				# 去掉引号：用十六进制转义，避免在 awk 程序里写单引号
-				gsub(/\x27/, "", rest)
-				gsub(/\x22/, "", rest)
-				split(rest, a, " ")
-				OUT=a[1]
-			}
-		}
-		incase && /^[ \t]*esac/ { exit }
 	' "$_fn"
 }
 _mapsrc="$MOD/system/bin/xcam_common.sh"
@@ -237,9 +244,14 @@ _expect sm8650 qcom-8gen3
 _expect mt6985 mtk-d9200
 _expect sdm660 qcom-legacy
 
-# 顺序回归：sdm* 通配必须排在 sdm845 之后
-_line_spec="$(grep -n 'sdm845' "$_mapsrc" | head -n1 | cut -d: -f1)"
-_line_wild="$(grep -n 'sdm\*' "$_mapsrc" | head -n1 | cut -d: -f1)"
+# 顺序回归：sdm* 通配必须排在 sdm845 之后。
+# 只在 xc_soc_series 函数体里找，且跳过注释行 ——
+# 上面那张表的说明注释里就写着「sdm* —— sdm845 / sdm710 ...」，
+# 直接全文 grep 会命中注释，把正确的顺序报成错的。
+_soc_body="$(awk '/^xc_soc_series\(\)/ { inf=1; next } inf && /^}/ { exit } inf' "$_mapsrc" \
+	| grep -vE '^[[:space:]]*#')"
+_line_spec="$(printf '%s\n' "$_soc_body" | grep -n 'sdm845' | head -n1 | cut -d: -f1)"
+_line_wild="$(printf '%s\n' "$_soc_body" | grep -n 'sdm\*' | head -n1 | cut -d: -f1)"
 if [ -n "$_line_spec" ] && [ -n "$_line_wild" ] && [ "$_line_spec" -lt "$_line_wild" ]; then
 	ok "sdm845 精确分支排在 sdm* 通配之前（顺序正确）"
 else
@@ -344,12 +356,15 @@ esac
 
 # ---------------------------------------------------------------------------
 head1 "8. profile 应用与继承"
-mkdir -p "$MOD/profiles"
+# 必须先放开风险等级：默认 RISK_LEVEL=safe 时 file| 条目会被硬拦截，
+# 这个测试从建立起就没通过过 —— 它测的正是 file| 的应用与继承。
+xc_conf_set RISK_LEVEL file
+xc_conf_set ENABLE_FILE true
+mkdir -p "$MOD/profiles/parent" "$MOD/profiles/child"
 cat > "$MOD/profiles/parent/overrides.list" <<'EOF'
 # parent
 file|FAKEDIR|camxoverridesettings.txt|parentKey|1
 EOF
-mkdir -p "$MOD/profiles/child"
 printf 'parent\n' > "$MOD/profiles/child/base"
 cat > "$MOD/profiles/child/overrides.list" <<'EOF'
 # child

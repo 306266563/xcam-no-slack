@@ -186,22 +186,29 @@ $gates += NewGate 'sensor手工表' $gateBash @("$R/test/test-sensor-manual.sh")
 #     xc_err/xc_warn 在非终端环境被吞掉的真 bug。
 $gates += NewGate '子命令冒烟' $gateBash @("$R/test/test-subcommands.sh") '子命令被改坏、回滚失效、报错看不见' $true $false
 
-# 20 全盘排查门
+# 20 逻辑自检门
+#     这脚本原本是开发期自查工具，一直没进门禁 —— 结果它自己烂了很久没人知道：
+#     实测 13 项失败，其中 9 项是 SoC 映射表的验证逻辑写错（值和模式在同一行，
+#     取值那段永远取空），另外几项是测试自己建目录/设风险等级漏了。
+#     断言写错比没断言更糟：它天天报假失败，真问题就被淹了。
+$gates += NewGate '逻辑自检' $gateBash @("$R/test/run-tests.sh") '配置解析、XML补丁、继承、SoC映射表的纯逻辑回归' $true $false
+
+# 21 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
-$gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面 19 道门之外的一切' $false $false
+$gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面各道门之外的一切' $false $false
 
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 20 道门在这台机器上要五六分钟（4 核 + Git Bash，进程启动 90ms 一次），
-# 改一个字符等五分钟不现实。快速模式只留五道覆盖面最广、互相不重叠的门：
-# 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、全盘兜底。
+# 完整 21 道门在这台机器上要五六分钟（4 核 + Git Bash，进程启动 90ms 一次），
+# 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
+# 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
 # 拿它当日常反馈，出包一律走完整模式 —— build.ps1 不接受 -Fast。
 # ---------------------------------------------------------------------------
 if ($Fast) {
-	$fastKeep = @('语法守门','功能验证','解析器回归','角色判定','全盘排查')
+	$fastKeep = @('语法守门','功能验证','解析器回归','角色判定','逻辑自检','全盘排查')
 	$gates = $gates | Where-Object { $fastKeep -contains $_.Name }
 }
 
@@ -232,6 +239,7 @@ $checkPaths = @{
 	'跨平台'    = "$Root\test\test-cross-platform.sh"
 	'通用性一致性' = "$Root\test\test-generic-coverage.sh"
 	'新增功能'  = "$Root\test\test-new-features.sh"
+	'逻辑自检'  = "$Root\test\run-tests.sh"
 	'输出正确性' = "$Root\test\output-correctness.sh"
 	'sensor手工表' = "$Root\test\test-sensor-manual.sh"
 	'子命令冒烟' = "$Root\test\test-subcommands.sh"
