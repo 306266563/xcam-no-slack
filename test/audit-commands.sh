@@ -25,7 +25,7 @@ cp "$SRC/config/"*.list "$T/mod/config/" 2>/dev/null
 cp "$SRC/config/xcam.conf" "$T/mod/config/" 2>/dev/null
 cp -r "$SRC/profiles/." "$T/mod/profiles/" 2>/dev/null
 cp "$SRC/system/bin/"* "$T/mod/system/bin/" 2>/dev/null
-printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.6\n' > "$T/mod/module.prop"
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.7\n' > "$T/mod/module.prop"
 
 # 真机实测的 dumpsys（5 个逻辑 ID / 3 颗物理摄像头）
 cp "$SRC/test/fixtures/dumpsys-android10.txt" "$T/mod/run/fake.txt" 2>/dev/null
