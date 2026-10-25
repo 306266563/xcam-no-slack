@@ -1,0 +1,34 @@
+本 fixture 的数据来源与边界
+============================
+
+数据来源
+  KernelSU bugreport，2026-10-25 23:21 抓取，机型 REDMI K60 Ultra（corot / mt6985）
+  文件：KernelSU_bugreport_2026-10-25_23_21.tar.gz
+
+有真机数据的项（可直接当事实用）
+  brand / model / code / platform / android / osver
+  props-mi-module-info       persist.vendor.camera.mi.module.info
+                             = back_main=imx800;back_ultra=imx355;
+  props-mi-module-infoext    persist.vendor.camera.mi.module.infoext
+                             = front_main=imx596;back_macro=gc02m1;
+
+没有的项（不要凭空补）
+  dumpsys.txt —— 这份 bugreport 没抓 dumpsys media.camera。
+  因此模拟器里跑 xcam-night 会报“本次读不到摄像头”，
+  跑 xcamctl cams 会拿到空列表。这是数据缺失，不是代码缺陷。
+
+  确认方式（已执行）：
+    grep -icE 'focalLength|physicalSize|pixelArray|aperture' logcat.txt props.txt
+    只命中 18 条 flutter 的屏显 physicalSize，与相机无关；
+    grep -c 'Camera device' logcat.txt 结果 0。
+
+零型号命中这件事本身有用
+  logcat 全文 283116 行，imx800 / imx355 / imx596 / gc02m1 各命中 0 次。
+  camerahalserver 进程的日志级别分布只有 D 232 条、I 18 条，没有一条 E/F。
+  说明 MTK HAL 既不打印 sensor 型号，也不报错 —— 型号只能从上面那两条
+  persist 属性拿，这是新增 xc_mi_sensor_map 的依据。
+
+需要补的原因
+  如果以后要到这台机器的 dumpsys，在真机上跑：
+    dumpsys media.camera > /sdcard/cam.txt
+  取回来放进本目录改名 dumpsys.txt，再补 expected.txt 即可。

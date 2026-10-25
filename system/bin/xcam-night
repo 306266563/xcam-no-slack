@@ -277,12 +277,18 @@ if [ -n "$_cams" ]; then
 		printf '      底尺寸: %s mm\n' "$(printf '%s' "$_ps" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		printf '      像素  : %s\n' "$(printf '%s' "$_px" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 		[ -n "$_iso" ] && printf '      ISO   : %s\n' "$(printf '%s' "$_iso" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-		# sensor 型号三级来源，按可信度排：
+		# sensor 型号四级来源，按可信度排：
 		#   ① 用户手工填的（config/sensor-manual.list，明确知道，最可信）
-		#   ② 主摄走机型注册表，其余走 tuning 表的典型角色
-		#   ③ 都没有就按底尺寸反推（下面 else 分支）
+		#   ② 小米模块清单属性（persist.vendor.camera.mi.module.info，
+		#      厂商自己写的角色=型号表，小米机型能一次给全，最准）
+		#   ③ 主摄走机型注册表，其余走 tuning 表的典型角色
+		#   ④ 都没有就按底尺寸反推（下面 else 分支）
 		_sm="$(xc_sensor_manual "$_id" 2>/dev/null)"
 		_src="手工指定"
+		[ -n "$_sm" ] || {
+			_src="厂商模块清单"
+			_sm="$(xc_mi_sensor_of_role "$_role" "$_face" 2>/dev/null)"
+		}
 		[ -n "$_sm" ] || {
 			_src=""
 			case "$_role" in

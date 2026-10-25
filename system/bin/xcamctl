@@ -1593,6 +1593,8 @@ xc_cmd_cams() {
 		xc_err "拿不到 Camera2 参数（dumpsys 不可用或被限制）"
 		return 1
 	fi
+	# 角色映射取一次给下面循环用（每颗都调一次等于重跑好几遍 dumpsys）
+	_rmap="$(xc_cam_role_map 2>/dev/null)"
 	printf '  %-4s %-6s %-10s %-10s %-12s %-11s %s\n' \
 	       "ID" "位置" "光圈" "焦距" "sensor尺寸" "像素阵列" "硬件等级"
 	printf '%s\n' "$_cams" | while IFS='|' read -r _id _face _ap _fl _psz _px _iso _lvl; do
@@ -1606,6 +1608,16 @@ xc_cmd_cams() {
 		_sman="$(xc_sensor_manual "$_id" 2>/dev/null)"
 		if [ -n "$_sman" ]; then
 			printf '       └ sensor: %s  %s（手工指定）\n' "$_sman" "$(xc_sensor_desc "$_sman" 2>/dev/null)"
+			continue
+		fi
+		# 厂商模块清单属性（小米机型，persist.vendor.camera.mi.module.info）。
+		# 这是厂商自己写的角色=型号表，比按底尺寸反推确定得多：
+		# 反推会因为多颗 sensor 尺寸相同而给出四五个候选，这里直接给唯一答案。
+		_role="$(printf '%s\n' "$_rmap" | awk -F'|' -v i="$_id" '$1==i{print $2; exit}')"
+		_mimod=""
+		[ -n "$_role" ] && _mimod="$(xc_mi_sensor_of_role "$_role" "$_face" 2>/dev/null)"
+		if [ -n "$_mimod" ]; then
+			printf '       └ sensor: %s  %s（厂商模块清单）\n' "$_mimod" "$(xc_sensor_desc "$_mimod" 2>/dev/null)"
 			continue
 		fi
 		# sensor 型号：读不到就按底尺寸反推候选。
@@ -1667,8 +1679,9 @@ xc_cmd_cams() {
 			fi
 		fi
 	fi
-	printf '    注：具体型号来自厂商标定文件名；标「按底尺寸反推」的是拿真实读数\n'
-	printf '        比对公开规格得到的候选（可能有多颗规格相同）。\n'
+	printf '    注：型号来源按可信度排：厂商模块清单（厂商自己写的角色=型号表）>\n'
+	printf '        厂商标定文件名 > 按底尺寸反推。标「按底尺寸反推」的是拿真实\n'
+	printf '        读数比对公开规格得到的候选（可能有多颗规格相同）。\n'
 	printf '        角色对照关系看上面的「角色」列（那个走 Camera2，有依据）。\n'
 	_ts="$(xc_tuning_sensors 2>/dev/null)"
 	if [ -n "$_ts" ]; then

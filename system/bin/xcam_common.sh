@@ -531,6 +531,7 @@ fuxi,mondrian,redwood|Xiaomi 13|sm8550|qcom-8gen2|flagship|IMX800|骁龙8Gen2；
 nuwa|Xiaomi 13 Pro|sm8550|qcom-8gen2|flagship|IMX989|骁龙8Gen2，1英寸大底
 ishtar|Xiaomi 13 Lite|sm8550|qcom-8gen2|midrange|IMX766|骁龙8Gen2 轻薄机型
 socrates|Redmi K60 Pro|sm8550|qcom-8gen2|flagship|IMX800|骁龙8Gen2
+corot|REDMI K60 Ultra|mt6985|mtk-d9200|flagship|IMX800|天玑9200+；联发科平台，厂商 tuning 表闭源，模块只做降 HAL 开销与诊断留证，改不了噪点影调色彩
 houji,duchamp,aurora|Xiaomi 14|sm8650|qcom-8gen3|flagship|OV50H|骁龙8Gen3；默认策略已成熟，改差比改好容易，建议只开零风险项
 shennong|Xiaomi 14 Pro|sm8650|qcom-8gen3|flagship|OV50H|骁龙8Gen3
 manet|Redmi K70 Pro|sm8650|qcom-8gen3|flagship|OV50E|骁龙8Gen3
@@ -704,7 +705,7 @@ xc_chip_name() {
 		msm8998)                                   printf '骁龙 835' ;;
 		sdm845)                                    printf '骁龙 845' ;;
 		mt6989)                                    printf '天玑 9300' ;;
-		mt6985)                                    printf '天玑 9200' ;;
+		mt6985)                                    printf '天玑 9200 / 9200+' ;;
 		mt6983)                                    printf '天玑 9000 / 9000+' ;;
 		mt6895)                                    printf '天玑 8100' ;;
 		mt6893)                                    printf '天玑 1200' ;;
@@ -867,8 +868,84 @@ xc_camera_count() {
 	xc_camera_count_logical
 }
 
+# 小米自有的模块清单属性，形如：
+#   persist.vendor.camera.mi.module.info    = back_main=imx800;back_ultra=imx355;
+#   persist.vendor.camera.mi.module.infoext = front_main=imx596;back_macro=gc02m1;
+# 格式为「角色=型号;」循环，末尾带分号。
+# 这是目前唯一能在联发科机型上稳定拿到全部 sensor 型号的来源
+# （实测 REDMI K60 Ultra / corot：dumpsys 与 logcat 全文零型号命中，
+#   而这两条属性一次给全四颗）。非小米机型不会有这两条属性，返回空即可。
+# 输出每行「型号<TAB>角色」，角色保留原样（back_main / front_main …），
+# 由调用方决定怎么呈现。
+xc_mi_sensor_map() {
+	_e1="$(getprop persist.vendor.camera.mi.module.info 2>/dev/null)"
+	_e2="$(getprop persist.vendor.camera.mi.module.infoext 2>/dev/null)"
+	_all="$_e1 $_e2"
+	case "$_all" in
+		*"="*) ;;
+		*) return 1 ;;
+	esac
+	# 空格换成 ; 再按 ; 切，角色与型号按第一个 = 切
+	printf '%s\n' "$_all" | tr ' ' ';' | tr ';' '\n' | awk -F= '
+		$1 != "" && $2 != "" {
+			role = $1
+			mod  = $2
+			gsub(/^[ \t]+|[ \t]+$/, "", role)
+			gsub(/^[ \t]+|[ \t]+$/, "", mod)
+			if (role != "" && mod != "") printf "%s\t%s\n", mod, role
+		}'
+}
+
+# 按模块角色表 + 我们判出的角色/朝向，取这一颗的 sensor 型号。
+#   $1 = 我们判出的角色（主摄 / 超广角 / 长焦 / 前置 / 微距（辅助） / 副摄…）
+#   $2 = facing（back / front）
+# 厂商角色名与我们的角色名对不上时（例如它只写 back_main），
+# 按前缀语义匹配：back_main->主摄、back_ultra->超广角、back_tele*->长焦、
+# back_macro->微距、front_*->前置。匹配不到返回空，绝不乱猜。
+xc_mi_sensor_of_role() {
+	_want="$1"
+	_face="$(printf '%s' "$2" | tr 'A-Z' 'a-z')"
+	_map="$(xc_mi_sensor_map 2>/dev/null)"
+	[ -n "$_map" ] || return 1
+	printf '%s\n' "$_map" | awk -F'\t' -v w="$_want" -v fc="$_face" '
+		BEGIN {
+			# 我们的角色 -> 厂商后缀可能用的词
+			if (w == "主摄")                 want = "main"
+			else if (w == "超广角")          want = "ultra"
+			else if (w ~ /^长焦/)            want = "tele"
+			else if (w ~ /微距/)             want = "macro"
+			else if (w == "前置")            want = "front"
+			else if (w ~ /副摄/)             want = "aux"
+			else                             want = ""
+		}
+		{
+			role = tolower($2)
+			# 朝向必须一致：前半段是 back_ 还是 front_
+			if (fc == "front" && role !~ /^front/) next
+			if (fc == "back"  && role !~ /^back/)  next
+			if (want == "") next
+			if (want == "front") { if (role ~ /^front/) { print $1; exit } next }
+			# back_main 是最强匹配，优先
+			if (want == "main" && role == "back_main") { print $1; exit }
+			if (index(role, want) > 0) { print $1; exit }
+		}'
+}
+
 xc_sensor_all() {
 	_out=""
+	# ⓪ 小米模块清单属性（联发科机型唯一完整的来源，放最前面）
+	#    拿到型号后统一走 xc_sensor_strip_prefix 归一化，与其它来源同格式。
+	_mi="$(xc_mi_sensor_map 2>/dev/null | cut -f1)"
+	if [ -n "$_mi" ]; then
+		for _s in $_mi; do
+			_s="$(xc_sensor_strip_prefix "$_s")"
+			[ -n "$_s" ] || continue
+			case "$_out" in
+				*"|$_s|"*) ;;
+				*) _out="$_out|$_s|" ;;
+			esac
+		done
+	fi
 	# ① 厂商 tuning 表（高通机型最可靠，且能一次给出多颗）
 	_ts="$(xc_tuning_sensors 2>/dev/null)"
 	if [ -n "$_ts" ]; then

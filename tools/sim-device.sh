@@ -39,9 +39,14 @@ CMD="$*"
 FX="$SRC/test/fixtures/device"
 [ -d "$FX" ] || { echo "缺少 $FX（设备 fixture 目录）"; exit 1; }
 
-case "$DEV" in
-	polaris|xaga|dada) ;;
-	"")
+# 机型名单不写死 —— 只要 test/fixtures/device/<名字>/ 目录存在就能用。
+# 以前这里是 polaris|xaga|dada 三个固定值，新加 fixture 还得回来改脚本，
+# 忘了改就报"未知机型"，白费一轮。
+if [ -n "$DEV" ] && [ ! -d "$FX/$DEV" ]; then
+	echo "未知机型: $DEV（$FX 下没有这个目录）"
+	exit 1
+fi
+if [ -z "$DEV" ]; then
 		echo "用法: sh tools/sim-device.sh <机型> <命令...>"
 		echo ""
 		echo "可用机型:"
@@ -53,9 +58,7 @@ case "$DEV" in
 		echo ""
 		echo "特殊命令: suite = 一次跑完 cams/status/resolve/check/night/action"
 		exit 0
-		;;
-	*) echo "未知机型: $DEV"; exit 1 ;;
-esac
+fi
 
 DF="$FX/$DEV"
 [ -d "$DF" ] || { echo "缺 fixture: $DF"; exit 1; }
@@ -120,6 +123,13 @@ case "\$1" in
   ro.product.device) printf '%s\n' "$_code" ;;
   ro.board.platform) printf '%s\n' "$_plat" ;;
   ro.build.version.sdk) printf '%s\n' "$_sdk" ;;
+  # 厂商模块清单属性（小米自家写的 sensor 角色=型号表）。
+  # fixture 里放了 props-mi-module-info 文件就照原样吐出来，
+  # 没有则返回空 —— 与真机上非小米机型的行为一致。
+  persist.vendor.camera.mi.module.info)
+    cat "${XC_FX}/props-mi-module-info" 2>/dev/null ;;
+  persist.vendor.camera.mi.module.infoext)
+    cat "${XC_FX}/props-mi-module-infoext" 2>/dev/null ;;
   # 系统版本（fixture 里没有就退回 Android 版本号）
   ro.mi.os.version.name) cat "${XC_FX}/osver" 2>/dev/null ;;
   ro.build.version.release) cat "${XC_FX}/android" 2>/dev/null ;;

@@ -82,6 +82,46 @@ ck "拒缺参数" "$_o" "rc=1"
 _o="$(run_sim 'awk "/^[[:space:]]*#/{next} /^[[:space:]]*$/{next}" "$MODDIR/config/sensor-manual.list" | grep -c . || true')"
 ck "注释不算数据" "$_o" "0"
 
+# ⑪ 厂商模块清单属性：格式解析要对
+#    这两条属性（persist.vendor.camera.mi.module.info / infoext）是小米自家
+#    写的"角色=型号;"表。实测联发科机型上 dumpsys 与 logcat 全文零型号命中，
+#    而这两条属性一次给全四颗 —— 是目前 MTK 上唯一稳定的型号来源。
+#    格式解析错一位就会报出错的型号，比不显示更糟，所以逐字段验。
+_o="$(sh tools/sim-device.sh corot 'getprop persist.vendor.camera.mi.module.info')"
+ck "清单属性可读" "$_o" "back_main=imx800;back_ultra=imx355;"
+
+_o="$(sh tools/sim-device.sh corot '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_map 2>/dev/null | grep -c .')"
+ck "解析出四条" "$_o" "4"
+
+_o="$(sh tools/sim-device.sh corot '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_map 2>/dev/null | awk -F"\t" "\$2==\"back_main\"{print \$1}"')"
+ck "主摄型号" "$_o" "imx800"
+
+_o="$(sh tools/sim-device.sh corot '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_of_role 超广角 back 2>/dev/null')"
+ck "按角色取超广角" "$_o" "imx355"
+
+_o="$(sh tools/sim-device.sh corot '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_of_role 前置 front 2>/dev/null')"
+ck "按角色取前置" "$_o" "imx596"
+
+# 没有长焦的机型，问长焦必须返回空 —— 不能拿别的凑
+_o="$(sh tools/sim-device.sh corot '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_of_role 长焦 back 2>/dev/null')"
+ck "无长焦时返回空" "$_o" ""
+
+# 非小米机型没有这两条属性，不能报假型号
+_o="$(sh tools/sim-device.sh polaris '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	xc_mi_sensor_map 2>/dev/null | grep -c . || true')"
+ck "非小米机型不报假" "$_o" "0"
+
 echo ""
 echo "  通过: $PN   失败: $FN"
 [ "$FN" -eq 0 ] || exit 1

@@ -72,6 +72,34 @@ prop-if-exists|persist.vendor.mtk.camera.log_level|1
 prop-if-exists|vendor.debug.camera.ulog.mode|0
 prop-if-exists|vendor.debug.camera.olog.mode|0
 
+# ---- ①b MTK 3A 库自身的日志开关 ----
+# 键名不是猜的：从 MTK 3A 库的二进制里挖出来的（lib3a.ae.so / libaaa_ltm.so
+# / lib3a.awb.core.so 等，逐个键确认过在哪个库里）。这些都是 property_get
+# 读取的运行时开关，二进制里没有默认值，所以只在键已存在时才写。
+# 关掉它们减的是日志字符串拼接与写盘，不动任何成像参数。
+prop-if-exists|vendor.debug.ae.log.enable|0
+prop-if-exists|vendor.debug.ae.log.level|0
+prop-if-exists|vendor.debug.ae_alg.log.level|0
+prop-if-exists|vendor.debug.af.log.enable|0
+prop-if-exists|vendor.debug.af_alg.log.level|0
+prop-if-exists|vendor.debug.awb.cs.log.enable|0
+prop-if-exists|vendor.debug.awb.sa.log.enable|0
+prop-if-exists|vendor.debug.awb_alg.log.level|0
+prop-if-exists|vendor.debug.stat.log.enable|0
+prop-if-exists|vendor.debug.ltm.log.enable|0
+prop-if-exists|vendor.debug.ltm.smth.log.enable|0
+prop-if-exists|vendor.debug.toneutil.log.enable|0
+prop-if-exists|vendor.debug.hlr.log.level|0
+
+# ---- ①c MTK 3A 的 dump 转储开关 ----
+# 调试转储会把每帧的中间数据写到 /data/vendor/cam_ulog，白占空间和 IO。
+# 只有排查问题才需要打开。
+prop-if-exists|vendor.debug.ae.dump.enable|0
+prop-if-exists|vendor.debug.ae.if.dump.enable|0
+prop-if-exists|vendor.debug.af.dumpdata|0
+prop-if-exists|vendor.debug.ltm.dump.enable|0
+prop-if-exists|vendor.awb.debug.dump.enable|0
+
 # ---- ① CamX 日志详细度（文件键）----
 # 出厂配置里 overrideLogLevels=7，是最高详细度。
 # 改成 1 只留错误级，日志写盘量显著下降 —— 这是纯 IO 开销，不影响成像。
