@@ -1,6 +1,6 @@
 id=xcam_no_slack
 name=相机不摆烂
-version=v1.0.4
-versionCode=10004
+version=v1.0.6
+versionCode=10006
 author=SakuraTears
 description=不让厂商的省电策略拖累相机：保住多帧合成、降低 HAL 开销、稳定优先｜默认零风险可一键回滚，所有改动可精确撤销

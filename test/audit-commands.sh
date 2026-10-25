@@ -25,7 +25,7 @@ cp "$SRC/config/"*.list "$T/mod/config/" 2>/dev/null
 cp "$SRC/config/xcam.conf" "$T/mod/config/" 2>/dev/null
 cp -r "$SRC/profiles/." "$T/mod/profiles/" 2>/dev/null
 cp "$SRC/system/bin/"* "$T/mod/system/bin/" 2>/dev/null
-printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.5\n' > "$T/mod/module.prop"
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.6\n' > "$T/mod/module.prop"
 
 # 真机实测的 dumpsys（5 个逻辑 ID / 3 颗物理摄像头）
 cp "$SRC/test/fixtures/dumpsys-android10.txt" "$T/mod/run/fake.txt" 2>/dev/null
@@ -328,6 +328,36 @@ else
 fi
 
 rm -rf "$_ft" 2>/dev/null
+
+# ---------------------------------------------------------------------------
+# 档位列表必须把「有料的」和「只挂继承链的空壳」分开
+#
+# 为什么必须自动查：31 个档位里有 18 个世代基底一条指令都没有，
+# 原先跟真能用的档位混在一列里打出来，用户分不清点哪个有反应 ——
+# 实测他自己也提过这个问题。
+# ---------------------------------------------------------------------------
+_pf="$(MODDIR="$T/mod" sh "$SRC/system/bin/xcamctl" profiles 2>/dev/null)"
+case "$_pf" in
+	*世代基底*) ok "档位列表区分了世代基底（不跟可用档位混排）" ;;
+	*) bad "档位列表没区分世代基底，31 个档位会混在一列里" ;;
+esac
+# 说明不能是档位名自己重复自己（night-multiframe 的 README 首行曾是「night-multiframe —— 实验档位」）
+_dup_desc=""
+for _d in "$SRC"/profiles/*/; do
+	[ -d "$_d" ] || continue
+	_n="${_d%/}"; _n="${_n##*/}"
+	for _rf in "$_d/README" "$_d/overrides.list"; do
+		[ -f "$_rf" ] || continue
+		_f1="$(head -n 1 "$_rf" | sed 's/^[[:space:]]*#*[[:space:]]*//' | tr -d '\r')"
+		case "$_f1" in "$_n ——"*|"$_n -"*|"$_n "*) _dup_desc="$_dup_desc $_n(${_rf##*/})" ;; esac
+		break
+	done
+done
+if [ -z "$_dup_desc" ]; then
+	ok "档位说明不是名字自己重复"
+else
+	bad "档位说明是名字自重复：$_dup_desc（列表里会打出「xxx —— xxx」）"
+fi
 
 printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && exit 0

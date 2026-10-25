@@ -191,13 +191,47 @@ xc_cmd_status() {
 
 xc_cmd_profiles() {
 	printf '内置 profile：\n'
+	# 先分两趟：有自有条目的排前面，只有注释的空壳排后面。
+	# 为什么分开：31 个档位里 18 个是「只挂继承链、一条指令都没有」的世代基底，
+	# 跟真正点下去有动作的档位混在一起列，用户会以为点了有反应。
+	_xc_own=""; _xc_shell=""
 	for _p in "$MODDIR"/profiles/*/; do
 		[ -d "$_p" ] || continue
-		_name="$(basename "$_p")"
-		_mark=" "
-		[ "$_name" = "$(cat "$XC_MODSTATE" 2>/dev/null)" ] && _mark="*"
-		printf '  %s %-22s %s\n' "$_mark" "$_name" "$(head -n 1 "$_p/README" 2>/dev/null || head -n 1 "$_p/overrides.list" 2>/dev/null | sed 's/^# *//')"
+		_name="${_p%/}"; _name="${_name##*/}"
+		_n="$(grep -vcE '^[[:space:]]*(#|$)' "$_p/overrides.list" 2>/dev/null)"
+		case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+		if [ "$_n" -gt 0 ]; then
+			_xc_own="$_xc_own $_name"
+		else
+			_xc_shell="$_xc_shell $_name"
+		fi
 	done
+
+	_xc_show() {
+		_p="$1"
+		_mark=" "
+		[ "$_p" = "$(cat "$XC_MODSTATE" 2>/dev/null)" ] && _mark="*"
+		# 说明取 README 首行；没有 README 就取 overrides.list 里第一条真注释。
+		# 不能直接 head -n 1 overrides.list —— 那是档位名标题，
+		# 打出来会变成「night-multiframe —— 实验档位」这种自己重复自己的说明。
+		_desc="$(head -n 1 "$MODDIR/profiles/$_p/README" 2>/dev/null)"
+		if [ -z "$_desc" ]; then
+			_desc="$(grep -m1 -E '^[[:space:]]*#' "$MODDIR/profiles/$_p/overrides.list" 2>/dev/null | sed 's/^[[:space:]]*#[[:space:]]*//')"
+		fi
+		[ -z "$_desc" ] && _desc="（无说明）"
+		printf '  %s %-22s %s\n' "$_mark" "$_p" "$_desc"
+	}
+
+	for _n in $_xc_own; do _xc_show "$_n"; done
+
+	if [ -n "$_xc_shell" ]; then
+		_sn=0
+		for _n in $_xc_shell; do _sn=$((_sn + 1)); done
+		printf '\n  以下 %s 个是世代基底，本身没有指令，只负责把本机对到正确的继承链。\n' "$_sn"
+		printf '  不用手动开，xcamctl auto 会自动选中对应世代。\n'
+		for _n in $_xc_shell; do _xc_show "$_n"; done
+	fi
+
 	printf '\n本机建议：%s\n' "$(xc_best_profile)"
 	printf '（* = 已应用）\n'
 }
