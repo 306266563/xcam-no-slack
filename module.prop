@@ -3,4 +3,4 @@ name=相机不摆烂
 version=v1.0.6
 versionCode=10006
 author=SakuraTears
-description=不让厂商的省电策略拖累相机：保住多帧合成、降低 HAL 开销、稳定优先｜默认零风险可一键回滚，所有改动可精确撤销
+description=把主摄从单帧硬扛抬回多帧合成，暗光噪点减半。五档可开：快门即点即拍、HAL 日志转储全关、夜景多帧、稳帧率、放宽降频
