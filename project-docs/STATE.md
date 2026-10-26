@@ -100,7 +100,7 @@ xcam-camera/
 出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
 
 ```sh
-pwsh test/run-gates.ps1          # 完整模式，本机实测 856 秒（22 道，并发 4）
+pwsh test/run-gates.ps1          # 完整模式，本机实测 872 秒（22 道，并发 4；串行 1033 秒）
 pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒（改完代码先跑这个）
 ```
 
