@@ -494,8 +494,7 @@ xc_has_cmd() { command -v "$1" >/dev/null 2>&1; }
 # ---------------------------------------------------------------------------
 # 机型注册表
 #
-# 为什么需要它：光按 SoC 世代选档只能给泛化参数。要"按机型给最合适的参数"，
-# 前提是先认出这是哪台机器。
+# 按机型选档要先认出是哪台机器：光按 SoC 世代只能给泛化参数。
 #
 # 字段：代号|机型名|平台|SoC世代|档次|主摄sensor|备注
 #   · 平台串用同一列，便于按平台聚合
@@ -536,14 +535,14 @@ ingres|Redmi K50 Gaming|sm8450|qcom-8gen1|flagship|IMX686|骁龙8Gen1，游戏�
 mayfly|Xiaomi 12S|sm8475|qcom-8gen1|flagship|IMX707|骁龙8+ Gen1（sm8475）。与8 Gen 1 同世代档；这一代换了台积电工艺，发热明显改善，性能余量比8 Gen1 更足，多帧相关项收益相对更好
 diting|Xiaomi 12S Pro|sm8475|qcom-8gen1|flagship|IMX707|骁龙8+ Gen1（sm8475）
 unicorn|Xiaomi 12S Ultra|sm8475|qcom-8gen1|flagship|IMX989|骁龙8+ Gen1（sm8475），1英寸大底。厂商默认策略已很激进，建议只调确认有问题的项
-thor|Xiaomi 12 Pro 天玑版|mt6983|mtk-d9000|flagship|IMX707|天玑9000+。联发科平台，画质参数闭源改不了，模块只做诊断与降开销
+thor|Xiaomi 12 Pro 天玑版|mt6983|mtk-d9000|flagship|IMX707|天玑9000+。联发科平台，参数表能读不能改，模块只做诊断与降开销
 yuechu|Redmi K50 Ultra / K50 至尊版|sm8475|qcom-8gen1|flagship|S5KHM6|骁龙8+ Gen1（sm8475）
 ziyi|Xiaomi Civi 2|sm8475|qcom-8gen1|midrange|IMX766|骁龙8+ Gen1（sm8475）轻薄机型
 fuxi,mondrian,redwood|Xiaomi 13|sm8550|qcom-8gen2|flagship|IMX800|骁龙8Gen2；大底+厂商激进默认策略，改动收益递减，只调确认有问题的项
 nuwa|Xiaomi 13 Pro|sm8550|qcom-8gen2|flagship|IMX989|骁龙8Gen2，1英寸大底
 ishtar|Xiaomi 13 Lite|sm8550|qcom-8gen2|midrange|IMX766|骁龙8Gen2 轻薄机型
 socrates|Redmi K60 Pro|sm8550|qcom-8gen2|flagship|IMX800|骁龙8Gen2
-corot|REDMI K60 Ultra|mt6985|mtk-d9200|flagship|IMX800|天玑9200+；联发科平台，厂商 tuning 表闭源，模块只做降 HAL 开销与诊断留证，改不了噪点影调色彩
+corot|REDMI K60 Ultra|mt6985|mtk-d9200|flagship|IMX800|天玑9200+；联发科平台，厂商 tuning 表能读不能改，模块只做降 HAL 开销与诊断留证
 houji,duchamp,aurora|Xiaomi 14|sm8650|qcom-8gen3|flagship|OV50H|骁龙8Gen3；默认策略已成熟，改差比改好容易，建议只开零风险项
 shennong|Xiaomi 14 Pro|sm8650|qcom-8gen3|flagship|OV50H|骁龙8Gen3
 manet|Redmi K70 Pro|sm8650|qcom-8gen3|flagship|OV50E|骁龙8Gen3
@@ -554,7 +553,7 @@ miro|Redmi K80 Pro|sm8750|qcom-8elite|flagship|OV50E|骁龙8至尊版
 pudding,nezha|Xiaomi 17|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5（SM8850-AC，SoC代号canoe/kaanapali）；⚠ 本世代尚无实地验证的参数，先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论
 pandora|Xiaomi 17 Pro|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
 popsicle|Xiaomi 17 Pro Max|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
-xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；走联发科Imagiq链（非CamX），dwp参数表闭源，画质参数改不了，本模块在此机型只提供诊断留证。注：本机型有两个版本且主摄不同 —— Note 11T Pro 是 64MP（S5KGW1），Pro+ 是 108MP（S5KHM2）；此处填销量更大的 Pro，实际以底尺寸反推为准
+xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；走联发科Imagiq链（非CamX），dwp 参数表能读不能改，本模块在此机型只提供诊断留证。注：本机型有两个版本且主摄不同 —— Note 11T Pro 是 64MP（S5KGW1），Pro+ 是 108MP（S5KHM2）；此处填销量更大的 Pro，实际以底尺寸反推为准
 EOF
 }
 
@@ -571,7 +570,7 @@ EOF
 xc_iq_capability() {
 	case "$1" in
 		qcom)   printf '0' ;;   # 高通 CamX：有文本 override 机制，能改策略
-		mtk)    printf '1' ;;   # 联发科：dwp 参数表闭源，只能属性 + 诊断
+		mtk)    printf '1' ;;   # 联发科：参数表能读不能改，只能属性 + 诊断
 		exynos) printf '1' ;;
 		*)      printf '2' ;;   # 平台都认不出来就别承诺任何东西
 	esac
@@ -681,9 +680,8 @@ xc_patch_thermal() {
 # ---------------------------------------------------------------------------
 # thermal 抬高量记账：同一个文件一轮应用里只按最大的那个值生效
 #
-# 为什么需要：perf-thermal 抬 4 度、video-stable 抬 6 度。两个档位一起被应用时，
-# 同一个 set_point 被抬两次就是 10 度 —— 撞上 55 度上限后实际结果
-# 跟只开大的那档完全不同，用户看机身温度会莫名其妙。
+# 同一轮应用里同一个 set_point 只按最大的抬高量生效：perf-thermal 抬 4 度、
+# video-stable 抬 6 度，叠加变 10 度，撞上 55 度上限后结果跟只开大的那档完全不同。
 #
 # 关键点：不能"先抬 4 度、再补 2 度就等价于一次抬 6 度"。
 #   set_point 52000 + 4000 = 56000 > 55000 上限 → 4 度那次跳过这一格；
@@ -836,7 +834,7 @@ xc_chip_name() {
 xc_iq_capability_text() {
 	case "$(xc_iq_capability "$1")" in
 		0) printf '可改变成像策略（高通 CamX 有文本调参机制）' ;;
-		1) printf '无法改变成像策略（联发科 dwp 参数表闭源，无公开 override 机制）' ;;
+		1) printf '无法改变成像策略（联发科参数表能读不能改，无公开 override 机制）' ;;
 		*) printf '平台未识别，无法判断画质可调性' ;;
 	esac
 }
@@ -844,9 +842,8 @@ xc_iq_capability_text() {
 # ---------------------------------------------------------------------------
 # 本机能开哪些档位（安装引导与操作按钮共用这一份判断）
 #
-# 为什么需要：刷完之后用户看到的是一堆命令，没有任何一句"我这台机器
-# 到底能开什么"。档位有 30 个，绝大多数跟平台无关（写了也会被跳过），
-# 真正的分歧只有平台这一条：高通能改成像策略，联发科只能降开销和留证。
+# 档位有 30 个，绝大部分跟平台无关（写了也会被跳过）；真正的分歧只有一条：
+# 高通能改成像策略，联发科只能降开销与留证。安装引导与操作按钮共用这份判断。
 #
 # 输出每行一个：档位名|一句话收益
 # 调用方自己决定怎么排版，这里只管"有哪些、什么意思"。
@@ -1486,9 +1483,8 @@ xc_sensor_guess() {
 # ---------------------------------------------------------------------------
 # 手工指定的 sensor 型号
 #
-# 为什么需要：联发科机型不把 sensor 型号放在任何可读位置 ——
-# dumpsys、camera_config.xml、sysfs、注册表四条路实测全空。
-# 这时硬件规格只能按底尺寸反推，多颗同规格就列一堆候选。
+# 联发科机型不把 sensor 型号放在任何可读位置：dumpsys、camera_config.xml、
+# sysfs、注册表四条路实测全空。硬件规格只能按底尺寸反推，多颗同规格就列一堆候选。
 # 让用户填一次，比反复解释"识别不出"有用。
 #
 # 空表等于什么都不改，所以对能自动识别的机型没有影响。
@@ -1602,7 +1598,7 @@ xc_sensor_manual_list() {
 # ---------------------------------------------------------------------------
 # Morpho 低光配置的运行时自动发现（这是让档位能通用的关键）
 #
-# 为什么需要它：原本的 night-multiframe 档位把三件事写死了 ——
+# 路径、标签、数值都不该写死（night-multiframe 原来把这三样写死了）：
 #   路径  /vendor/lib/camera/components/etc/morpho_lowlight4.0.xml
 #   标签  mergenumber / y_nr_level
 #   数值  2 / 3
@@ -1992,10 +1988,9 @@ xc_sensor_role() {
 }
 # 列出全部同族 morpho 配置文件（不只 4.0，也不只主文件）。
 #
-# 为什么需要：不同机型/不同 Morpho 版本的文件名不一样 ——
-# 实测 MIX 2S 上是 morpho_lowlight4.0.xml（外加 adrc_high 两份），
-# 别的机型可能是 5.0、或别的命名。把文件名写死 = 只对一台机器有效。
-# 所以这里用通配符发现，而不是假设。
+# 文件名因机型和 Morpho 版本而异，写死只对一台机器有效：MIX 2S 是
+# morpho_lowlight4.0.xml（外加 adrc_high 两份），别的机型可能是 5.0 或另起名字。
+# 所以用通配符发现，不做假设。
 # 输出：一行一个完整路径。
 xc_morpho_find_all() {
 	for _d in /vendor/lib/camera/components/etc \
@@ -2605,7 +2600,7 @@ xc_setprop() {
 # ---------------------------------------------------------------------------
 # xc_setprop_if_exists —— 只有该属性在本机已存在时才写它
 #
-# 为什么需要这个（专为 MTK 设计）：
+# 专为 MTK 设计：
 #   高通侧我们能靠公开文档确认 camxoverridesettings.txt 里有哪些键；
 #   但 MTK 侧没有公开的键名清单 —— persist.vendor.mtk.camera.* 这一族
 #   只有 MTK 内部文档才有，且随平台/固件变化。
@@ -2633,7 +2628,7 @@ xc_setprop_if_exists() {
 # ---------------------------------------------------------------------------
 # xc_setprop_soft —— 属性不存在也写入，但只写内存
 #
-# 为什么需要它（真实已知问题）
+# 属性不存在也要写入（只写内存）——这是实测逼出来的：
 #   早先 safe-runtime 档位 14 条属性全用 prop-if-exists，结果在 MIX 2S 上
 #   一条都没生效，操作按钮显示"已注入属性 0 条"。原因：
 #   persist.vendor.camera.* 这一族是相机 HAL 自己读取的运行时配置，

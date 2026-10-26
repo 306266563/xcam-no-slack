@@ -138,7 +138,7 @@ xc_cmd_status() {
 		*)    printf '风险等级   : %s\n' "$_rl" ;;
 	esac
 	if [ "$(xc_iq_capability "$(xc_platform)")" = "1" ]; then
-		printf '             ℹ 本平台相机链的参数表是闭源二进制，模块只能做\n'
+		printf '             ℹ 本平台相机链的参数表能读不能改，模块只能做\n'
 		printf '               属性注入 + 诊断留证。要减少噪点/改善泛白，请走\n'
 		printf '               厂商相机 + 专业模式手动控曝光（跑 xcamctl check 看步骤）\n'
 	fi
@@ -998,8 +998,8 @@ xc_cmd_check() {
 			printf '  → 本机改不了成像策略，请先接受这个前提，再看下面的建议：\n'
 			printf '    · 模块在你这台机器上的价值是：诊断留证、版本监控、\n'
 			printf '      少一点 HAL 日志开销。不会有出片变化，这不是配置问题。\n'
-			printf '    · 为什么：本平台相机链的 tuning 参数表是闭源二进制，\n'
-			printf '      厂商没有提供公开的覆盖机制（这与高通 CamX 不同）。\n'
+			printf '    · 为什么：参数表能读出来，但按本机镜头标定、写回要过 dm-verity，\n'
+			printf '      厂商也没有提供公开的覆盖机制（这与高通 CamX 不同）。\n'
 			printf '    · 真正可能改善出片的做法（模块无法代劳）：\n'
 			printf '      a) 用厂商相机 App —— 第三方相机拿不到厂商降噪/色彩链\n'
 			printf '      b) 专业模式手动压 ISO + 延长快门 —— 物理上唯一有效的降噪手段\n'
@@ -1914,8 +1914,7 @@ xc_cmd_sensor() {
 
 # 展示 morpho 里每颗摄像头的 ISO 范围与当前帧数 —— 帮用户判断该填哪个 camera id
 #
-# 为什么需要：morpho 的 camera id 与 dumpsys 的 camera id 可能不是同一套编号。
-# 判据是 ISO 范围：主摄感光能力最强、ISO 档位最宽（实测 MIX 2S 主摄
+# morpho 的 camera id 与 dumpsys 的可能不是同一套编号，判据是 ISO 范围：主摄感光能力最强、ISO 档位最宽（实测 MIX 2S 主摄
 # 300~12801，前摄只有 100~1600）。这是从实测得来的线索，不是猜。
 xc_show_morpho_cams() {
 	_s="$(xc_morpho_cam_summary 2>/dev/null)"

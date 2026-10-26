@@ -100,7 +100,7 @@ xcam-camera/
 出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
 
 ```sh
-pwsh test/run-gates.ps1          # 完整模式，本机实测 872 秒（22 道，并发 4；串行 1033 秒）
+pwsh test/run-gates.ps1          # 完整模式，本机实测 766~872 秒（22 道，并发 4；串行 1033 秒）
 pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒（改完代码先跑这个）
 ```
 
@@ -314,7 +314,7 @@ xcam-iso start|shoot|finish
 
 ```
 dist/
-├── 相机不摆烂-v1.1.2.zip               正式包（452.4 KB / 115 个文件）
+├── 相机不摆烂-v1.1.3.zip               正式包（452.2 KB / 115 个文件）
 └── 诊断包/统一验证.zip                  统一验证包（刷它做全项自检）
 ```
 

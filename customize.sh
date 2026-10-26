@@ -157,7 +157,7 @@ fi
 
 ui_print "画质可调性：$(xc_iq_capability_text "$_plat")"
 if [ "$(xc_iq_capability "$_plat")" = "1" ]; then
-	ui_print "  MTK 平台 tuning 参数闭源，模块仅提供诊断与降开销"
+	ui_print "  MTK 平台 tuning 参数表能读不能改，模块仅提供诊断与降开销"
 fi
 ui_print ""
 

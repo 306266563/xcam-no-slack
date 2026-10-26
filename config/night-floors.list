@@ -70,7 +70,7 @@ soc|qcom-8elite|2|-|推断厂商多帧/HDR 默认全开且帧数充足，可提�
 soc|qcom-8elite-gen5|-|-|不动新一代旗舰，尚无任何实地数据。宁可没效果，也不要拿旧世代结论套新硬件
 soc|qcom-8elite-gen6|-|-|不动同上
 
-# 联发科：画质参数在闭源 dwp 里，从外部改不了
+# 联发科：画质参数在 dwp 里，能读不能改
 soc|mtk-d6xxx|-|-|不动MTK 走 Imagiq/mtkcam，无 morpho 配置
 soc|mtk-d8xxx|-|-|不动同上
 soc|mtk-d9000|-|-|不动同上

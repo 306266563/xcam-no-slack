@@ -596,7 +596,7 @@ fi
 echo "--- 5. 结论 ---"
 case "$(xc_iq_capability "$(xc_platform 2>/dev/null)" 2>/dev/null)" in
 	1)
-		echo "  本平台（联发科）的 tuning 参数表闭源，模块无法改动多帧/曝光策略。"
+		echo "  本平台（联发科）的 tuning 参数表能读不能改，模块无法改动多帧/曝光策略。"
 		echo "  请完全依赖上面第 4 节的 ①②③④ —— 那才是你这台机器夜景的实际上限。"
 		;;
 	0)
