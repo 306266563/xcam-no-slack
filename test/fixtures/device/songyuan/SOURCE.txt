@@ -1,0 +1,29 @@
+数据来源：用户真机导出的 bugreport（bugreport-2026-10-26-155447.zip）。
+
+【dumpsys.txt】截取自 bugreport 主文件的 media.camera 服务段
+  （原文件 227 MB，第 1350253 行 DUMP OF SERVICE media.camera:
+   到第 1464701 行 DUMP OF SERVICE media.camera.proxy:）。
+  这一段包含 Number of camera devices: 9 以及每颗设备的完整 metadata。
+
+【属性】来自同一份 bugreport 的 props 段：
+  ro.product.brand      = Redmi
+  ro.product.model      = M098FE
+  ro.product.device     = songyuan
+  ro.product.marketname = REDMI K100 Pro Max
+  ro.board.platform     = canoe
+  ro.soc.model          = SM8850
+  ro.build.version.release = 17
+  ro.build.version.sdk     = 37
+
+【本机的 sensor 清单属性用的是十六进制代号】
+  persist.vendor.camera.mi.module.info    = back_main=0x9B;back_ultra=0x77;
+  persist.vendor.camera.mi.module.infoext = front_main=0x95;back_tele4x=0x88_ii;
+  代号是厂商内部编号，没有公开对照表；模块原样显示，不做猜测。
+
+【另一组属性是混淆过的路径】persist.vendor.camera.modulename0-3.info
+  每个字符 ASCII 减一（0 代表下划线，反引号代表斜杠）。解码后：
+    _odm_lib64_camera_com.qti.sensormodule.songyuan/wide/a.bin
+    _odm_lib64_camera_com.qti.sensormodule.songyuan/front/a.bin
+    _odm_lib64_camera_com.qti.sensormodule.songyuan/ultra/a.bin
+    _odm_lib64_camera_com.qti.sensormodule.songyuan/tele/a.bin
+  这组属性只是路径，不含型号，模块不依赖它。

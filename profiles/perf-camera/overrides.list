@@ -1,81 +1,37 @@
 # ============================================================================
-#  perf-camera —— 相机管线性能档位（间接提升成像）
+#  perf-camera —— 追求相机管线性能档
 #
-#  为什么"性能"能影响画质 —— 这是有物理链条的
+#  在 safe-runtime 之上，把相机 HAL 的性能档位调高。
+#  代价是耗电与发热增加，所以装机默认不开，属于可选的进取档。
 #
-#    多帧合成（夜景/MFNR/HDR）的本质是：连拍 N 张 → 对齐 → 合成 → 降噪。
-#    这条链对算力与吞吐敏感：
+#  性能为什么能影响画质：
+#    多帧合成（夜景 / MFNR / HDR）要连拍 N 张，对齐、合成、降噪。
+#    算力不够时帧率会抖，帧间位移变大，对齐失败就糊；
+#    更严重时掉帧，实际参与合成的帧数少于预设，降噪白做。
 #
-#      · 帧率不稳 → 多帧之间位移变大 → 对齐失败 → 合成分辨率下降（糊）
-#      · 掉帧     → 实际参与合成的帧数少于预设 → 降噪效果打折（噪点多）
-#      · 算力不足 → 算法被迫降级（如从多帧退化为单帧）
-#
-#    所以"让相机管线跑得更稳"不是玄学，它直接决定合成质量。
-#
-#  代价 —— 必须知道，所以这个档位默认不用
-#
-#    提高性能档位 = 更多功耗 + 更多发热。
-#    · 耗电增加（尤其长时间录像/夜景）
-#    · 机身更热；而过热会让处理管线降频，反而可能更差
-#
-#    所以它是"选择题"而不是"免费升级"：
-#      机型性能余量足（如 870/8 系）→ 收益小、发热也小，可开
-#      机型本来就热（如 888）        → 可能得不偿失，建议不开
-#      老机型算力紧张（如 845）      → 收益相对最明显，但也最容易热
-#
-#  和 safe-runtime 的关系
-#    safe-runtime 是"零风险、全机型通用"的底档，不含任何性能相关项。
-#    本档位在它之上追加性能项，属于可选的进取档。
-#    两项都不碰文件、不换库 —— 仍然没有变砖风险。
+#  代价，必须知道：
+#    提高性能档位就是更多功耗与更多发热。
+#      骁龙 870 / 8 系这类有余量的机型，收益小发热也小，可以开
+#      本来就热的机型（888 一类），过热会让管线降频，可能得不偿失
+#      老机型（845）收益相对明显，但也最容易热
 #
 #  用法：
-#    xcamctl apply perf-camera     # 启用
-#    xcamctl apply safe-runtime    # 换回零风险底档
-#    xcamctl rollback              # 全部撤销（属性立即恢复）
+#    xcamctl apply perf-camera    启用
+#    xcamctl apply safe-runtime   退回只写绝对安全的那些
+#    xcamctl rollback             全部撤销
 # ============================================================================
 
-# --- 1. 相机管线性能提示 --------------------------------------------------
-# 相机 HAL 在部分小米机型上会读取这类属性来决定性能档位。
-# 走 prop-if-exists：本机没有这个键就自动跳过，不会产生副作用。
-# 这正是"能触碰的那一点"——不改算法，但让算法有足够算力跑完。
-prop-set|persist.vendor.camera.perf.mode|1
-prop-set|persist.vendor.camera.performance.mode|1
-prop-set|persist.vendor.camera.highperf|1
-prop-set|vendor.camera.perf.level|2
-
-# --- 2. 降低 HAL 自身开销（与 safe-runtime 同源，这里再固定一次）----------
-# 关日志与调试统计：省下的 CPU/IO 直接让给合成管线。
-prop-set|persist.vendor.camera.logVerboseMask|0x0
-prop-set|persist.vendor.camera.logPerfInfoMask|0x0
-prop-set|persist.vendor.camera.logInfoMask|0x0
-prop-set|persist.vendor.camera.enableFPSLog|FALSE
-
-# --- 3. 多帧降噪 ----------------------------------------------------------
-# 性能档位配合多帧开启，才是"夜景更干净"的完整组合：
-# 有算力（上面） + 打开多帧（这里）。
-prop-set|persist.vendor.camera.overrideEnableMFNR|1
-
-# --- 4. 对焦链状态固定 ----------------------------------------------------
-prop-set|persist.vendor.camera.disablePDAF|0
-prop-set|persist.vendor.camera.af.depthfocus|1
-
-# --- 5. 清掉调试 dump（占用 IO 会直接拖慢多帧连拍）-----------------------
-prop-set|persist.vendor.camera.imageDumpMask|0x0
-prop-set|persist.vendor.camera.autoImageDump|0
-prop-set|persist.vendor.camera.offlineImageDumpOnly|0
-prop-set|persist.vendor.camera.reprocessDump|0
+# 相机 HAL 读这类属性决定性能档位。
+# 本机没有对应键时自动跳过，不会写进不存在的键。
+prop-if-exists|persist.vendor.camera.perf.mode|1
+prop-if-exists|persist.vendor.camera.performance.mode|1
+prop-if-exists|persist.vendor.camera.highperf|1
+prop-if-exists|vendor.camera.perf.level|2
 
 # ============================================================================
-#  本档位仍然不碰下面这些（它们才有策略风险）：
-#    · CPU/GPU 调频器（interactive/schedutil 的 min freq）—— 系统级，影响全局功耗
-#    · 温控阈值（thermal）—— 关掉温控可能让机器过热甚至损伤硬件
+#  本档位刻意不碰下面这些：
+#    · CPU / GPU 调频器（min freq）—— 系统级，影响全局功耗
+#    · 温控阈值 —— 由 perf-thermal 单独负责
 #    · camxoverridesettings 里的 usecase / sensor mode / HDR 开关
-#  需要这些时用世代档或机型档，并逐条验证。
-#
-#  想验证本档位有没有效果：
-#    1) xcamctl apply safe-runtime
-#    2) xcam-iso start perf-before   （固定 ISO/快门，连拍 3 组）
-#    3) xcamctl apply perf-camera
-#    4) xcam-iso start perf-after && xcam-iso compare perf-before perf-after
-#    重点看：暗部彩噪是否减少、连拍时是否有掉帧感、机身温度是否明显升高
+#  两项都不碰文件、不换库，没有变砖风险。
 # ============================================================================

@@ -106,7 +106,7 @@ xc_cmd_status() {
 	printf '启用状态   : %s\n' "$(xc_conf ENABLE true)"
 	printf '厂商       : %s\n' "$(xc_oem)"
 	printf '平台       : %s (%s)\n' "$(xc_platform)" "$(xc_soc_series)"
-	printf '机型       : %s %s\n' "$(getprop ro.product.brand 2>/dev/null)" "$(getprop ro.product.model 2>/dev/null)"
+	printf '机型       : %s\n' "$(xc_model_display)"
 	# 有值才拼，缺值不占位（"17 / API " 这种尾巴比不显示更糟）
 	_s_rel="$(getprop ro.build.version.release 2>/dev/null)"
 	_s_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
@@ -340,8 +340,7 @@ xc_cmd_resolve() {
 	# 31 个档位每个还调一次 basename。
 	# Git Bash 下每次进程 90ms 起步，真机上也要 3-5ms —— 都不该这么烧。
 	# 缓存成变量后输出一字不变，耗时降到 3 秒内。
-	_rv_brand="$(getprop ro.product.brand 2>/dev/null)"
-	_rv_model="$(getprop ro.product.model 2>/dev/null)"
+	_rv_model="$(xc_model_display)"
 	_rv_dev="$(getprop ro.product.device 2>/dev/null)"
 	_rv_plat="$(xc_platform)"
 	_rv_soc="$(xc_soc_series)"
@@ -354,7 +353,7 @@ xc_cmd_resolve() {
 	_rv_cands="$(xc_profile_candidates)"
 
 	printf '\n选档依据：本机是什么\n'
-	printf '  %-12s : %s %s\n' '机型' "$_rv_brand" "$_rv_model"
+	printf '  %-12s : %s\n' '机型' "$_rv_model"
 	printf '  %-12s : %s\n' '设备代号' "$_rv_dev"
 	printf '  %-12s : %s\n' '平台' "$_rv_plat"
 	printf '  %-12s : %s\n' 'SoC 世代' "$_rv_soc"
@@ -425,7 +424,7 @@ xc_cmd_resolve() {
 	printf '\n想改动参数时改哪里\n'
 	printf '  · 本机专属（推荐）：profiles/device-%s/overrides.list\n' "$_rv_dev"
 	printf '    填进真实条目后，它会自动成为最高优先级，且不再被当作空模板跳过。\n'
-	printf '  · 想影响同 SoC 所有机型：profiles/%s/overrides.list\n' "$_rv_soc"
+	printf '  · 想影响同 SoC 所有机型：profiles/soc-%s/overrides.list\n' "$_rv_soc"
 	printf '  · 改完执行：xcamctl apply %s\n\n' "$_rv_best"
 }
 
@@ -436,9 +435,16 @@ xc_cmd_apply() {
 	case "$_p" in
 		*/*|*..*) xc_err "非法 profile 名: $_p"; return 1 ;;
 	esac
+	# thermal 记账在每次 apply 开头清空：perf-thermal 与 video-stable 都会
+	# 抬同一个 set_point，靠这份账保证只按最大的那档生效，不叠加。
+	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
 	xc_apply_profile "$_p"
 	# 叠加用户打开的可选增强档
 	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
+	# thermal 记账统一落盘：同一文件只按最大的抬高量改一次，不叠加
+	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
+	# 两个 thermal 档都开着时说明白最终按哪档算，省得用户看着温度猜
+	command -v xc_thermal_summary >/dev/null 2>&1 && xc_thermal_summary
 }
 
 xc_cmd_rollback() { xc_rollback; }
@@ -578,13 +584,11 @@ xc_cmd_scan() {
 # ---------------------------------------------------------------------------
 # 相机相关的 sysfs / V4L2 节点探测（只读）
 #
-# 为什么要有这个：曾打算做一档"抬高 sensor 曝光/增益上限"，
-# 思路是往 sysfs 里写数字。查证后确认这条路走不通：
-#   · Android 相机的曝光/增益走 V4L2 ioctl，不是 sysfs 文件节点
-#   · shell 脚本发不了 ioctl
+# 曾打算做一档"抬高 sensor 曝光/增益上限"，查证后确认这条路走不通：
+#   · 曝光与增益走 V4L2 ioctl，不是 sysfs 文件节点，shell 发不了 ioctl
 #   · 相机打开时 HAL 独占 sensor 设备，第二个进程拿不到
-# 所以不提供那个档位。本命令的作用是用本机实据确认这个判断 ——
-# 如果哪天真有机器暴露了可写的相关节点，这里会显示出来。
+# 所以不提供那个档位。本命令用本机实据确认这个判断，
+# 哪天真有机器暴露了可写节点，这里会显示出来。
 # ---------------------------------------------------------------------------
 xc_cmd_scan_sysfs() {
 	printf '\n相机 sysfs / V4L2 节点探测（只读）\n'
@@ -826,8 +830,8 @@ xc_cmd_check() {
 		"$(getprop ro.product.device 2>/dev/null)"
 	printf '  平台     : %s  -> 档位标签 %s (tier=%s)\n' \
 		"$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series)" "$(xc_device_tier)"
-	# 逐段拼接，有值才显示。以前写成固定三段格式，
-	# 缺值时就打出 "Android 17 / SDK  / " 这种尾巴，看着像坏了。
+	# 逐段拼接，有值才显示。写成固定三段格式时缺值会打出
+	# "Android 17 / SDK  / " 这种尾巴，看着像坏了。
 	_rel="$(getprop ro.build.version.release 2>/dev/null)"
 	_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
 	_ver="$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.miui.ui.version.code 2>/dev/null)"
@@ -1074,18 +1078,13 @@ xc_cmd_check() {
 # ---------------------------------------------------------------------------
 # vignette —— 镜头暗角自检
 #
-# 为什么这个命令存在：
-#   从联发科 tuning 参数库里挖出来的出厂标定（lscotptbl）给出了这颗主摄
-#   真实的镜头阴影特性：15×15 网格、中心归一化到 1.00、四角约 3.0。
-#   这个量级是"正常镜头"的参照线 —— 手机薄型广角到 3.0 属于正常，
-#   四角与中心之比若远大于 4，往往意味着镜头装配歪了、有灰、
-#   保护玻璃划伤或模组进过水。
+# 出厂标定（lscotptbl）给出了主摄真实的镜头阴影特性：15×15 网格、
+# 中心归一化到 1.00、四角约 3.0。这就是"正常镜头"的参照线，
+# 远大于 4 往往意味着装配歪了、有灰、保护玻璃划伤或进过水。
 #
-#   所以本命令做的是：让用户拍一张纯白画面，算出四角与中心的亮度比，
-#   再和这个参照线对照。给的是判断依据，不是什么"一键修复"。
-#
-#   为什么不做成自动测：Android 没有给第三方读暗角的接口，
-#   只能靠用户拍图。拍图这一步替不了，但算法和判据可以给死。
+# 做法是让用户拍一张纯白画面，算出中心与四角的亮度比，和参照线对照，
+# 给的是判断依据，不是"一键修复"。
+# Android 没有给第三方读暗角的接口，拍图这一步替不了。
 # ---------------------------------------------------------------------------
 
 xc_cmd_vignette() {
@@ -1817,20 +1816,21 @@ xc_cmd_cams() {
 	if [ "${_ncam:-0}" -gt 0 ] 2>/dev/null; then
 		printf '  摄像头数量：%s 颗（已按规格去重；Camera2 逻辑 ID %s 个）\n' \
 			"$_ncam" "$(xc_camera_count_logical 2>/dev/null)"
+		# 型号来源与"是否识别完整"是两件事，分开说。
+		# 平台不暴露型号这件事，无论反推得出多少候选都该讲一次 ——
+		# 它决定了下面那些型号是"厂商给的"还是"比出来的"。
+		if [ "$(xc_platform 2>/dev/null)" = mtk ]; then
+			printf '                本机平台不暴露 sensor 型号（联发科常见）\n'
+			printf '                但每颗摄像头的底尺寸与像素是真实读数，\n'
+			printf '                上面的「按底尺寸反推」就是拿它比出来的候选型号\n'
+		fi
 		if ! xc_sensor_coverage; then
-			# 区分两种情况，别把"平台不暴露"说成"识别失败"。
-			#   高通有 tuning 表却没认全   -> 确实值得提醒
-			#   联发科压根没有这个数据源 -> 报"有 N 颗未识别"只会让人以为坏了
-			#
+			# 走到这里说明确实有摄像头既没有厂商清单型号、底尺寸也反推不出候选。
 			# ⚠ 判据必须是平台本身，不能用"tuning 表是否为空"代替。
 			#   两者看着等价，实际不是：vendor 分区读不到（权限、分区布局变化、
 			#   模拟环境）时，高通机也会返回空，用户就在高通机上看到"联发科常见"。
 			#   实测在 polaris fixture 上复现过。
-			if [ "$(xc_platform 2>/dev/null)" = mtk ]; then
-				printf '                本机平台不暴露 sensor 型号（联发科常见）\n'
-				printf '                但每颗摄像头的底尺寸与像素是真实读数，\n'
-				printf '                上面的「按底尺寸反推」就是拿它比出来的候选型号\n'
-			else
+			if [ "$(xc_platform 2>/dev/null)" != mtk ]; then
 				printf '              ⚠ 有 %s 颗的 sensor 型号未能识别\n' "$((_ncam - _sn))"
 				printf '                厂商没把型号放在可读位置，不是摄像头不存在\n'
 			fi

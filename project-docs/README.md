@@ -813,7 +813,7 @@ xcam_no_slack/
 │   ├── night-floors.list       夜景阈值表
 │   ├── apk-keys.list           相机 App 键名表
 │   └── pipeline.list           相机算法管线节点表
-├── profiles/                   档位（30 个，_base-qcom 是模板不算档位）
+├── profiles/                   档位（32 个，_base-qcom 是模板不算档位）
 │   ├── safe-runtime/           ← 默认档位（顶部自带三档选择说明）
 │   ├── perf-camera/
 │   ├── soc-qcom-*/             10 个高通世代档
@@ -844,7 +844,7 @@ xcam_no_slack/
 | 文件 | 看什么 |
 |---|---|
 | `README.md` | 就是你正在看的这份 |
-| `PROFILES.md` | 30 个档位分别改什么、什么机型用哪个 |
+| `PROFILES.md` | 32 个档位分别改什么、什么机型用哪个 |
 | `SUPPORTED.md` | 支持机型清单与平台串 |
 | `KEYS.md` | 相机 App 与 CamX 的键名实证记录 |
 | `FIRMWARE.md` | 固件取证与历代版本对照 |

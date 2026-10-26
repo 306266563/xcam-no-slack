@@ -57,7 +57,7 @@ xcam-camera/
 │   ├── xcam.conf          运行配置（RISK_LEVEL 等）
 │   ├── apk-keys.list      39 条实证键名（含来源/类别标注）
 │   └── night-floors.list  夜景下限表（按机型/世代，无全局兜底）
-├── profiles/              30 个档位 + 1 个模板（_base-qcom）
+├── profiles/              32 个档位 + 1 个模板（_base-qcom）
 │   ├── safe-defaults/  safe-runtime/          ← 安全档（只写内存属性）
 │   ├── perf-camera/  fast-camera/             ← 进取档 / 快门提速档
 │   ├── perf-thermal/  perf-thread/            ← 调优档（按需手动开）

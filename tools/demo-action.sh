@@ -14,7 +14,7 @@ cp config/*.list "$T/mod/config/"
 cp config/xcam.conf "$T/mod/config/"
 cp system/bin/xcam_common.sh system/bin/xcam_apply.sh "$T/mod/system/bin/"
 cp action.sh "$T/mod/"
-printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.0.9\n' > "$T/mod/module.prop"
+printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=v1.1.0\n' > "$T/mod/module.prop"
 printf 'ENABLE=true\nRISK_LEVEL=safe\n' > "$T/mod/run/applied.conf"
 printf 'safe-runtime' > "$T/mod/run/state"
 # 假 dumpsys：给 xc_camera_list 一点数据（否则相机那行是"未检测到"）

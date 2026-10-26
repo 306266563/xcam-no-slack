@@ -85,6 +85,9 @@ xc_apply_profile() {
 					_XC_APPLY_STACK="${_XC_APPLY_STACK:-}${_XC_APPLY_STACK:+:}$_prof"
 					xc_apply_profile "$_base"
 					_XC_APPLY_STACK="${_XC_APPLY_STACK%:*}"
+					# 记下父档位名，供最外层摘要提示"本档还包含继承来的条目"。
+					# 递归会把变量改脏，所以这里用累积串而不是单个变量。
+					_XC_BASE_OF="${_XC_BASE_OF:-}${_XC_BASE_OF:+, }$_base"
 					# shell 函数没有局部作用域：上面这次递归把 _prof / _pfile 改成了
 					# 父档位的值，直接往下用就会把父档位名当成用户选中的档位。
 					# 实测症状：apply device-xaga 之后 run/state 里写的是 safe-defaults。
@@ -220,12 +223,24 @@ xc_apply_profile() {
 				for _tf in "$_tdir"/$_tglob ; do
 					[ -f "$_tf" ] || continue
 					_hit=1
-					xc_patch_thermal "$_tf" "$_tdelta" "$_tcap"
-					case "$?" in
-						0) xc_info "thermal 阈值抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"; _n=$((_n + 1)) ;;
-						3) xc_debug "thermal 阈值已达标，未改: $_tf" ;;
-						*) xc_warn "thermal 修改失败: $_tf" ;;
-					esac
+					# 不立刻改，先记账。同一文件一轮里可能被多个档位盯上
+					# （perf-thermal 抬 4 度、video-stable 抬 6 度），
+					# 真正落盘留给 xc_thermal_commit，按最大的那个量改一次。
+					# 为什么不能边收边改：set_point 52000 遇上 +4000 会因超上限
+					# 跳过，遇上 +6000 也跳过，但分成 4000+2000 两步就会改成 54000 ——
+					# 同一条步进规则分两次走结果不同，所以只能一次性按最大值改。
+					if command -v xc_thermal_plan >/dev/null 2>&1; then
+						xc_thermal_plan "$_tf" "$_tdelta" "$_tcap"
+						xc_info "thermal 待抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"
+						_n=$((_n + 1))
+					else
+						xc_patch_thermal "$_tf" "$_tdelta" "$_tcap"
+						case "$?" in
+							0) xc_info "thermal 阈值抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"; _n=$((_n + 1)) ;;
+							3) xc_debug "thermal 阈值已达标，未改: $_tf" ;;
+							*) xc_warn "thermal 修改失败: $_tf" ;;
+						esac
+					fi
 				done
 				[ "$_hit" = "1" ] || { xc_debug "没有匹配的 thermal 配置"; _skipped=$((_skipped + 1)); }
 				;;
@@ -398,10 +413,16 @@ xc_apply_profile() {
 		# 摘要打到 stdout —— 原先只进日志文件，用户在终端里
 		# 敲完 xcamctl apply 看到的是一片空白，不知道生没生效。
 		# 生效 0 条时必须说清原因，否则用户会以为模块坏了。
+		# 带继承的档位要说明白：数字是本档自己改了几条，父档位另算。
+		# 否则 perf-camera 这种「自己有 4 条、其余靠继承」的档位，
+		# 在本机没那几个键时会显示「已生效 0 条」，看着像整个档位都没用。
 		printf '\n'
-		printf '  已生效：%s 条\n' "$_n"
+		printf '  已生效：%s 条（本档位自己的条目）\n' "$_n"
 		if [ "$_skipped" -gt 0 ]; then
 			printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
+		fi
+		if [ -n "${_XC_BASE_OF:-}" ]; then
+			printf '  另含继承：%s（它的条目单独计入，见上方日志）\n' "$_XC_BASE_OF"
 		fi
 		if [ "$_n" -eq 0 ]; then
 			printf '\n'
@@ -478,9 +499,13 @@ xc_rollback() {
 # ---------------------------------------------------------------------------
 xc_apply_enhancements() {
 	_any=0
+	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
+	# 都抬同一个 set_point，靠这份账保证"只按最大的那档生效"，不叠加。
+	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
 	for _pair in \
 		"ENABLE_PERF_THREAD:perf-thread" \
 		"ENABLE_PERF_THERMAL:perf-thermal" \
+		"ENABLE_VIDEO_STABLE:video-stable" \
 		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
 		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
 		"ENABLE_FAST_CAMERA:fast-camera" \
@@ -497,6 +522,10 @@ xc_apply_enhancements() {
 		xc_apply_profile "$_prof"
 		_any=1
 	done
+	# thermal 记账落盘。放在这里而不是每个档位内部：同一文件可能被
+	# perf-thermal（4 度）和 video-stable（6 度）同时盯上，必须等全部
+	# 档位都记完账，才知道该按哪个量改。
+	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
 	return 0
 }

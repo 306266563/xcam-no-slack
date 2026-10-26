@@ -120,6 +120,9 @@ fi
 case "\$1" in
   ro.product.brand) printf '%s\n' "$_brand" ;;
   ro.product.model) printf '%s\n' "$_model" ;;
+  # 市场名。真机上小米/红米机型都有这一条（如 Redmi K60 Pro），
+  # fixture 里放 marketname 文件才有，没有就回空 —— 与不带这条属性的机型一致。
+  ro.product.marketname) cat "${XC_FX}/marketname" 2>/dev/null ;;
   ro.product.device) printf '%s\n' "$_code" ;;
   ro.board.platform) printf '%s\n' "$_plat" ;;
   ro.build.version.sdk) printf '%s\n' "$_sdk" ;;

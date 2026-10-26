@@ -16,7 +16,7 @@
 | 层 | 档位 | 改什么 | 风险 | 默认 |
 |---|---|---|---|---|
 | **1** | `safe-runtime` | 只注入内存属性 | **零** | ★ **装机默认** |
-| **2** | `perf-camera` | 同上，但性能项更激进 | 零（功耗/发热上升） | 关 |
+| **2** | `perf-camera` | 抬高 HAL 性能档（继承 `safe-runtime`） | 零（功耗/发热上升） | 关 |
 | **3** | `soc-*` / `device-*` / `platform-*` | 属性 **+ 改厂商配置文件** | 低（不再是零） | 关 |
 | **4** | `night-multiframe` | 改 morpho 多帧帧数 | 中（改成像策略） | 关 |
 | **5** | `safe-defaults` | 跨平台保守兜底（只写已存在的键） | **零** | 兜底用 |
@@ -28,9 +28,9 @@
 - **第 5 层**（`safe-defaults`）：不是"更强的档位"，而是**最弱的兜底** ——
   只在认不出机型时用，只写本机**已经存在**的属性，一个键都不编造。
 
-> ⚠ **第 1 层和第 2 层不会互相继承**，`safe-runtime` 与 `perf-camera` 是**平行**的
-> 两个顶层档位。`perf-camera` 里重复声明了日志/dump 项，所以它**自带**第 1 层的内容，
-> 可以单独用。
+> **第 2 层继承第 1 层**：`perf-camera` 的 `base` 写的是 `safe-runtime`，
+> 应用时先跑第 1 层的 11 条，再跑自己的 4 条性能项。所以它只需要维护
+> "第 1 层没有的那部分"，不用抄一份完整清单。
 
 > ⚠ **本表数字是"自己文件里的生效条目数"，不是合并后总数。** 带继承的档位实际应用的是
 > 自己 + 全部祖先。例：`device-polaris` 自己 5 条，加 `soc-qcom-845`（0 条）
@@ -78,6 +78,7 @@ device-polaris ──→ soc-qcom-845 ──→ _base-qcom
 device-alioth  ──→ soc-qcom-870 ──→ _base-qcom
 device-dada    ──→ soc-qcom-8elite ─→ _base-qcom
 device-xaga    ──→ soc-mtk-d8100 ──→ soc-mtk-d8xxx ──→ platform-mtk ──→ safe-defaults
+device-songyuan ──→ soc-qcom-8elite-gen5 ──→ _base-qcom
 soc-mtk-d6xxx / d9000 / d9200 / d9300 ──→ platform-mtk ──→ safe-defaults
 ```
 
@@ -98,12 +99,11 @@ device-<代号>  →  soc-<世代>  →  platform-<平台>  →  safe-defaults
 
 ## 四、逐档位说明
 
-### 第 1 层 · `safe-runtime`（零风险 · 装机默认 · 14 条）
+### 第 1 层 · `safe-runtime`（零风险 · 装机默认 · 11 条）
 
 | 组 | 条目 | 对应功能 |
 |---|---|---|
 | 1 | `logVerboseMask` / `logPerfInfoMask` / `logInfoMask` = `0x0`，`enableFPSLog`=`FALSE` | 关掉相机 HAL 的日志与统计 → 省 CPU/IO → 多帧连拍更不容易掉帧 |
-| 1b | `perf.mode` / `performance.mode`=`1`，`vendor.camera.perf.level`=`2` | 提高管线性能档位 → 让多帧合成有足够算力跑完 |
 | 2 | `overrideEnableMFNR`=`1` | 尝试打开多帧降噪（MFNR）—— ⚠ **不一定生效**，见下方说明 |
 | 3 | `disablePDAF`=`0`，`af.depthfocus`=`1` | 固定对焦链状态，防止被别的魔改包改坏导致失焦 |
 | 4 | `imageDumpMask`=`0x0`，`autoImageDump`/`offlineImageDumpOnly`/`reprocessDump`=`0` | 清掉残留的调试 dump（否则一直往 `/data` 写 RAW，拖慢 IO） |
@@ -127,14 +127,15 @@ device-<代号>  →  soc-<世代>  →  platform-<平台>  →  safe-defaults
 > 真正可靠的降噪抓手是 **morpho XML**（`night-multiframe` 档位走的路径）——
 > 那是 Morpho 低光算法库自己读的配置文件，不经过 App 的会话参数。
 
-### 第 2 层 · `perf-camera`（进取 · 15 条）
+### 第 2 层 · `perf-camera`（进取 · 4 条 + 继承 11 条）
 
-在 `safe-runtime` 基础上**多一条**、并**重复**了第 1 层的项（所以能单独用）：
+`base` 指向 `safe-runtime`，只写第 1 层没有的性能项：
 
-| 区别 | 内容 |
+| 内容 | 键 |
 |---|---|
-| **多出来的一条** | `persist.vendor.camera.highperf`=`1` |
-| 与 1 层的关系 | 不是继承，是**自带**（日志/dump/MFNR 项都重复声明了一遍） |
+| 相机 HAL 性能档位 | `persist.vendor.camera.perf.mode` / `.performance.mode` / `.highperf`、`vendor.camera.perf.level` |
+
+四条都走 `prop-if-exists`，本机没有对应键就跳过。
 
 **代价**：功耗与发热上升。实测提示 ——
 888 这类本来就热的机型**慎用**（过热会让管线降频，反而更差）；
@@ -192,7 +193,7 @@ MTK 与高通的根本区别：**MTK 的画质参数编译进 `.so` 与闭源 `d
 
 生效条目 **0 条**，只有世代说明。原因同上：MTK 参数改不了。
 
-#### `device-*`（4 个机型档）
+#### `device-*`（5 个机型档）
 
 | 档位 | 继承 | 生效条目 | 说明 |
 |---|---|---|---|
@@ -200,6 +201,7 @@ MTK 与高通的根本区别：**MTK 的画质参数编译进 `.so` 与闭源 `d
 | `device-alioth` | `soc-qcom-870` | 11 | K40 |
 | `device-dada` | `soc-qcom-8elite` | 3 | 小米 15 |
 | `device-xaga` | `soc-mtk-d8100` | 9 | Redmi Note 11T Pro |
+| `device-songyuan` | `soc-qcom-8elite-gen5` | 0 | REDMI K100 Pro Max（四摄，型号存十六进制代号） |
 
 ### 第 4 层 · `night-multiframe`（实验档 · 2 条）
 
@@ -296,15 +298,15 @@ xcamctl rollback            # 不满意就全撤
 
 ---
 
-## 附：全档位清单（30 个 + 1 个模板）
+## 附：全档位清单（32 个 + 1 个模板）
 
 数字是 `overrides.list` 里真正生效的指令条数，不含注释。
 
 ```
 安全档（只写内存）
-  safe-runtime        14 条   ★ 装机默认
+  safe-runtime        11 条   ★ 装机默认
   safe-defaults        5 条   兜底（全 prop-if-exists）
-  perf-camera         15 条   进取（功耗/发热上升）
+  perf-camera          4 条   进取（继承 safe-runtime，功耗/发热上升）
   fast-camera         33 条   快门就绪提速（关 ZSL 之外的日志与 dump 开销）
 
 平台/世代档
@@ -319,9 +321,11 @@ xcamctl rollback            # 不满意就全撤
   device-alioth        1 条   K40
   device-dada          0 条   小米 15
   device-xaga          7 条   Redmi Note 11T Pro
+  device-songyuan      0 条   REDMI K100 Pro Max
 
 调优档（按需手动开）
-  perf-thermal         4 条   抬高相机场景 CPU 降频阈值
+  perf-thermal         4 条   抬高相机场景 CPU 降频阈值（面向拍照）
+  video-stable         9 条   录像专用的降频点与日志开关（面向长视频）
   perf-thread         12 条   抬高相机 HAL 线程优先级
   mtk-liveview         4 条   MTK：取景画面叠加实时参数（诊断用）
 

@@ -122,6 +122,59 @@ _o="$(sh tools/sim-device.sh polaris '
 	xc_mi_sensor_map 2>/dev/null | grep -c . || true')"
 ck "非小米机型不报假" "$_o" "0"
 
+# ---------------------------------------------------------------------------
+# 外接 USB 摄像头不能算成前置
+#
+# 实测 REDMI K100 Pro Max：Camera2 报 9 个设备，其中 id 7/8 的 Facing 写的是
+# Front，只有 android.lens.facing 才是 EXTERNAL。不排掉就会多报两颗前置，
+# 摄像头数量直接错。真机上已经踩过一次。
+# ---------------------------------------------------------------------------
+# 写法说明：sim-device.sh 的第二个参数里要再引一次 $MODDIR，
+# 用单引号包外层会被内层的单引号提前截断（踩过三次），这里统一用
+# 双引号外层 + \" 转义内层。
+_o="$(sh tools/sim-device.sh songyuan "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_camera_list 2>/dev/null | grep -c external")"
+ck "外接设备标成 external" "$_o" "2"
+
+_o="$(sh tools/sim-device.sh songyuan "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_camera_list 2>/dev/null | grep -ci front")"
+ck "外接不算前置" "$_o" "1"
+
+_o="$(sh tools/sim-device.sh songyuan "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_camera_count 2>/dev/null")"
+ck "摄像头数量不含外接" "$_o" "4"
+
+# 外接不能参与角色判定：角色表里不该出现「外接」
+_o="$(sh tools/sim-device.sh songyuan "
+	. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
+	xc_cam_role_map 2>/dev/null | grep -c 外接")"
+ck "外接不参与角色判定" "$_o" "0"
+
+# ---------------------------------------------------------------------------
+# 型号识别完整性判据
+#
+# 旧判据拿"型号清单长度"比摄像头数，MIX 2S 上只认出 1 颗（vendor 目录里就 1 颗），
+# 另外两颗靠底尺寸反推得出，却被报成"有 2 颗未能识别"。
+# 现在必须逐颗判定：有清单型号或能反推出候选，都算识别到了。
+# ---------------------------------------------------------------------------
+_o="$(sh tools/sim-device.sh polaris '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	if xc_sensor_coverage 2>/dev/null; then echo complete; else echo incomplete; fi')"
+ck "全靠反推也算识别完整" "$_o" "complete"
+
+_o="$(sh tools/sim-device.sh songyuan '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	if xc_sensor_coverage 2>/dev/null; then echo complete; else echo incomplete; fi')"
+ck "厂商清单齐全算完整" "$_o" "complete"
+
+_o="$(sh tools/sim-device.sh xaga '
+	. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+	if xc_sensor_coverage 2>/dev/null; then echo complete; else echo incomplete; fi')"
+ck "五颗都能反推算完整" "$_o" "complete"
+
 echo ""
 echo "  通过: $PN   失败: $FN"
 [ "$FN" -eq 0 ] || exit 1

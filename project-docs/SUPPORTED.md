@@ -1,6 +1,6 @@
 # 支持机型清单
 
-> 本模块 **v1.0.0** ｜ 最后更新：随模块发布
+> 本模块 **v1.1.0** ｜ 最后更新：随模块发布
 >
 > 一句话原则：**档位按"相机链世代"分，不按市场型号分。** 相机 tuning 参数
 > 随 SoC 世代整体换代，同世代的不同机型可用键高度相似；跨世代则经常完全不通用。
@@ -43,7 +43,7 @@ getprop ro.board.platform
 
 ## 二、按机型查（构建与测试基准机型）
 
-这四台是每次发布都会回归验证的机型：
+这几台是每次发布都会回归验证的机型：
 
 | 代号 | 机型 | 芯片 | 主摄 | 专属档 |
 |---|---|---|---|---|
@@ -51,6 +51,7 @@ getprop ro.board.platform
 | `polaris` | Xiaomi MIX 2S | 骁龙845 | IMX363 | `device-polaris` |
 | `xaga` / `xagapro` | Redmi Note 11T Pro / K50i | 天玑8100 | S5KHM6 | `device-xaga` |
 | `dada` | Xiaomi 15 | 骁龙8至尊版 | OV50H | `device-dada` |
+| `songyuan` | REDMI K100 Pro Max | 骁龙8至尊版Gen5 | 代号 0x9B | `device-songyuan` |
 
 其余已收录机型（走对应世代档，功能相同，只是少了机型专属条目）：
 
@@ -63,8 +64,9 @@ getprop ro.board.platform
 | **骁龙8Gen1 + 8+Gen1** | `cupid`(12)、`zeus`(12 Pro)、`psyche`(12X)、`ingres`(K50 Gaming)、`mayfly`(12S)、`diting`(12S Pro)、`unicorn`(12S Ultra)、`yuechu`(K50 Ultra / K50 至尊版)、`ziyi`(Civi 2) |
 | 骁龙8Gen2 | `fuxi`(13)、`nuwa`(13 Pro)、`ishtar`(13 Lite)、`socrates`(K60 Pro) |
 | 骁龙8Gen3 | `houji`(14)、`shennong`(14 Pro)、`manet`(K70 Pro)、`vermeer`(K70) |
+| 天玑9200 系 | `corot`(K60 Ultra) |
 | 骁龙8至尊版 | `dada`(15)、`haotian`(15 Pro)、`miro`(K80 Pro) |
-| 骁龙8至尊版Gen5 | `pudding`(17)、`pandora`(17 Pro)、`popsicle`(17 Pro Max) |
+| 骁龙8至尊版Gen5 | `pudding`(17)、`pandora`(17 Pro)、`popsicle`(17 Pro Max)、`songyuan`(K100 Pro Max) |
 | 天玑9000 系 | `thor`(12 Pro 天玑版) |
 | 天玑8000/8100/8200 | `xaga`/`xagapro`(Note 11T Pro / K50i) |
 

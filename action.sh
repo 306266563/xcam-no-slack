@@ -98,9 +98,10 @@ for _pair in \
 	"ENABLE_FAST_CAMERA:fast-camera（快速启动 / 降开销）" \
 	"ENABLE_PERF_THREAD:perf-thread（HAL 线程优先级）" \
 	"ENABLE_PERF_THERMAL:perf-thermal（抬高降频阈值）" \
+	"ENABLE_VIDEO_STABLE:video-stable（录像：更平缓的降频点）" \
 	"ENABLE_MTK_LIVEVIEW:mtk-liveview（取景叠加参数）" \
 	"ENABLE_NIGHT_MULTIFRAME:night-multiframe（多帧 / 降噪 / 锐化）" \
-	"ENABLE_PERF_CAMERA:perf-camera（管线性能档）"
+	"ENABLE_PERF_CAMERA:perf-camera（抬高 HAL 性能档，耗电发热上升）"
 do
 	_k="${_pair%%:*}"
 	_d="${_pair#*:}"
@@ -121,11 +122,10 @@ if command -v xc_recommend_profiles >/dev/null 2>&1; then
 	xc_recommend_profiles "$_plat" 2>/dev/null | while IFS='|' read -r _pn _pdesc; do
 		[ -n "$_pn" ] || continue
 		if [ "$(xc_conf "ENABLE_$(printf '%s' "$_pn" | tr 'a-z-' 'A-Z_')" false)" = "true" ]; then
-			printf '  〔已开〕 %s\n' "$_pn"
+			printf '  〔已开〕 %s —— %s\n' "$_pn" "$_pdesc"
 		else
-			printf '  〔建议〕 %s\n' "$_pn"
+			printf '  〔建议〕 %s —— %s\n' "$_pn" "$_pdesc"
 		fi
-		printf '           %s\n' "$_pdesc"
 	done
 fi
 
