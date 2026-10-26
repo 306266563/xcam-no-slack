@@ -26,7 +26,7 @@ Write-Host "== 生成统一验证包 ==" -ForegroundColor Cyan
 
 # ---- 取源码（与正式包同一批文件，保证检查的是真东西）---------------------
 $Include = @('customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
-             'config','profiles','system','docs','tools')
+             'config','profiles','system','tools')
 foreach ($item in $Include) {
 	$src = Join-Path $Root $item
 	if (-not (Test-Path $src)) { Write-Warning "  跳过（不存在）: $item"; continue }

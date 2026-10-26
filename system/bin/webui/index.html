@@ -262,7 +262,16 @@ async function runCmd(cmd) {
 // 初始化加载状态
 async function init() {
   const cmds = {
-    'device': 'getprop ro.product.brand && echo " " && getprop ro.product.model',
+    // 机型别拼 brand + model：真机上 model 是 22041216C 这种内部编号。
+    // marketname 才是 Redmi Note 11T Pro 这种用户认得出的名字，没有就退回 brand + model。
+    // 注意 getprop 读不到属性时退出码仍是 0，不能用 || 兜底，要显式判空。
+    'device': 'n=$(getprop ro.product.marketname 2>/dev/null); ' +
+              'if [ -z "$n" ]; then ' +
+              'b=$(getprop ro.product.brand 2>/dev/null); ' +
+              'm=$(getprop ro.product.model 2>/dev/null); ' +
+              'n="$b $m"; ' +
+              'fi; ' +
+              'echo "$n"',
     'codename': 'getprop ro.product.device',
     'platform': 'getprop ro.board.platform',
     'manager': 'echo "KernelSU"',

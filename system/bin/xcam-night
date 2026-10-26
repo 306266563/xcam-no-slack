@@ -206,7 +206,12 @@ night_morpho_verdict() {
 echo "=============================================="
 echo " 夜景与进光量能力检查"
 echo "=============================================="
-echo "机型: $(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
+# 机型走 xc_model_display（marketname 优先）。这里不能用 `|| getprop` 兜底：
+# getprop 读不到属性时退出码仍是 0，兜底永远不触发；要取出来判空。
+# 变量名带 _name 后缀：本脚本后面 _md 已用来存 morpho 目录路径。
+_md_name="$(xc_model_display 2>/dev/null)"
+[ -n "$_md_name" ] || _md_name="$(getprop ro.product.model 2>/dev/null)"
+echo "机型: ${_md_name:-未知}"
 echo "平台: $(getprop ro.board.platform 2>/dev/null)  →  $(xc_soc_series 2>/dev/null)"
 # 拿不到相机包时要明说，不能吐个空行 —— 同一件事 xcamctl status 说的是
 # 「未找到系统相机」，xcamctl check 说的是「未找到系统相机」，
@@ -457,7 +462,10 @@ if [ -z "$_morpho" ]; then
 	echo ""
 else
 	echo "  配置文件: $_morpho"
-	echo "  本机机型段: $(xc_device_code 2>/dev/null || getprop ro.product.device 2>/dev/null || printf '?')"
+	# 同第 209 行的道理：getprop 空值不会让 || 触发，这里必须显式判空。
+	_dc="$(xc_device_code 2>/dev/null)"
+	[ -n "$_dc" ] || _dc="$(getprop ro.product.device 2>/dev/null)"
+	echo "  本机机型段: ${_dc:-?}"
 	echo ""
 	echo "  这是厂商的 Morpho 低光算法配置，按 摄像头 × ISO 分档。"
 	echo "  <mergenumber> 就是多帧合成的帧数："

@@ -2,9 +2,9 @@
 #  test/run-gates.ps1 —— 打包前的全部门禁，并行执行
 #
 #  为什么单独拎出来
-#  门禁从 4 道长到 18 道，串行跑一次要 640 秒（10 分 40 秒）。
+#  门禁从 4 道长到 22 道，串行跑一次要 640 秒（10 分 40 秒）。
 #  这些门之间没有依赖，全是只读检查，各自用 mktemp 建临时目录，
-#  天然可以并行。不改工作区、不改 dist，跑完才有打包动作。
+#  所以抽成一个调度器统一跑：不改工作区、不改 dist，跑完才有打包动作。
 #
 #  用法
 #    pwsh -NoProfile -File test/run-gates.ps1              自动并行
@@ -60,7 +60,7 @@ function NewGate {
 	#
 	# $Args 是 PowerShell 自动变量（当前作用域的参数集合），做 param 名会被它盖掉，
 	# 传进来的命令参数变成空数组。后果是 bash 无参数启动、立即读 EOF、退出码 0 ——
-	# 18 道门全部「通过」，总耗时 9 秒。假通过比没有门更危险：
+	# 所有门都「通过」、总耗时 9 秒。假通过比没有门更危险：
 	# 你以为全检查了，其实一条命令都没执行。
 	# 这是本项目第二次踩「检查器自己不生效」，所以在这里留记录。
 	param($GateName, $GateExe, $ArgList, $GateWhy, $NeedsBash, $NeedsPy)
@@ -193,7 +193,14 @@ $gates += NewGate '子命令冒烟' $gateBash @("$R/test/test-subcommands.sh") '
 #     断言写错比没断言更糟：它天天报假失败，真问题就被淹了。
 $gates += NewGate '逻辑自检' $gateBash @("$R/test/run-tests.sh") '配置解析、XML补丁、继承、SoC映射表的纯逻辑回归' $true $false
 
-# 21 全盘排查门
+# 21 机型显示门
+#     真机上 ro.product.model 是 22041216C、M098FE 这种内部编号，用户认不出。
+#     该显示 ro.product.marketname，这个坑修过不止一次：xcamctl status 修好了，
+#     action.sh / customize.sh / xcam-night / dump / gcam 段各自还写着旧的拼接，
+#     同一台机器在不同界面显示出两种名字。这道门挨个界面核对。
+$gates += NewGate '机型显示' $gateBash @("$R/test/test-model-display.sh") '同一台机器在不同界面显示两种机型名' $true $false
+
+# 22 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
 $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面各道门之外的一切' $false $false
@@ -201,7 +208,7 @@ $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 21 道门在这台机器上要五六分钟（4 核 + Git Bash，进程启动 90ms 一次），
+# 完整 22 道门在这台机器上要七八分钟（4 核 + Git Bash，进程启动 90ms 一次），
 # 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
@@ -243,6 +250,7 @@ $checkPaths = @{
 	'输出正确性' = "$Root\test\output-correctness.sh"
 	'sensor手工表' = "$Root\test\test-sensor-manual.sh"
 	'子命令冒烟' = "$Root\test\test-subcommands.sh"
+	'机型显示'  = "$Root\test\test-model-display.sh"
 	'全盘排查'  = "$Root\test\full-audit.ps1"
 }
 foreach ($k in $checkPaths.Keys) {

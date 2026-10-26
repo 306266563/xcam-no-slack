@@ -824,9 +824,8 @@ xc_cmd_check() {
 	printf '========================================\n\n'
 
 	printf '设备\n'
-	printf '  型号     : %s %s (%s)\n' \
-		"$(getprop ro.product.brand 2>/dev/null)" \
-		"$(getprop ro.product.model 2>/dev/null)" \
+	printf '  型号     : %s (%s)\n' \
+		"$(xc_model_display 2>/dev/null)" \
 		"$(getprop ro.product.device 2>/dev/null)"
 	printf '  平台     : %s  -> 档位标签 %s (tier=%s)\n' \
 		"$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series)" "$(xc_device_tier)"
@@ -1258,7 +1257,7 @@ xc_cmd_gcam() {
 	printf '  完整分析见项目文档 ANALYSIS.md。\n\n'
 
 	printf '本机能力检测\n'
-	_model="$(getprop ro.product.model 2>/dev/null)"
+	_model="$(xc_model_display 2>/dev/null)"
 	_dev="$(getprop ro.product.device 2>/dev/null)"
 	_soc="$(getprop ro.board.platform 2>/dev/null)"
 	printf '  机型 : %s (%s)  平台: %s -> %s\n' "$_model" "$_dev" "$_soc" "$(xc_soc_series)"

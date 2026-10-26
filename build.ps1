@@ -35,14 +35,13 @@ Get-ChildItem $DistDir -File -Filter '*.zip' -ErrorAction SilentlyContinue |
 	Where-Object { $_.FullName -ne $ZipPath } | Remove-Item -Force -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------
-# 全部门禁（并行）
+# 全部门禁
 #
-# 21 道门各自为什么存在，写在 test/run-gates.ps1 里，逐条对照真实事故。
+# 22 道门各自为什么存在，写在 test/run-gates.ps1 里，逐条对照真实事故。
 # 这里只负责调用与失败处理。
 #
-# 为什么搬走：21 道门串行跑一次要 640 秒（10 分 40 秒），
-# 它们之间没有依赖、全是只读检查、各自用 mktemp 建临时目录，
-# 天生可以并行。并行后压到一分钟级，改一行不用再等十分钟。
+# 为什么搬走：门禁越长，改动时等得越久。抽成独立调度器之后，
+# 可以按需并发，也可以单独跑某一道门调试，不必每次都从头串到尾。
 #
 # 门禁必须在打包之前全部跑完。宁可不出包，也不出坏包。
 # ---------------------------------------------------------------------------
@@ -68,6 +67,8 @@ if (-not (Test-Path $DistDir)) { New-Item -ItemType Directory -Path $DistDir -Fo
 #       README.md / CHANGELOG.md 不入包 —— 它们是项目级文档，
 #       随用户刷入模块没有意义（管理器里也读不到），
 #       所以只留在工程目录，见 project-docs/ 的说明。
+#       docs/ 也不入包：里面是 MIX 2S 的 morpho 参考 xml 与安装预览，
+#       没有任何模块代码读它，v1.1.1 起只留在源码树里备查。
 $Include = @(
 	'module.prop',
 	'customize.sh',
@@ -75,7 +76,6 @@ $Include = @(
 	'uninstall.sh',
 	'service.sh',
 	'diagnose.sh',
-	'docs',
 	'config',
 	'profiles',
 	'system',
@@ -217,6 +217,20 @@ try {
 $size = [math]::Round((Get-Item $ZipPath).Length / 1KB, 1)
 Write-Host ""
 Write-Host "打包完成: $ZipPath ($size KB)" -ForegroundColor Green
+
+# ---- 出包自检：包结构断言 ------------------------------------------------
+# 这一步以前不在流程里，结果 verify-zip 的三条档位断言过期了很久没人发现 ——
+# 没人跑的检查等于没有检查，还会在别人偶尔跑的时候报假失败。
+# 现在出包即验：包已经生成，但不过就停下，别拿去刷。
+Write-Host ""
+Write-Host "== 出包自检（verify-zip） ==" -ForegroundColor Cyan
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test\verify-zip.ps1') -ZipPath $ZipPath
+if ($LASTEXITCODE -ne 0) {
+	Write-Host ""
+	Write-Host "包结构自检未通过：包已生成但不要刷，先看上面的 FAIL 行。" -ForegroundColor Red
+	if (-not $KeepStage) { Remove-Item $Stage -Recurse -Force -ErrorAction SilentlyContinue }
+	exit 1
+}
 
 # ---- 列出包内容，方便肉眼核对 -------------------------------------------
 Write-Host ""

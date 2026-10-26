@@ -1,0 +1,1 @@
+合成 fixture：数据取自 xaga，但故意不放 marketname —— 专测「没有市场名时退回 brand + model」的回退分支

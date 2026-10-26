@@ -92,9 +92,8 @@ cmd_baseline() {
 		printf '# XCam 固件相机配置基线\n'
 		printf '# 版本标签: %s\n' "$_tag"
 		printf '# 记录时间: %s\n' "$(date 2>/dev/null)"
-		printf '# 设备: %s %s (%s)\n' \
-			"$(getprop ro.product.brand 2>/dev/null)" \
-			"$(getprop ro.product.model 2>/dev/null)" \
+		printf '# 设备: %s (%s)\n' \
+			"$(xc_model_display 2>/dev/null)" \
 			"$(xc_device_code 2>/dev/null)"
 		printf '# 固件: %s\n' "$(getprop ro.build.display.id 2>/dev/null)"
 		printf '# 相机: %s\n' "$(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"

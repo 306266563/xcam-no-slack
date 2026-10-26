@@ -2,8 +2,9 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 并入本文件。
 
-> 最近一次收尾：2026-10-24，v1.0.5 定版（PRD-v1.1 阶段一 A/B/C/D 四项全部落地，
-> 用户选择 E 收工）。当前待办只剩真机才能做的 P1 新机型键名验证。
+> 最近一次收尾：2026-10-26，v1.1.1 出包（统一机型显示、机型显示门禁、清 227 行
+> xcamweb 死代码、docs 不入包、verify-zip 接进构建流程）。待办仍是真机才能做的
+> P1 新机型键名验证。
 
 
 ---
@@ -68,17 +69,19 @@ xcam-camera/
 │   ├── platform-{qcom,mtk}/
 │   └── _base-qcom/
 ├── system/bin/
-│   ├── xcam_common.sh     公共库（93 个函数）
+│   ├── xcam_common.sh     公共库（101 个函数）
 │   ├── xcam_apply.sh      档位应用引擎
-│   ├── xcamctl            主控制台（26 个命令函数，27 个子命令）
+│   ├── xcamctl            主控制台（26 个子命令）
 │   ├── xcam-night         夜景/进光量检查
 │   ├── xcam-{iso,libs,fw,scan,overlay}
-│   └── xcamweb            日志收集（WebUI 已废弃，保留作日志工具）
+│   └── xcamweb            日志收集与设备侧自检（WebUI 早已废弃；
+│                          v1.1.1 删掉 identify/detect-hints/matrix/consent 四组命令）
 ├── system/etc/profile.d/xcam.sh   PATH 包装
 ├── rust/xcamd/            Rust 控制核心（可选，默认不用）
-├── test/                  27 个自检脚本 + fixtures
+├── test/                  26 个自检脚本 + fixtures
 ├── tools/                 固件拆解工具（见下）
 └── docs/                  刷入输出预览 + reference 取证材料（5 个文件，无 .md）
+                           不进包（v1.1.1 起），源码树保留给 test/morpho-fields.sh 用
 ```
 
 ---
@@ -91,21 +94,22 @@ xcam-camera/
 | **shell 语法（权威）** | `pwsh test/bash-check.ps1` | 16/16 |
 | shell 静态 | `pwsh test/check-scripts.ps1` | 全部通过 |
 | 档位 lint | `pwsh test/lint-profiles.ps1` | 192/192 |
-| 包结构（开发期，查源目录） | `pwsh test/verify-zip.ps1` | 124/124 |
+| 包结构（开发期，查源目录） | `pwsh test/verify-zip.ps1` | 119/119 |
 
-出包用的 19 道门禁由 `test/run-gates.ps1` 统一调度，并行跑：
+出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
 
 ```sh
-pwsh test/run-gates.ps1          # 完整模式，约 350 秒
+pwsh test/run-gates.ps1          # 完整模式，本机实测 856 秒（22 道，并发 4）
 pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒（改完代码先跑这个）
 ```
 
-完整模式 19 道：语法守门 17 / bash 语法 16 / 功能验证 12 / 解析器回归 3 /
-角色判定 / 平台判定 56 / 全命令审计 27 / 读取回退 8 / morpho 字段 9 /
-scope 链路 28 / 文档不入包 / toybox 兼容 16 / 验证包结构 9 / 跨平台 15 /
-通用性一致性 11 / 新增功能 38 / 输出正确性 / sensor 手工指定 10 / 全盘排查 12 类。
+完整模式 22 道：语法守门 17 / bash 语法 16 / 功能验证 12 / 解析器回归 3 /
+角色判定 13 / 平台判定 56 / 全命令审计 36 / 读取回退 8 / morpho 字段 9 /
+scope 链路 28 / 文档不入包 1 / toybox 兼容 16 / 验证包结构 9 / 跨平台 15 /
+通用性一致性 11 / 新增功能 47 / 输出正确性 36 / sensor 手工表 24 /
+子命令冒烟 / 逻辑自检 61 / 机型显示 52 / 全盘排查 12 类。
 
-快速模式 5 道：语法守门 / 功能验证 / 解析器回归 / 角色判定 / 全盘排查。
+快速模式 6 道：语法守门 / 功能验证 / 解析器回归 / 角色判定 / 逻辑自检 / 全盘排查。
 
 `build.ps1` 出包时一律走完整模式，不接受 `-Fast`。
 
@@ -293,7 +297,8 @@ xcam-iso start|shoot|finish
    老机型可能跑不了，可用性优先。
    判定：**保留**，不删除、不改默认值（用户 2026-10-24 决定）。
    核心理由：它只用在一个地方 —— `system/bin/xcamweb` 的 `resolve`
-   与 `status` 两条读命令（`xcamweb:192,204`），Rust 跑不了就当场退回
+   与 `status` 两条读命令（`xcamweb:113` 的 `cmd_status`、`:207` 调 `resolve`），
+   Rust 跑不了就当场退回
    `xc_best_profile` / shell 路径，模块功能与画质不受任何影响。
    留着不影响任何人，删了要把 `xcamweb`、`config/xcam.conf`、
    `customize.sh`、`test/verify-zip.ps1`、`rust/` 整个目录、
@@ -308,9 +313,13 @@ xcam-iso start|shoot|finish
 
 ```
 dist/
-├── 相机不摆烂-v1.0.0-<时间戳>.zip      正式包（约 490 KB）
-└── 诊断包/统一验证.zip                  统一验证包（约 181 KB，刷它做全项自检）
+├── 相机不摆烂-v1.1.1.zip               正式包（503.1 KB / 134 个文件）
+└── 诊断包/统一验证.zip                  统一验证包（328.4 KB，刷它做全项自检）
 ```
+
+**出包顺序**：`pwsh -File build.ps1` → 跑 22 道门禁 → 打包 → **自动跑 verify-zip
+包结构自检（119 项）** → 不过就停。验证包用 `pwsh -File tools/build-verify.ps1`
+单独生成。
 
 **验证包机制**：安装为独立 ID `xcam_verify`，**不会覆盖正式模块**；
 跑完把 `/sdcard/xcam-verify-*.txt` 发回即可。

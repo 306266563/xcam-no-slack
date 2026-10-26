@@ -6,6 +6,30 @@
 
 ---
 
+## v1.1.1
+
+修复
+
+同一台机器在不同界面显示成两种名字。真机上 `ro.product.model` 是 22041216C、M098FE 这种内部编号，用户认不出是哪台机器，该显示的是 `ro.product.marketname`（Redmi Note 11T Pro）。此前只有 `xcamctl status` 修过，`action.sh`、`customize.sh` 安装界面、`xcam-night`、`xcamctl check`、`xcamctl gcam`、`xcam-fw`、`xcam-iso`、`xcam-libs`、`xcam-scan` 的报告头、KernelSU 网页首页还各自拼 brand + model，于是同一台机器换个界面就换个名字，还会出现「Xiaomi Xiaomi MIX 2S」这种品牌重复。现在统一走 `xc_model_display`：优先市场名，没有市场名的机型才退回 brand + model。
+
+`xcam-night` 里两处 `|| getprop` 兜底其实无效。getprop 读不到属性时退出码仍然是 0，`||` 永远不会触发，机型行可能吐一个空值。改成先取值再判空。
+
+改进
+
+新增第 21 道门禁「机型显示」：四台 fixture 各跑 status / check / action / night 四个界面，核对每个界面都显示市场名、不出现内部编号、不出现品牌重复；另有一台故意没有 marketname 的 fixture 专测回退分支，再加源码扫描防止以后有人又写回 brand + model 的拼接。
+
+`xcamweb` 删掉 227 行死代码：`identify`、`detect-hints`、`matrix`、`consent` 四组命令是给已废弃的网页版界面用的，现在没有任何调用方。`selftest` 与 `logs` 保留——抓日志时会自动跑一次自检。
+
+相机库文件名清单不再两边各写一份。`xcam-libs` 与 `xcam-scan` 原来各有一份 `lib_patterns`，已经悄悄漂移（前者多 `libAlgo*`、`libdepth*`），同一个问题两个工具给出不同答案。合并到 `xcam_common.sh` 的 `xc_cam_lib_patterns`，以后只改一处。
+
+模块包不再附带 `docs/`（MIX 2S 的 morpho 参考 xml 与安装预览文本，模块代码零引用，约 55 KB）。源码树里保留，`test/morpho-fields.sh` 仍然要用它。
+
+文档里过期的门禁数字全部对齐：脚本注释里的「18 道」、README/STATE 里的「19 道门禁」改为 22 道；「并行后压到一分钟级」这句与实测不符（22 道门本机并行实测 820~860 秒、串行基准约 640 秒）已删掉。
+
+`verify-zip` 包结构自检接进构建流程，并修好其中三条失效断言。它此前不在任何流程里，于是「安全档含 perf.mode」「进取档含相机管线性能档位」「写明了过热会让处理管线降频」这三条早就随档位重写而失效，谁偶尔跑一次都报假失败——没人跑的检查等于没有检查。现在 `build.ps1` 打完包自动跑它，不过就停；三条断言改成按结构判断（性能提示项在进取档、正文提到过发热代价），不再依赖会漂移的措辞。
+
+---
+
 ## v1.1.0
 
 新增

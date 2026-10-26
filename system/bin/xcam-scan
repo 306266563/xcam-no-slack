@@ -77,23 +77,8 @@ scan_libdirs() {
 EOF
 }
 
-# 相机核心库文件名模式（用于从库目录里挑出相机相关 .so）
-lib_patterns() {
-	cat <<'EOF'
-camera.*
-libcamx*
-libchi*
-libmtkcam*
-libmmcamera*
-libQCamera*
-libsnpe*
-libarcsoft*
-libais*
-libimage*
-libtuning*
-libengine*
-EOF
-}
+# 相机核心库文件名模式 —— 定义在公共库 xcam_common.sh（xc_cam_lib_patterns），
+# 与 xcam-libs 共用一份，避免两边清单漂移。
 
 # ---------------------------------------------------------------------------
 # A. 文件清单
@@ -129,7 +114,7 @@ scan_libs() {
 	scan_libdirs | while IFS= read -r d; do
 		[ -d "$d" ] || continue
 		_found=0
-		for pat in $(lib_patterns); do
+		for pat in $(xc_cam_lib_patterns); do
 			for f in "$d"/$pat; do
 				[ -f "$f" ] || continue
 				_sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
@@ -324,9 +309,8 @@ case "$_cmd" in
 		{
 			printf 'XCam 厂商相机扫描报告\n'
 			printf '生成时间: %s\n' "$(date 2>/dev/null)"
-			printf '机型: %s %s (%s)\n' \
-				"$(getprop ro.product.brand 2>/dev/null)" \
-				"$(getprop ro.product.model 2>/dev/null)" \
+			printf '机型: %s (%s)\n' \
+				"$(xc_model_display 2>/dev/null)" \
 				"$(getprop ro.product.device 2>/dev/null)"
 			printf '平台: %s\n\n' "$(getprop ro.board.platform 2>/dev/null)"
 			scan_files

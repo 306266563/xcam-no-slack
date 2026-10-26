@@ -46,7 +46,8 @@ sim() {
 # 不能用 wc -l —— 命令替换会吃掉结尾换行，
 # 于是 version 这种单行无尾换行的输出会被数成 0 行，
 # 明明有输出却报"没有输出"。字节数没有这个坑。
-_osz() { printf '%s' "$1" | wc -c | tr -d ' '; }
+# （曾经这里有个 _osz 包装函数，从未被调用过，v1.1.1 删掉；
+#   下面各处直接内联 printf | wc -c。）
 
 printf '\n子命令冒烟测试\n'
 printf '环境: xaga fixture（Redmi Note 11T Pro / mt6895）\n\n'

@@ -41,7 +41,12 @@ echo "相机不摆烂 ${_version}"
 echo ""
 
 # --- 本机 -------------------------------------------------------------------
-echo "$(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null)（${_code:-未知}）"
+# 机型走 xc_model_display，不要在这里拼 brand + model：
+# 真机上 model 是 22041216C 这种内部编号，marketname 才是 Redmi Note 11T Pro。
+# 品牌前缀由 xc_model_display 内部判断，外面再拼一次会出现 Xiaomi Xiaomi MIX 2S。
+_md="$(xc_model_display 2>/dev/null)"
+[ -n "$_md" ] || _md="$(getprop ro.product.model 2>/dev/null)"
+echo "${_md:-未知机型}（${_code:-未知}）"
 _chip="$(xc_chip_name "$_plat" 2>/dev/null)"
 [ -n "$_chip" ] && echo "芯片  ${_chip}"
 _osv="$(xc_os_version 2>/dev/null)"

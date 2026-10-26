@@ -2417,6 +2417,30 @@ xc_lofic_describe() {
 	esac
 }
 
+# 相机相关库的文件名模式（glob，供 xcam-libs / xcam-scan 共用）。
+# 放在公共库的原因：这份清单曾经在 xcam-libs 与 xcam-scan 各写一份，
+# 结果两边悄悄漂移 —— xcam-libs 多了 libAlgo* / libdepth*，xcam-scan 少了，
+# 于是同一个问题（这台机器有哪些相机库）两个工具给出不同答案。
+# 以后加模式只改这里。
+xc_cam_lib_patterns() {
+	cat <<'EOF'
+camera.*
+libcamx*
+libchi*
+libmtkcam*
+libmmcamera*
+libQCamera*
+libsnpe*
+libarcsoft*
+libais*
+libimage*
+libtuning*
+libengine*
+libAlgo*
+libdepth*
+EOF
+}
+
 # 相机核心库指纹（HAL / CamX core / 相机服务）。
 # 这是判断"相机实现换过没有"最直接的证据：厂商有时只更新 App，
 # 有时连 HAL 一起换 —— 后者会让底层可用键整批变化，影响更大。

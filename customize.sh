@@ -103,7 +103,11 @@ _name="$(xc_dev_lookup "$_code" 2)"
 _camv="$(xc_cam_pkg_version)"
 
 ui_print "设备信息"
-ui_print "  机型：$(getprop ro.product.brand 2>/dev/null) $(getprop ro.product.model 2>/dev/null) (${_code:-未知})"
+# 机型走 xc_model_display：真机上 ro.product.model 是 22041216C 这类型号，
+# 用户认不出是哪台机器，marketname 才是 Redmi Note 11T Pro。
+_md="$(xc_model_display 2>/dev/null)"
+[ -n "$_md" ] || _md="$(getprop ro.product.model 2>/dev/null)"
+ui_print "  机型：${_md:-未知机型} (${_code:-未知})"
 ui_print "  平台：${_plat} / ${_soc}"
 ui_print "  系统：Android ${_sdk} $(getprop ro.miui.ui.version.name 2>/dev/null)"
 ui_print "  ABI：${_abi}"
@@ -260,7 +264,6 @@ set_perm_recursive "$MODDIR" 0 0 0755 0644 2>/dev/null || true
 set_perm_recursive "$MODDIR/system/bin" 0 0 0755 0755 2>/dev/null || true
 set_perm_recursive "$MODDIR/config" 0 0 0755 0644 2>/dev/null || true
 set_perm_recursive "$MODDIR/profiles" 0 0 0755 0644 2>/dev/null || true
-set_perm_recursive "$MODDIR/docs" 0 0 0755 0644 2>/dev/null || true
 set_perm "$MODDIR/module.prop" 0 0 0644 2>/dev/null || true
 set_perm "$MODDIR/diagnose.sh" 0 0 0755 2>/dev/null || true
 set_perm "$MODDIR/uninstall.sh" 0 0 0755 2>/dev/null || true

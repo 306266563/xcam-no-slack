@@ -239,20 +239,21 @@ try {
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_night';        desc = 'xcamctl 有 night 子命令' },
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = '零风险运行时档位'; desc = '零风险档位在包内' },
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = 'prop-if-exists'; desc = '零风险档位只用 prop-if-exists' },
-		@{ file = 'profiles/safe-runtime/overrides.list'; pat = 'perf.mode'; desc = '底档含管线性能提示项' },
-		@{ file = 'profiles/perf-camera/overrides.list';  pat = '相机管线性能档位'; desc = '进取档在包内' },
-		@{ file = 'profiles/perf-camera/overrides.list';  pat = '过热会让处理管线降频'; desc = '进取档写明了代价' },
+		# 三处断言原本写的是「底档含 perf.mode」「进取档含『相机管线性能档位』」「写明了
+		# 『过热会让处理管线降频』」。性能提示后来从 safe-runtime 移到了 perf-camera，
+		# 文案也重写过 —— 断言全部失效，报假失败三年没人跑，等于没有这道检查。
+		# 现在按「结构」而不是「措辞」断言：性能提示项在进取档里，发热代价提到过即可。
+		@{ file = 'profiles/perf-camera/overrides.list';  pat = 'perf\.mode'; desc = '进取档含相机管线性能提示项（perf.mode）' },
+		@{ file = 'profiles/perf-camera/overrides.list';  pat = '过热';       desc = '进取档写明了发热代价' },
 		@{ file = 'config/xcam.conf';          pat = '(?m)^RISK_LEVEL=safe'; desc = '风险等级默认 safe（硬约束）' },
 		@{ file = 'system/bin/xcam_apply.sh';  pat = 'RISK_LEVEL';          desc = '应用引擎强制风险门控' },
 		@{ file = 'system/bin/xcamctl';        pat = '风险等级';             desc = 'xcamctl 显示风险等级' },
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'sm8850';              desc = 'SoC 映射含 sm8850（8 Elite Gen5）' },
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'sm8950';              desc = 'SoC 映射含 sm8950（8 Elite Gen6）' },
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'pudding';             desc = '注册表含小米17系列' },
-		@{ file = 'system/bin/xcamweb';        pat = 'cmd_identify';        desc = '后端提供 identify 探测接口' },
-		@{ file = 'system/bin/xcamweb';        pat = 'chip_soc';            desc = 'identify 输出芯片世代' },
-		@{ file = 'system/bin/xcamweb';        pat = 'hint_level';          desc = '检测后给出针对性提示' },
-		@{ file = 'system/bin/xcamweb';        pat = 'cmd_matrix';          desc = '后端提供支持矩阵' },
-		@{ file = 'system/bin/xcamweb';        pat = 'CONSENT_ACCEPTED';    desc = '后端记录风险确认状态' },
+		# identify / detect-hints / matrix / consent 是 WebUI 时代的后端接口，
+		# WebUI 废弃后没有调用方，v1.1.1 删除。selftest 保留 —— logs 抓日志会调它。
+		@{ file = 'system/bin/xcamweb';        pat = 'cmd_selftest';        desc = '后端保留设备侧自检（logs 内部调用）' },
 		@{ file = 'config/xcam.conf';                     pat = '保持 false 是最安全';   desc = '配置里写明了为何该保持关闭' },
 		@{ file = 'service.sh';                pat = 'xcam-overlay';        desc = '开机自动生成叠加层（只读分区机型）' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' }

@@ -62,25 +62,8 @@ lib_dirs() {
 EOF
 }
 
-# 与相机直接相关的库文件名模式
-lib_patterns() {
-	cat <<'EOF'
-camera.*
-libcamx*
-libchi*
-libmtkcam*
-libmmcamera*
-libQCamera*
-libsnpe*
-libarcsoft*
-libais*
-libimage*
-libtuning*
-libengine*
-libAlgo*
-libdepth*
-EOF
-}
+# 与相机直接相关的库文件名模式 —— 定义在公共库 xcam_common.sh
+# （xc_cam_lib_patterns），与 xcam-scan 共用一份，避免两边清单漂移。
 
 # ---------------------------------------------------------------------------
 # ELF 基础信息（不依赖 readelf，直接读文件头字节）
@@ -133,9 +116,8 @@ elf_needed() {
 
 cmd_list_all() {
 	printf '== 本机相机 HAL / 算法库清点 ==\n\n'
-	printf '设备: %s %s  ABI=%s\n' \
-		"$(getprop ro.product.brand 2>/dev/null)" \
-		"$(getprop ro.product.model 2>/dev/null)" \
+	printf '设备: %s  ABI=%s\n' \
+		"$(xc_model_display 2>/dev/null)" \
 		"$(getprop ro.product.cpu.abi 2>/dev/null)"
 	printf '平台: %s  →  %s\n\n' "$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series 2>/dev/null)"
 
@@ -143,7 +125,7 @@ cmd_list_all() {
 	for _d in $(lib_dirs); do
 		[ -d "$_d" ] || continue
 		_hit=0
-		for _pat in $(lib_patterns); do
+		for _pat in $(xc_cam_lib_patterns); do
 			for _f in "$_d"/$_pat; do
 				[ -f "$_f" ] || continue
 				case "$_f" in *.so|*.so.*) ;; *) continue ;; esac

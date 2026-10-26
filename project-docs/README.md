@@ -832,14 +832,13 @@ xcam_no_slack/
 │   ├── applied_props.txt       ← 实际注入了哪些属性 + 原值（回滚依据）
 │   └── state                   当前档位
 ├── tools/                      开发脚本（改模块名、合并文档等，刷入用不到）
-└── docs/                       刷入输出预览 + reference 取证材料
-    这里不放 .md，说明文档全在项目仓库的 project-docs/。
 ```
 
 ### 文档在哪
 
-模块包里的 `docs/` 只放刷入输出预览和取证材料，没有任何 .md。说明文档
-全在项目仓库的 `project-docs/`：
+模块包里不放任何说明文档，也没有 `docs/`——刷入输出预览与 reference 取证材料
+只留在源码树（`test/morpho-fields.sh` 要用其中一份 xml），不随模块分发。
+说明文档全在项目仓库的 `project-docs/`：
 
 | 文件 | 看什么 |
 |---|---|
@@ -929,7 +928,7 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 看逐条明细与
 .\test\verify-zip.ps1       # 包结构与默认安全性断言
 ```
 
-`build.ps1` **会在打包前自动跑 19 道门禁**（并行执行，约 4 分钟），任何一道不过就中止打包。每道门「为什么必须有」写在 `test/run-gates.ps1` 里，逐条对着真实事故。日常改完想快一点可以用 `pwsh -File test/run-gates.ps1 -Fast`，只跑 5 道核心门，约 15 秒；出包一律走完整模式。
+`build.ps1` **会在打包前自动跑 22 道门禁**（并行执行，本机实测 856 秒），任何一道不过就中止打包。每道门「为什么必须有」写在 `test/run-gates.ps1` 里，逐条对着真实事故。日常改完想快一点可以用 `pwsh -File test/run-gates.ps1 -Fast`，只跑 6 道核心门，约 15 秒；出包一律走完整模式。
 
 **权威语法验证**用设备上的 `sh -n`（`dist/诊断包/语法自检.zip`）——
 自制解析器容易误报，设备自己的 shell 才是准的。
