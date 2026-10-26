@@ -75,6 +75,7 @@ cat <<'EOF'
     xcamctl cams                  全摄像头参数（光圈/焦距/sensor尺寸/像素，只读）
     xcamctl sensor [list|set|clear]
                                    手工指定 sensor 型号（平台不暴露型号时用）
+    xcamctl tuning                MTK tuning 参数表体检：在不在、多大、OTA 动过没有
     xcamctl boot [次数]           相机冷启动耗时测量（建议 3 次取中位数，优化前后对比用）
     xcamctl pipeline [功能]       相机处理管线算法清单（多帧/降噪/夜景/解析力…，只读）
     xcamctl vignette [check <图>]
@@ -1912,6 +1913,71 @@ xc_cmd_sensor() {
 	return 0
 }
 
+# MTK tuning 参数表的体检：在不在、多大、厂商 OTA 动过没有。只读，不改任何文件。
+#
+# 联发科的画质参数不在属性里，而在这套 SQLite 库里：
+#   <root>/db/tuning_DB/<sensor>/<平台>/ISP_param.db      ISP 域参数本体
+#   <root>/db/{awb,ae,af,tone}/<平台>/ParameterDB_*.db    3A 参数
+# 能读：明文 SQLite，参数值可解析（结构见 project-docs/MTK-TUNING-STRUCTURE.txt）。
+# 不能改：值按本机 sensor 与镜头标定，写回 /vendor 要过 dm-verity。
+#
+# 为什么值得看时间戳：ISP_param.db 多是机型上市期冻结的，3A 四库却常被 OTA 更新。
+# 两者的时间差就是「厂商后期调过什么」的直接证据，比自己瞎猜参数有用。
+xc_tuning_info() {
+	_tf="$1"
+	_tsz="$(wc -c < "$_tf" 2>/dev/null | tr -d ' ')"
+	case "${_tsz:-x}" in
+		''|*[!0-9]*) _tsz=0 ;;
+	esac
+	_tkb=$((_tsz / 1024))
+	_tmt="$(stat -c %y "$_tf" 2>/dev/null | cut -d. -f1)"
+	[ -n "$_tmt" ] || _tmt="$(ls -l "$_tf" 2>/dev/null | awk '{print $6" "$7" "$8}')"
+	_tmagic="$(head -c 15 "$_tf" 2>/dev/null)"
+	if [ "$_tmagic" = "SQLite format 3" ]; then
+		_tfmt="SQLite 明文库"
+	else
+		_tfmt="魔数不符，不是标准 SQLite"
+	fi
+	printf '    %s\n' "$_tf"
+	printf '      大小 %s 字节（%s KB）  修改时间 %s  %s\n' "$_tsz" "$_tkb" "${_tmt:-未知}" "$_tfmt"
+}
+
+xc_cmd_tuning() {
+	printf '\nMTK tuning 参数表体检（只读，不改任何文件）\n\n'
+	_tn_n=0
+	_tn_a=0
+	for _tn_root in /vendor/bin/crossbuild/DataSet/SQLiteModule \
+	                /odm/bin/crossbuild/DataSet/SQLiteModule \
+	                /system/bin/crossbuild/DataSet/SQLiteModule; do
+		[ -d "$_tn_root" ] || continue
+		printf '目录: %s\n' "$_tn_root"
+		for _tn_db in "$_tn_root"/db/tuning_DB/*/*/ISP_param.db; do
+			[ -f "$_tn_db" ] || continue
+			_tn_n=$((_tn_n + 1))
+			xc_tuning_info "$_tn_db"
+		done
+		for _tn_db in "$_tn_root"/db/awb/*/*.db "$_tn_root"/db/ae/*/*.db \
+		              "$_tn_root"/db/af/*/*.db "$_tn_root"/db/tone/*/*.db; do
+			[ -f "$_tn_db" ] || continue
+			_tn_a=$((_tn_a + 1))
+			xc_tuning_info "$_tn_db"
+		done
+		printf '\n'
+	done
+	if [ "$_tn_n" = "0" ]; then
+		printf '  本机没找到 ISP_param.db。\n'
+		printf '  不是故障：高通机型走 CamX 文本覆盖，本来就没有这套表；\n'
+		printf '  联发科机型若也没有，说明厂商把这份参数换成了别的分发形式。\n\n'
+		return 0
+	fi
+	printf '  找到 %s 份 ISP_param.db、%s 份 3A 参数库\n\n' "$_tn_n" "$_tn_a"
+	printf '  这三件事要分清\n'
+	printf '    能读：表是明文 SQLite，参数值可解析（CCM、LSC、3D LUT 等）\n'
+	printf '    不能改：值按本机 sensor 与镜头标定，写回 /vendor 要过 dm-verity\n'
+	printf '    看时间：ISP_param.db 冻结于上市期，若 3A 库明显更晚，说明厂商在 OTA 里调过\n\n'
+}
+
+
 # 展示 morpho 里每颗摄像头的 ISO 范围与当前帧数 —— 帮用户判断该填哪个 camera id
 #
 # morpho 的 camera id 与 dumpsys 的可能不是同一套编号，判据是 ISO 范围：主摄感光能力最强、ISO 档位最宽（实测 MIX 2S 主摄
@@ -2228,6 +2294,7 @@ main() {
 		night-tune) xc_cmd_night_tune "$1" ;;
 		cams)     xc_cmd_cams ;;
 		sensor)   xc_cmd_sensor "$1" "$2" "$3" ;;
+		tuning)   xc_cmd_tuning ;;
 		apk-keys) xc_cmd_keys ;;
 		pipeline) xc_cmd_pipeline "$1" ;;
 		vignette) xc_cmd_vignette "$1" "$2" ;;

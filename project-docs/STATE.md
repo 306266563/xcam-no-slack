@@ -100,7 +100,7 @@ xcam-camera/
 出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
 
 ```sh
-pwsh test/run-gates.ps1          # 完整模式，本机实测 766~872 秒（22 道，并发 4；串行 1033 秒）
+pwsh test/run-gates.ps1          # 完整模式，本机实测 640~870 秒（22 道，并发 4；串行 1033 秒）
 pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒（改完代码先跑这个）
 ```
 
@@ -314,16 +314,15 @@ xcam-iso start|shoot|finish
 
 ```
 dist/
-├── 相机不摆烂-v1.1.3.zip               正式包（452.2 KB / 115 个文件）
-└── 诊断包/统一验证.zip                  统一验证包（刷它做全项自检）
+├── 相机不摆烂-v1.1.3.zip               正式包（453.3 KB / 115 个文件）
+└── 诊断包/统一验证.zip                  本地门禁内部产物（不对外分发）
 ```
 
 **出包顺序**：`pwsh -File build.ps1` → 跑 22 道门禁 → 打包 → **自动跑 verify-zip
-包结构自检（119 项）** → 不过就停。验证包用 `pwsh -File tools/build-verify.ps1`
-单独生成。
+包结构自检（118 项）** → 不过就停。
 
-**验证包机制**：安装为独立 ID `xcam_verify`，**不会覆盖正式模块**；
-跑完把 `/sdcard/xcam-verify-*.txt` 发回即可。
+**验证包**：只给门禁自己用。「验证包结构」那道门在包不存在或比源码旧时会自己
+调 `tools/build-verify.ps1` 重建，不需要人工先跑。不再刷机验证、不再回传报告。
 
 ---
 
@@ -746,8 +745,9 @@ pwsh -File build.ps1                   # 打包（自动跑三道门，不过就
 
 ### 设备验证
 
-刷 `dist\诊断包\统一验证.zip`（安装为独立 ID `xcam_verify`，**不会覆盖正式模块**），
-然后把 `/sdcard/xcam-verify-*.txt` 发回来。
+不再需要刷验证包、不再回传报告 —— 日常验证全在本地门禁里做完（`sim-device.sh`
+用真机回传数据模拟跑）。只有遇到真机才暴露的问题（掉帧、发热、实际成像差异）
+才需要用户在真机上操作并给回输出，届时用 `xcamctl check` 与 `diagnose.sh` 取数据。
 
 ---
 

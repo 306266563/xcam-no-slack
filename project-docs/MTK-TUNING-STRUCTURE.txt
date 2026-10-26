@@ -5,6 +5,8 @@
   天玑 8100（MT6895）实机 dump 的结构分析报告，设备红米 Note 11T Pro（xaga）。
   参数表位置：/vendor/bin/crossbuild/DataSet/SQLiteModule/db/tuning_DB/<sensor>/mt6895/
   本文只记录结构事实与它对模块的意义，不涉及任何绕过保护的手段。
+  模块里对应的是只读体检命令：xcamctl tuning（v1.1.3 起），
+  它报本机这套表在不在、多大、修改时间，以及和 3A 库的时间差 —— 不改任何文件。
 
 一、参数表是什么
   三个 SQLite 文件，均为可读数据库：

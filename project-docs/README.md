@@ -930,8 +930,10 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 看逐条明细与
 
 `build.ps1` **会在打包前自动跑 22 道门禁**（并行执行，本机实测 856 秒），任何一道不过就中止打包。每道门「为什么必须有」写在 `test/run-gates.ps1` 里，逐条对着真实事故。日常改完想快一点可以用 `pwsh -File test/run-gates.ps1 -Fast`，只跑 6 道核心门，约 15 秒；出包一律走完整模式。
 
-**权威语法验证**用设备上的 `sh -n`（`dist/诊断包/语法自检.zip`）——
-自制解析器容易误报，设备自己的 shell 才是准的。
+**权威语法验证**：本地用真 bash（`D:\Git\bin\bash.exe -n`），与设备上 `sh -n`
+的判据一致 —— 自制解析器容易误报，真 shell 才是准的。不需要为此刷机。
+
+验证包（`dist/诊断包/统一验证.zip`）现在是门禁内部产物，不再发给用户刷。
 
 Rust 核心（`rust/xcamd/`，可选加速层，默认 `USE_RUST_CORE=false`）：
 机型识别、指纹、档位解析、备份索引。零第三方依赖，仅用 `std`。

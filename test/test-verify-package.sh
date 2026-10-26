@@ -23,6 +23,39 @@ bad() { FAIL=$((FAIL+1)); printf '  [FAIL] %s\n' "$1"; }
 printf '\n== 验证包结构检查 ==\n\n'
 
 # ---------------------------------------------------------------------------
+# 0. 需要时自己重建验证包
+#
+# 这个包只给门禁自己用（本地实跑、结构校验），不再发给用户刷机验证。
+# 所以它不存在或比源码旧时，本门自己重建，而不是报「请先跑 build-verify.ps1」。
+# 重建失败就明确失败，不跳过 —— 假通过比没有门更糟。
+# ---------------------------------------------------------------------------
+ZIP="$SRC/dist/诊断包/统一验证.zip"
+_need=0
+[ -f "$ZIP" ] || _need=1
+if [ "$_need" = "0" ]; then
+	for _f in customize.sh action.sh tools/build-verify.ps1 \
+	          system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl; do
+		[ -f "$_f" ] || continue
+		if [ "$_f" -nt "$ZIP" ]; then _need=1; break; fi
+	done
+fi
+if [ "$_need" = "1" ]; then
+	printf '  （验证包不存在或比源码旧，先重建）\n'
+	if command -v pwsh >/dev/null 2>&1; then
+		pwsh -NoProfile -File "$SRC/tools/build-verify.ps1" >/dev/null 2>&1
+	else
+		bad "找不到 pwsh，无法重建验证包"
+		printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
+		exit 1
+	fi
+	if [ ! -f "$ZIP" ]; then
+		bad "重建后仍然没有验证包"
+		printf '\n  通过: %s   失败: %s\n' "$PASS" "$FAIL"
+		exit 1
+	fi
+fi
+
+# ---------------------------------------------------------------------------
 # 1. 静态检查：sh -c '...' 块内不能有单引号
 #
 # 做法：找出源码里所有 `sh -c '` 的位置，逐字符扫到与之配对的结束单引号；

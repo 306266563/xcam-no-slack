@@ -256,7 +256,8 @@ try {
 		@{ file = 'system/bin/xcamweb';        pat = 'cmd_selftest';        desc = '后端保留设备侧自检（logs 内部调用）' },
 		@{ file = 'config/xcam.conf';                     pat = '保持 false 是最安全';   desc = '配置里写明了为何该保持关闭' },
 		@{ file = 'service.sh';                pat = 'xcam-overlay';        desc = '开机自动生成叠加层（只读分区机型）' },
-		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' }
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' },
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_tuning';       desc = 'xcamctl 有 tuning 子命令（MTK 参数表体检）' }
 	)
 	foreach ($check in $checks) {
 		$entry = $zip.Entries | Where-Object { $_.FullName -eq $check.file } | Select-Object -First 1
