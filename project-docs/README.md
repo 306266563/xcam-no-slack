@@ -831,13 +831,13 @@ xcam_no_slack/
 │   ├── applied.conf            ← 运行时覆盖值（优先级最高，自带档位说明）
 │   ├── applied_props.txt       ← 实际注入了哪些属性 + 原值（回滚依据）
 │   └── state                   当前档位
-├── tools/                      开发脚本（改模块名、合并文档等，刷入用不到）
 ```
 
 ### 文档在哪
 
-模块包里不放任何说明文档，也没有 `docs/`——刷入输出预览与 reference 取证材料
-只留在源码树（`test/morpho-fields.sh` 要用其中一份 xml），不随模块分发。
+模块包里不放任何说明文档，也没有 `docs/` 和 `tools/`——刷入输出预览与 reference
+取证材料只留在源码树（`test/morpho-fields.sh` 要用其中一份 xml），`tools/` 里的
+出包与分析脚本是 PC 端工具（pwsh / python / 7z），手机上一次也跑不起来。
 说明文档全在项目仓库的 `project-docs/`：
 
 | 文件 | 看什么 |

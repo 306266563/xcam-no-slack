@@ -222,9 +222,9 @@ try {
 		@{ file = 'profiles/soc-qcom-8gen3/overrides.list';  pat = 'sm8650';      desc = '骁龙8Gen3 世代档' },
 		@{ file = 'profiles/soc-qcom-8elite/overrides.list'; pat = 'sm8750';      desc = '骁龙8至尊版 世代档' },
 		@{ file = 'profiles/_base-qcom/overrides.list';      pat = 'numPCRsBeforeStreamOn'; desc = '高通通用基底档' },
-		# 扫描器与生成器
+		# 扫描器与生成器（扫描器跑在手机上，必须在包内；生成器是 PC 端脚本，
+		# v1.1.2 起不再随包分发，所以那条断言一起去掉）
 		@{ file = 'system/bin/xcam-scan';      pat = 'scan_keys';           desc = '厂商键名扫描器在包内' },
-		@{ file = 'tools/generate-profiles.ps1'; pat = 'Generations';       desc = '世代档生成器在包内' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_scan';         desc = 'xcamctl 有 scan 子命令' },
 		@{ file = 'system/bin/xcam-overlay';   pat = 'OVERLAY_ROOT';        desc = 'magic mount 叠加工具在包内' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_overlay';      desc = 'xcamctl 有 overlay 子命令' },

@@ -80,6 +80,7 @@ xcam-camera/
 ├── rust/xcamd/            Rust 控制核心（可选，默认不用）
 ├── test/                  26 个自检脚本 + fixtures
 ├── tools/                 固件拆解工具（见下）
+│                          不进包（v1.1.2 起）：全是 PC 端脚本，手机跑不了
 └── docs/                  刷入输出预览 + reference 取证材料（5 个文件，无 .md）
                            不进包（v1.1.1 起），源码树保留给 test/morpho-fields.sh 用
 ```
@@ -313,8 +314,8 @@ xcam-iso start|shoot|finish
 
 ```
 dist/
-├── 相机不摆烂-v1.1.1.zip               正式包（503.1 KB / 134 个文件）
-└── 诊断包/统一验证.zip                  统一验证包（328.4 KB，刷它做全项自检）
+├── 相机不摆烂-v1.1.2.zip               正式包（452.4 KB / 115 个文件）
+└── 诊断包/统一验证.zip                  统一验证包（刷它做全项自检）
 ```
 
 **出包顺序**：`pwsh -File build.ps1` → 跑 22 道门禁 → 打包 → **自动跑 verify-zip

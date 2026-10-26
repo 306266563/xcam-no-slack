@@ -75,24 +75,24 @@ mkdir -p "$M/config" "$M/run" "$M/system/bin" "$M/fb"
 # 模块脚本只读不写这些文件，硬链接完全够用；Git Bash 的 cp 每次都真实复制
 # 几十个文件，这就是"搭环境"里最费的部分。
 # 跨分区（mktemp 落在别处）时 ln 会失败，退回 cp。
-_link() {
+#
+# v1.1.2 改成 cp -al 批量做：以前是逐文件 ln，一台机器 100 多次 fork，
+# Git Bash 下一次 fork 约 90 ms —— 实测光搭环境就要 9 秒，而命令本身只要 0.3 秒。
+# 几个门禁对同一台机器反复搭环境（sensor 手工表门 24 次、机型显示门 5 次），
+# 时间全耗在 fork 上。cp -al 一条命令硬链整棵树；不支持 -l 的 cp 退回普通复制。
+# 写入安全：模块对 config/ 的写入都走"临时文件 + mv 替换"，会断开硬链接，
+# 不会把改动写回源码树（xc_sensor_manual_set 就是这么写的）。
+_ln_tree() {
 	_src="$1"; _dst="$2"
-	ln "$_src" "$_dst" 2>/dev/null || cp "$_src" "$_dst" 2>/dev/null
+	mkdir -p "$_dst" 2>/dev/null
+	cp -al "$_src/." "$_dst/" 2>/dev/null || cp -a "$_src/." "$_dst/" 2>/dev/null
 }
-for _f in config/*.list config/xcam.conf; do
-	[ -f "$_f" ] && _link "$_f" "$M/config/${_f##*/}"
+for _d in config profiles system; do
+	[ -d "$_d" ] && _ln_tree "$_d" "$M/$_d"
 done
-for _f in system/bin/*; do
-	[ -f "$_f" ] && _link "$_f" "$M/system/bin/${_f##*/}"
-done
-[ -f action.sh ] && _link action.sh "$M/action.sh"
-# profiles 是目录树，逐个文件链接
-_cwd="$(pwd)"
-( cd profiles 2>/dev/null && find . -type f ) 2>/dev/null | while read -r _p; do
-	_d="$M/profiles/${_p#./}"
-	mkdir -p "${_d%/*}" 2>/dev/null
-	ln "$_cwd/profiles/${_p#./}" "$_d" 2>/dev/null || cp "$_cwd/profiles/${_p#./}" "$_d" 2>/dev/null
-done
+[ -f action.sh ] && {
+	ln action.sh "$M/action.sh" 2>/dev/null || cp action.sh "$M/action.sh" 2>/dev/null
+}
 
 printf 'id=xcam_no_slack\nname=相机不摆烂\nversion=%s\n' \
 	"$(grep -E '^version=' module.prop 2>/dev/null | cut -d= -f2-)" > "$M/module.prop"

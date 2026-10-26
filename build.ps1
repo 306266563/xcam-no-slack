@@ -69,6 +69,9 @@ if (-not (Test-Path $DistDir)) { New-Item -ItemType Directory -Path $DistDir -Fo
 #       所以只留在工程目录，见 project-docs/ 的说明。
 #       docs/ 也不入包：里面是 MIX 2S 的 morpho 参考 xml 与安装预览，
 #       没有任何模块代码读它，v1.1.1 起只留在源码树里备查。
+#       tools/ 同样不入包（v1.1.2 起）：19 个文件压缩后 48.7 KB，
+#       全是 PC 端脚本（pwsh / python / 7z），刷进手机一次也跑不起来，
+#       模块运行时对它的引用为零。出包和分析在原仓库里照旧用。
 $Include = @(
 	'module.prop',
 	'customize.sh',
@@ -78,8 +81,7 @@ $Include = @(
 	'diagnose.sh',
 	'config',
 	'profiles',
-	'system',
-	'tools'
+	'system'
 )
 
 foreach ($item in $Include) {

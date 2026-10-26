@@ -22,6 +22,23 @@ xc_log() {
 	_msg="$*"
 	_lf="$(xc_logfile)"
 	[ -d "$(dirname "$_lf")" ] || mkdir -p "$(dirname "$_lf")" 2>/dev/null
+	# 日志轮转：手机上没有 logrotate，不自己截就会一直长
+	# （刷机 + 调试一天能写出几 MB，全在 /data 上，用户不会想起来删）。
+	# 超过 256 KB 就只留最近 200 行 —— 有用的永远是刚发生的那段现场，
+	# 远古记录只会让 grep 变慢。备份那边已有「保留 N 份」的策略，日志这里补齐。
+	if [ -s "$_lf" ]; then
+		_sz="$(wc -c < "$_lf" 2>/dev/null | tr -d ' ')"
+		case "$_sz" in
+			''|*[!0-9]*) ;;
+			*)
+				if [ "$_sz" -gt 262144 ]; then
+					tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null &&
+						mv -f "$_lf.tmp" "$_lf" 2>/dev/null
+				fi
+				;;
+		esac
+		unset _sz
+	fi
 	# logcat 里带标签，方便 adb logcat -s XCam 实时看
 	case "$_level" in
 		E) log -t "$XC_TAG" -p e "$_msg" 2>/dev/null ;;
