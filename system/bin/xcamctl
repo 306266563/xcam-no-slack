@@ -1,27 +1,9 @@
 #!/system/bin/sh
-# ============================================================================
-#  xcamctl —— 相机不摆烂 控制台
-#  用法见 `xcamctl help`
-# ============================================================================
+# xcamctl —— 相机不摆烂控制台。用法见 `xcamctl help`
 
-# ---------------------------------------------------------------------------
-# 定位模块目录
-#
-# ⚠ 这里曾经写死成：
-#       if [ -f "${0%/*}/xcam_common.sh" ]; then
-#           MODDIR="$(cd "${0%/*}/.." && pwd)"
-#       fi
-#   有两个错：
-#     1. 少了一级：${0%/*} 是 <模块>/system/bin，再 /.. 只到 <模块>/system，
-#        而模块根还要再上一级。结果 MODDIR 指向 <模块>/system，
-#        于是 `. "$MODDIR/system/bin/xcam_common.sh"` 变成
-#        `<模块>/system/system/bin/...` —— 不存在，整个命令所有函数都未定义。
-#     2. 把自己的模块 ID 写死成 xcam_no_slack。模块被改名、或装到
-#        诊断包 ID（xcam_verify）下时，子进程会拿到错误的默认值。
-#
-#   现在的做法：验证 module.prop 是否存在，从脚本所在目录逐级向上找。
-#   这样不管模块叫什么、装在哪一级，都能定位到真正的模块根。
-# ---------------------------------------------------------------------------
+# 定位模块目录：验证 module.prop 存在，从脚本所在目录逐级向上找。
+# 不写死模块 ID —— 模块改名或装到诊断包 ID 下时，子进程会拿到错误的默认值。
+# （曾写成 ${0%/*}/.. 少了一级，MODDIR 落在 <模块>/system，source 全失败，所有函数未定义。）
 if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
 	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
 	[ -n "$_d" ] || _d="$PWD"
@@ -114,7 +96,7 @@ xc_cmd_status() {
 	_s_sys="$_s_rel"
 	[ -n "$_s_sdk" ] && _s_sys="$_s_sys / API $_s_sdk"
 	printf '系统       : %s\n' "${_s_sys:-未知}"
-	# 相机 App 版本：这是"你依赖的参数档何时需要重新验证"的关键一维
+	# 相机 App 版本：判断参数档何时需要重新验证的关键一维
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
 		printf '相机App    : %s  版本 %s\n' "${_camv%%|*}" "$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
@@ -145,9 +127,7 @@ xc_cmd_status() {
 	fi
 	_prof="$(cat "$XC_MODSTATE" 2>/dev/null)"
 	printf '当前profile: %s\n' "${_prof:-<未应用>}"
-	# 文件不存在时不能用 `wc -l < "$f"` —— 重定向在命令执行前就失败，
-	# 报错会直接打到用户屏幕上（实测 status 输出里夹着
-	# "applied_props.txt: No such file or directory"）。先判存在再读。
+	# 先判存在再读：`wc -l < "$f"` 在文件不存在时重定向就失败，报错直接打在用户屏幕上。
 	_pp="$(xc_prop_path 2>/dev/null)"
 	if [ -f "$_pp" ]; then
 		_pn="$(wc -l < "$_pp" 2>/dev/null | tr -d ' ')"
@@ -194,9 +174,8 @@ xc_cmd_status() {
 
 xc_cmd_profiles() {
 	printf '内置 profile：\n'
-	# 先分两趟：有自有条目的排前面，只有注释的空壳排后面。
-	# 为什么分开：31 个档位里 18 个是「只挂继承链、一条指令都没有」的世代基底，
-	# 跟真正点下去有动作的档位混在一起列，用户会以为点了有反应。
+	# 分两趟：有自有条目的排前面，只挂继承链的空壳排后面。31 个档位里 18 个是世代基底，
+	# 一条指令都没有，混在一起列会让人以为点了有反应。
 	_xc_own=""; _xc_shell=""
 	for _p in "$MODDIR"/profiles/*/; do
 		[ -d "$_p" ] || continue
@@ -214,9 +193,8 @@ xc_cmd_profiles() {
 		_p="$1"
 		_mark=" "
 		[ "$_p" = "$(cat "$XC_MODSTATE" 2>/dev/null)" ] && _mark="*"
-		# 说明取 README 首行；没有 README 就取 overrides.list 里第一条真注释。
-		# 不能直接 head -n 1 overrides.list —— 那是档位名标题，
-		# 打出来会变成「night-multiframe —— 实验档位」这种自己重复自己的说明。
+		# 说明取 README 首行，没有就读 overrides.list 里第一条真注释。
+		# 直接 head -n 1 拿到的是档位名标题，输出会变成「night-multiframe —— 实验档位」这种自我重复。
 		_desc="$(head -n 1 "$MODDIR/profiles/$_p/README" 2>/dev/null)"
 		if [ -z "$_desc" ]; then
 			_desc="$(grep -m1 -E '^[[:space:]]*#' "$MODDIR/profiles/$_p/overrides.list" 2>/dev/null | sed 's/^[[:space:]]*#[[:space:]]*//')"
@@ -239,9 +217,7 @@ xc_cmd_profiles() {
 	printf '（* = 已应用）\n'
 }
 
-# 选档逻辑已移到公共库（xcam_apply.sh:xc_best_profile），
-# 因为 xcam-overlay / xcamweb 也需要它 —— 三处各写一份必然漂移。
-# 这里不再重复定义，直接用库里的那份。
+# 选档逻辑在公共库 xc_best_profile —— xcam-overlay 也要用，三处各写一份必然漂移。
 
 xc_cmd_auto() {
 	_best="$(xc_best_profile)"
@@ -249,13 +225,7 @@ xc_cmd_auto() {
 	xc_apply_profile "$_best"
 }
 
-# ---------------------------------------------------------------------------
-# sig —— 设备/相机版本指纹
-#
-# 回答的问题：这台机器现在到底由什么组成？相机 App 是什么版本？
-# 更重要的：和上次比变了没有。相机 App 或 HAL 一变，
-# 你之前验证过的调参结论就作废了，必须重新验证。
-# ---------------------------------------------------------------------------
+# sig —— 设备/相机版本指纹。核心价值是变化告警：相机 App 或 HAL 一变，之前验证过的调参结论作废。
 xc_cmd_sig() {
 	_sig="$(xc_devsig)"
 	_h="$(xc_sha256_str "$_sig")"
@@ -267,7 +237,7 @@ xc_cmd_sig() {
 	done
 	printf '  指纹       : %s\n' "$(printf '%s' "$_h" | cut -c1-16)"
 
-	# 解释相机版本的来源，避免你以为是模块写死的
+	# 解释相机版本的来源，避免被误认为模块写死的
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
 		_cp="${_camv%%|*}"; _cr="${_camv#*|}"
@@ -327,20 +297,11 @@ xc_why_rule() {
 	fi
 }
 
-# ---------------------------------------------------------------------------
-# resolve —— 为什么不选那个档？把每条判定规则打出来
-#
-# 存在的意义：自动选档一旦选错，用户只会看到结果、看不到原因。
-# 这个命令把候选列表、命中规则、以及"为什么没选 X"全部摊开。
-# ---------------------------------------------------------------------------
+# resolve —— 不选某个档的原因：候选列表、命中规则、每条落选原因全部摊开。
 xc_cmd_resolve() {
-	# 本机信息一次算完，后面全部复用。
-	#
-	# 原来这条命令要 17.8 秒：xc_profile_candidates 算了 4 遍，
-	# xc_soc_series 在每个 soc-* 档位分支里又各算一次（共十几次），
-	# 31 个档位每个还调一次 basename。
-	# Git Bash 下每次进程 90ms 起步，真机上也要 3-5ms —— 都不该这么烧。
-	# 缓存成变量后输出一字不变，耗时降到 3 秒内。
+	# 本机信息算一次全程复用。原实现要 17.8 秒：xc_profile_candidates 算了 4 遍、
+	# xc_soc_series 在每个 soc-* 分支各算一次、31 个档位每个还调一次 basename。
+	# 缓存成变量后输出一字不变，降到 3 秒内。
 	_rv_model="$(xc_model_display)"
 	_rv_dev="$(getprop ro.product.device 2>/dev/null)"
 	_rv_plat="$(xc_platform)"
@@ -401,7 +362,7 @@ xc_cmd_resolve() {
 			_rv_any=1
 		fi
 	done
-	# 列出存在但不在候选里的档（比如别的 SoC 世代），说明为什么不相关。
+	# 列出存在但不在候选里的档（比如别的 SoC 世代），说明不相关的原因。
 	# 目录名用参数展开取，不调 basename —— 31 个档位就是 31 次进程。
 	for _rv_p in "$MODDIR"/profiles/*/; do
 		[ -d "$_rv_p" ] || continue
@@ -453,13 +414,8 @@ xc_cmd_rollback() { xc_rollback; }
 # 叠加层根目录（Magisk 会把 system/vendor 下的结构叠加到真实 /vendor）
 xc_overlay_root() { printf '%s' "$MODDIR/system/vendor"; }
 
-# ---------------------------------------------------------------------------
-# overlay —— 转发到 xcam-overlay
-#
-# 只读分区机型上这是唯一能改配置文件的方式：把改好的文件放进模块的
-# system/vendor/ 下，交给 Magisk 开机时叠加挂载。HAL 读到改后的内容，
-# 但底下 EROFS 分区一字未动 —— 既生效又可逆。
-# ---------------------------------------------------------------------------
+# overlay —— 转发到 xcam-overlay。只读分区机型唯一能改配置文件的方式：改好的文件放
+# 模块 system/vendor/ 下由 Magisk 叠加挂载，HAL 读到新内容，底层 EROFS 一字未动。
 xc_cmd_overlay() {
 	_scanner="$MODDIR/system/bin/xcam-overlay"
 	if [ ! -f "$_scanner" ]; then
@@ -498,32 +454,13 @@ xc_overlay_state() {
 	if [ "$_eff" -gt 0 ]; then printf 'active'; else printf 'built'; fi
 }
 
-# ---------------------------------------------------------------------------
-# scan —— 转发到 xcam-scan（厂商文件/键名扫描器）
-#
-# 为什么要单独一个工具而不是塞进 xcamctl：
-#   扫描要遍历 vendor 目录、解析三种配置格式、对每个键做存在性比对，
-#   代码量比 xcamctl 其余部分加起来还大。分开也便于单独发布/调用。
-# ---------------------------------------------------------------------------
-# night —— 转发到 xcam-night（夜景与进光量检查）
-#
-# 这个命令回答的是"夜景能不能更好、以及该怎么做"。
-# 它把物理边界讲清楚：传感器尺寸/光圈改不了，延长快门在 3A 链里模块也改不了，
-# 真正能做的是确认多帧合成在跑 + 手动控曝光。不改任何参数。
-# ---------------------------------------------------------------------------
-# libs —— 转发到 xcam-libs（相机 HAL 库清点与替换风险评估）
-#
-# 这个命令存在的前提是：换 .so 不会提升画质。决定噪点/影调/色彩的
-# tuning 参数不在库里，而在独立参数表（高通 tuning bin、MTK dwp）。
-# 所以它只做清点与风险判定，不提供任何"优化库"。
-# ---------------------------------------------------------------------------
-# fw —— 转发到 xcam-fw（固件相机配置版本比对）
-#
-# 真实依据：社区有实证反馈厂商固件升级会把某机型拍照改差（如 14 Ultra
-# 2.0.200 vs 1.0），降级回旧版可恢复。本工具让你不用降级整个系统，
-# 只回退相机配置。但只能同机型比对 —— 跨机型搬参数必然偏色，
-# 因为 tuning 参数引用各自的 sensor 标定与 OTP。依据见项目文档 FIRMWARE.md
-# ---------------------------------------------------------------------------
+# scan —— 转发到 xcam-scan。扫描要遍历 vendor 目录、解析三种配置格式、逐键比对存在性，
+# 代码量比 xcamctl 其余部分加起来还大，分开也便于单独调用。
+# night —— 转发到 xcam-night。确认多帧合成在跑、单帧曝光有没有被压低，不改任何参数。
+# libs —— 转发到 xcam-libs。换 .so 不会提升画质：噪点/影调/色彩在独立参数表里
+# （高通 tuning bin、MTK dwp），不在库里，所以只做清点与风险判定。
+# fw —— 转发到 xcam-fw。社区实证厂商固件升级会把某机型拍照改差（14 Ultra 2.0.200 vs 1.0），
+# 降级相机配置可恢复而不必降整个系统。只能同机型比，跨机型搬参数必然偏色（引用各自 sensor 标定与 OTP）。
 xc_cmd_fw() {
 	_t="$MODDIR/system/bin/xcam-fw"
 	if [ ! -f "$_t" ]; then
@@ -582,15 +519,9 @@ xc_cmd_scan() {
 	MODDIR="$MODDIR" sh "$_scanner" "${1:-all}"
 }
 
-# ---------------------------------------------------------------------------
-# 相机相关的 sysfs / V4L2 节点探测（只读）
-#
-# 曾打算做一档"抬高 sensor 曝光/增益上限"，查证后确认这条路走不通：
-#   · 曝光与增益走 V4L2 ioctl，不是 sysfs 文件节点，shell 发不了 ioctl
-#   · 相机打开时 HAL 独占 sensor 设备，第二个进程拿不到
-# 所以不提供那个档位。本命令用本机实据确认这个判断，
-# 哪天真有机器暴露了可写节点，这里会显示出来。
-# ---------------------------------------------------------------------------
+# 相机相关 sysfs / V4L2 节点探测（只读）。
+# 曾打算做"抬高 sensor 曝光/增益上限"的档位，查证后放弃：曝光走 V4L2 ioctl 不是文件节点，
+# shell 发不了；相机打开时 HAL 独占 sensor 设备。本命令用本机实据复核这个判断。
 xc_cmd_scan_sysfs() {
 	printf '\n相机 sysfs / V4L2 节点探测（只读）\n'
 	printf '  说明：曝光与增益由 V4L2 ioctl 控制，不是 sysfs 文件，\n'
@@ -627,11 +558,8 @@ xc_cmd_scan_sysfs() {
 	          /sys/class/cam-hyp-intf /sys/module/*cam* /sys/bus/i2c/devices/*/name ; do
 		[ -e "$_p" ] || continue
 		_found=$((_found + 1))
-		# 目录不标可写性 —— "目录可写"没有意义。
-		# 文件也不写"可写"，只说"权限位允许写"：sysfs 的权限位 != 实际可写。
-		# root 看权限位大多是可写，但真写进去内核会返回 EIO/EPERM
-		# （典型：i2c 的 name 属性）。实测踩到过 —— 标成可写会让人以为
-		# 能改，改了却报错，白折腾。
+		# 目录不标可写性；文件只说"权限位允许写"—— sysfs 权限位 ≠ 实际可写。
+		# root 看大多可写，但真写进去内核返回 EIO/EPERM（典型是 i2c 的 name 属性）。实测踩过。
 		if [ -d "$_p" ]; then
 			printf '    [目录] %s\n' "$_p"
 		elif [ -w "$_p" ]; then
@@ -696,19 +624,11 @@ xc_cmd_scan_sysfs() {
 	done
 	[ "$_mp" -gt 0 ] || printf '    （无）\n'
 
-	# 高通相机 debugfs —— 诊断价值最高的一批节点（错误恢复 / 寄存器 dump / 时钟档位）
-	# 出处（公开内核源码，逐条对过）：
-	#   cam_req_mgr/cam_req_mgr_debug.c、cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c、
-	#   cam_cpas/cam_cpas_hw.c、cam_sync/cam_sync.c、cam_smmu/cam_smmu_api.c、
-	#   cam_cdm/cam_cdm_hw_core.c、cam_icp/.../cam_icp_hw_mgr.c、
-	#   cam_lrme/.../cam_lrme_hw_mgr.c、cam_utils/cam_soc_util.c
-	#   （techpack 布局是 techpack/camera/drivers/ 下的同名文件）
-	#   老架构 camera_v2：msm.c、isp/msm_isp.c、pproc/cpp/msm_cpp.c
-	# 每个目录里有哪些文件随内核版本变（例：4.14 有 camera_cdm，新版本没有），
-	# 所以按目录枚举、逐个标可写性，不硬编码文件名。
-	# 这一段是高通专属（MTK 不走 cam_req_mgr / camera_ife 这套命名）。
-	# 在非高通机型上直接跳过 —— 之前无条件打印，联发科机器上会顶着
-	# 「高通相机 debugfs」这个标题报「没找到高通相机节点」，自相矛盾。
+	# 高通相机 debugfs（错误恢复 / 寄存器 dump / 时钟档位），出处为公开内核源码：
+	# cam_req_mgr、cam_isp(cam_ife_hw_mgr)、cam_cpas、cam_sync、cam_smmu、cam_cdm、cam_icp、cam_lrme。
+	# 文件名随内核版本变（4.14 有 camera_cdm，新版没有），所以按目录枚举、不硬编码。
+	# 高通专属：MTK 不走这套命名，非高通机型直接跳过（曾无条件打印，在联发科上顶着
+	# 「高通相机 debugfs」标题报「没找到」，自相矛盾）。
 	if [ "$(xc_platform 2>/dev/null)" = "qcom" ]; then
 	printf '\n  高通相机 debugfs（错误恢复 / 寄存器 dump / 时钟档位）:\n'
 	if [ ! -d /sys/kernel/debug ]; then
@@ -802,19 +722,11 @@ xc_cmd_disable() {
 	xc_info "已停用并回滚"
 }
 
-# ---------------------------------------------------------------------------
-# check —— 判定「泛白 / 噪点」到底出在哪一环
-#
-# 这是本模块最该先跑的命令。理由：泛白有 4 种完全不同的成因，治法互相冲突。
-# 在不分清成因的情况下改参数，有一半概率是把问题改得更严重。
-# 本命令不改任何东西，只输出证据和结论。
-# ---------------------------------------------------------------------------
+# check —— 判定「泛白 / 噪点」出在哪一环。泛白有 4 种成因且治法互相冲突，
+# 没分清就改参数有一半概率改得更糟。本命令只输出证据与结论，不改任何东西。
 xc_pkg_installed() {
-	# xc_pkg_installed <包名>  返回 0 表示已安装
-	#
-	# 本函数只做名字兼容：实现已经并入 xcam_common.sh 的 xc_pkg_exists。
-	# 原先两份实现逐行相同、只差一条 pm list packages 兜底，
-	# 典型的「改一处忘一处」结构，合并掉。
+	# xc_pkg_installed <包名> 0=已安装。只做名字兼容，实现并入 xcam_common.sh 的 xc_pkg_exists
+	# （原先两份逐行相同只差一条兜底，典型的改一处忘一处）。
 	xc_pkg_exists "$1"
 }
 
@@ -853,11 +765,8 @@ xc_cmd_check() {
 	_stock=""
 	for _p in $(xc_stock_camera_pkgs); do
 		if xc_pkg_installed "$_p"; then
-			# 取值顺序与 xc_cam_pkg_version 一致：先 cut 再取字段。
-			#   不能先 tr -d ' ' —— 会把相邻字段粘起来
-			#   （versionCode=420010000 minSdk=29 -> 420010000minSdk=29）。
-			#   这里原来写的是 `grep -m1 versionName | tr -d ' ' | cut -d= -f2`，
-			#   正是那个被修过的写法漏改的一处。
+			# 先 cut 再取字段。不能先 tr -d ' '，会把相邻字段粘起来
+			# （versionCode=420010000 minSdk=29 → 420010000minSdk=29）。
 			_ver="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 			printf '  ✅ 系统相机存在: %s %s\n' "$_p" "${_ver:+(${_ver})}"
@@ -927,9 +836,8 @@ xc_cmd_check() {
 	# --- 分区可写性：决定 file| 补丁能不能生效 ----------------------------
 	printf '\n第 3.2 步：分区可写性（决定 file| 补丁能否生效）\n'
 	_ro=0
-	# 注意不能用 `cmd | while read` 或 `while read <<EOF $(cmd)` 来计数 ——
-	# 前者整个循环在子 shell 里，后者同样，计数器改了外层看不到。
-	# 所以用 for 遍历命令替换的输出（IFS 含换行，字段里的空格会保留）。
+	# 不能用 `cmd | while read` 计数：循环在子 shell 里，计数器改了外层看不到。
+	# 用 for 遍历命令替换的输出。
 	set -f
 	for _row in $(xc_write_survey); do
 		_st="${_row%%|*}"
@@ -1075,17 +983,9 @@ xc_cmd_check() {
 	printf '========================================\n\n'
 }
 
-# ---------------------------------------------------------------------------
-# vignette —— 镜头暗角自检
-#
-# 出厂标定（lscotptbl）给出了主摄真实的镜头阴影特性：15×15 网格、
-# 中心归一化到 1.00、四角约 3.0。这就是"正常镜头"的参照线，
-# 远大于 4 往往意味着装配歪了、有灰、保护玻璃划伤或进过水。
-#
-# 做法是让用户拍一张纯白画面，算出中心与四角的亮度比，和参照线对照，
-# 给的是判断依据，不是"一键修复"。
-# Android 没有给第三方读暗角的接口，拍图这一步替不了。
-# ---------------------------------------------------------------------------
+# vignette —— 镜头暗角自检。出厂标定 lscotptbl 给出主摄参照：15×15 网格、中心归一 1.00、四角约 3.0；
+# 远大于 4 往往意味着装配歪、有灰、保护玻璃划伤或进过水。让用户拍纯白画面，算中心与四角亮度比。
+# Android 没给第三方读暗角的接口，拍图这一步替不了。
 
 xc_cmd_vignette() {
 	_act="${1:-help}"
@@ -1118,10 +1018,8 @@ xc_cmd_vignette() {
 				xc_err "文件读不到：$_f"
 				return 1
 			fi
-			# 算图要走 python，不是所有机器都有。
-			# 没有就如实说做不到，不假装算过了。
-			# 探测方式必须真跑一次：Windows 上 python3 常是应用商店的
-			# 占位程序，存在但退出码 49，用 command -v 查不出来。
+			# 算图要 python，没有就如实说做不到。探测必须真跑一次：
+			# Windows 的 python3 常是应用商店占位程序，存在但退出码 49，command -v 查不出来。
 			_py=""
 			for _c in python3 python; do
 				command -v "$_c" >/dev/null 2>&1 || continue
@@ -1225,15 +1123,8 @@ PYEOF
 	esac
 }
 
-# ---------------------------------------------------------------------------
-# gcam —— 谷歌相机（GCam）可行性检测与选型建议
-#
-# 为什么这个命令存在：
-#   很多人以为"把谷歌算法融进模块"就能白拿 Pixel 画质。这条路是走不通的，
-#   原因写在项目文档 ANALYSIS.md。但"用 GCam 拿到 HDR+ 画质"这条路对
-#   部分机型是走得通的 —— 前提是硬件能力够，且选对移植版和配置。
-#   本命令只做三件事：查能力、给结论、指路。不下载、不内置、不捆绑任何 APK。
-# ---------------------------------------------------------------------------
+# gcam —— GCam 可行性检测与选型建议。只查能力、给结论、指路，不下载不内置不捆绑任何 APK。
+# （"把谷歌算法融进模块"这条路走不通，见 ANALYSIS.md；"用 GCam 拿 HDR+"对部分机型走得通）
 xc_gcam_pkg_hints() {
 	# 已知的 GCam 移植版与其作者使用的包名（都是社区实际发布过的形态）。
 	# 注意：不要臆造包名 —— 列错了会导致"明明装了却检测不到"。
@@ -1263,9 +1154,7 @@ xc_cmd_gcam() {
 	_soc="$(getprop ro.board.platform 2>/dev/null)"
 	printf '  机型 : %s (%s)  平台: %s -> %s\n' "$_model" "$_dev" "$_soc" "$(xc_soc_series)"
 
-	# Camera2 能力：这是 GCam 能否拿到足够数据的总闸门，也是"在 MTK 机型上
-	# 该不该花时间折腾 GCam"的唯一可靠依据。统一走 xc_camera2_caps()，
-	# 读不到就明确说 unknown，绝不猜一个等级给用户。
+	# Camera2 能力是 GCam 能否拿到足够数据的总闸门，也是"MTK 该不该折腾 GCam"的唯一可靠依据。
 	_caps="$(xc_camera2_caps)"
 	_c2lvl="${_caps#level=}"; _c2lvl="${_c2lvl%%;*}"
 	_c2raw="$(printf '%s' "$_caps" | sed -n 's/.*raw=\([^;]*\).*/\1/p')"
@@ -1306,9 +1195,8 @@ xc_cmd_gcam() {
 
 	# HAL 实现（决定 GCam 兼容性）
 	_hal=""
-	# 同时覆盖 lib 与 lib64，且 provider 服务名不写死版本：
-	#   实测 MIX 2S 的 OS4.0.0.31 固件里 camera.qcom.so 在 /vendor/lib/（不是 lib64），
-	#   且服务名从 @2.4-service 变成了 -V1-service，也没有 _64 后缀。
+	# 覆盖 lib 与 lib64，provider 服务名不写死版本：MIX 2S 的 OS4.0.0.31 里 camera.qcom.so 在
+	# /vendor/lib/（不是 lib64），服务名是 -V1-service 且没有 _64 后缀。
 	for _l in /vendor/lib64/hw/camera.qcom.so /vendor/lib/hw/camera.qcom.so \
 	          /vendor/lib64/hw/camera.msm8998.so /vendor/lib/hw/camera.msm8998.so \
 	          /vendor/lib64/hw/com.qti.chi.override.so /vendor/lib/hw/com.qti.chi.override.so \
@@ -1395,22 +1283,9 @@ EOF
 	printf '========================================\n\n'
 }
 
-# ---------------------------------------------------------------------------
-# boot —— 相机冷启动耗时测量
-#
-# 为什么要单独做这个命令：相机"打开很卡、快门半天点不动"是用户最直接的
-# 体感，但它和成像参数无关 —— 是预览管线就绪时间。想优化它，先得能量它，
-# 否则改完只能凭感觉说"好像快了点"。
-#
-# 测量方式：am start -W 会返回本次启动的 TotalTime（毫秒），
-# 这正是"点图标到界面可用"的耗时。先 force-stop 保证是冷启动。
-#
-# 用法：
-#   xcamctl boot            测一次
-#   xcamctl boot 3          连测 3 次取中位数（更可靠）
-#
-# 对比方法：换档位前后各测一轮，比 TotalTime。
-# ---------------------------------------------------------------------------
+# boot —— 相机冷启动耗时。用 am start -W 的 TotalTime（先 force-stop 保证冷启动）。
+# "打开很卡"是预览管线就绪时间，跟成像参数无关，改完只能凭感觉说"好像快了点"，所以先得能量。
+# 用法 xcamctl boot [次数]，多次取中位数；换档前后各测一轮比 TotalTime。
 xc_cmd_boot() {
 	_n="${1:-1}"
 	case "$_n" in ''|*[!0-9]*) _n=1 ;; esac
@@ -1448,12 +1323,8 @@ xc_cmd_boot() {
 	printf '  快门键通常还要再等 3A 收敛，那段时间脚本测不到，\n'
 	printf '  只能用秒表自己数。②到快门可点之间的差就是它。\n\n'
 
-	# ---- 先看相机日志目录占用 ----
-	# 为什么先查这个：MTK 相机会把 ulog/olog 持续写进 /data/vendor/cam_ulog
-	# 一类目录。涨到几百 MB 甚至 GB 后，相机每次启动都要往一个巨大目录里
-	# 追加写，这是实打实的 IO 负载 —— 表现正是"打开很卡、快门半天点不动"。
-	# 这些目录里是日志，不是照片或配置，清掉不影响成像。
-	# 模块只报告不自动删：那是用户数据，删之前必须让人知道。
+	# 先查相机日志目录占用：MTK 把 ulog/olog 持续写进 /data/vendor/cam_ulog，涨到几百 MB 甚至 GB 后
+	# 每次启动都在往巨大目录追加写，表现正是"打开很卡"。里面是日志不是照片，但只报告不自动删。
 	printf '  相机日志目录：\n'
 	_anybig=0
 	for _d in /data/vendor/cam_ulog /data/vendor/cam_olog /data/vendor/camera_dump \
@@ -1568,9 +1439,7 @@ xc_cmd_dump() {
 	for _f in /vendor/etc/camera/camxoverridesettings.txt /odm/etc/camera/camxoverridesettings.txt /vendor/etc/camera/*.xml; do
 		[ -f "$_f" ] && { printf -- '--- %s ---\n' "$_f"; grep -vE '^[[:space:]]*$' "$_f" 2>/dev/null | head -n 40; }
 	done
-	# ⚠ 显式 return 0：上面最后一条是 `[ -f ] && {...}`，
-	#   文件不存在时它返回 1 —— 会让整个 `xcamctl dump` 看起来"失败了"。
-	#   函数退出码不该取决于"最后一个文件在不在"。同理适用于其它只读命令。
+	# 显式 return 0：上面最后一条是 `[ -f ] && {...}`，文件不存在返回 1 会让整个命令看起来失败。
 	return 0
 }
 
@@ -1611,18 +1480,10 @@ xc_cmd_set() {
 	xc_info "已写入运行时配置: $_k=$_v"
 }
 
-# ---------------------------------------------------------------------------
-# 相机 App 实证键名检查（只读，不写入任何东西）
-#
-# 清单来自从徕卡相机 APK 里提取的真实字面量（依据见项目文档 KEYS.md）。
-# 这些键在模块里默认一个都不写 —— 因为其中一部分会改变成像行为
-# （比如绕过风格迁移、绕过 AI 姿态识别），不属于"只做减法"的安全项。
-# 本命令的作用是让你先看清本机有没有、当前值是什么，再决定要不要动。
-# ---------------------------------------------------------------------------
+# 相机 App 实证键名检查（只读）。清单来自徕卡相机 APK 里提取的真实字面量（见 KEYS.md）。
+# 默认一个都不写 —— 其中一部分会改变成像行为（绕过风格迁移、绕过 AI 姿态识别），不属于"只做减法"的安全项。
 xc_cmd_keys() {
-	# 调用: xcamctl apk-keys
-	# 注意与 scan keys 区分：那个扫的是厂商配置文件里的键，
-	# 这个查的是系统属性（来自相机 App 里的实证字面量）。
+	# 用法 xcamctl apk-keys。与 scan keys 区分：那个扫厂商配置文件的键，这个查系统属性。
 	_list="${MODDIR:-.}/config/apk-keys.list"
 	printf '\n相机 App 实证键名检查\n'
 	printf '  来源: 小米徕卡相机 APK 内提取的真实字面量\n'
@@ -1634,9 +1495,7 @@ xc_cmd_keys() {
 	_n_have=0; _n_all=0; _n_beh=0
 		while IFS='|' read -r _k _d _c _src; do
 		[ -n "$_k" ] || continue
-		# 跳过注释行：合法属性名只含字母数字与 . _ -
-		# （用字符清洗判断，不用 case 的 \# 转义模式 —— 那种写法容易被
-		#   静态检查工具误判成注释，也会让读代码的人多看两眼）
+		# 跳过注释行：合法属性名只含字母数字与 . _ -（用字符清洗判断，不用 case 的 \# 模式）。
 		_clean="$(printf '%s' "$_k" | tr -d 'a-zA-Z0-9._-')"
 		[ -n "$_clean" ] && continue
 		_n_all=$((_n_all + 1))
@@ -1662,15 +1521,9 @@ xc_cmd_keys() {
 	printf '\n  完整依据见项目文档 project-docs/KEYS.md（不在模块包内）\n'
 }
 
-# ---------------------------------------------------------------------------
-# pipeline —— 相机处理管线的算法清单（只读）
-#
-# 数据来自出厂固件实测提取（见 config/pipeline.list 头部说明）。
-# 按功能过滤：多帧 / 降噪 / 夜景 / 解析力 / HDR / 防抖 / 3A / 人像 / 辅助
-#
-# 用途：分清「算法本体」与「算法的运行条件」。前者模块碰不到，
-#       后者才是本模块能改的 —— 这是用户最容易误解的一点。
-# ---------------------------------------------------------------------------
+# pipeline —— 相机处理管线的算法清单（只读，数据来自出厂固件实测，见 config/pipeline.list）。
+# 按功能过滤：多帧 / 降噪 / 夜景 / 解析力 / HDR / 防抖 / 3A / 人像 / 辅助。
+# 用途是分清「算法本体」与「运行条件」—— 前者模块碰不到，后者才是能改的。
 xc_cmd_pipeline() {
 	_want="${1:-}"
 	_list="${MODDIR:-.}/config/pipeline.list"
@@ -1727,20 +1580,9 @@ xc_cmd_pipeline() {
 	return 0
 }
 
-# ---------------------------------------------------------------------------
-# night-tune —— 通用的多帧/降噪调整（自动发现，不写死任何东西）
-#
-# 与 profiles/night-multiframe 的区别：
-#   那个档位把 路径 / 标签 / 数值 三件事写死了 —— 只能用于实测过的机器。
-#   这个命令在运行时自己找文件、自己认标签、自己报当前值，
-#   所以它对任何带 Morpho 配置的机型都成立。
-#
-# 三个动作：
-#   probe  只报告（默认）—— 会改什么、当前值多少。不改任何东西。
-#   apply  实际抬高（需 RISK_LEVEL=file，只抬高不降低）
-#   revert 从备份还原
-# ---------------------------------------------------------------------------
-# 全摄像头参数（只读；所有机型通用 —— 走 Camera2 标准接口）
+# night-tune —— 多帧/降噪调整，运行时自己找文件、认标签、报当前值，不写死路径与数值
+# （profiles/night-multiframe 是把三件事都写死的版本，只对实测过的那台机器有效）。
+# 动作：probe 只报告（默认，不改任何东西）、apply 实际抬高（需 RISK_LEVEL=file，只抬不降）、revert 从备份还原。
 xc_cmd_cams() {
 	printf '\n全摄像头参数\n'
 	printf '  来源: dumpsys media.camera（Camera2 标准接口，本机实际参数）\n\n'
@@ -1766,9 +1608,8 @@ xc_cmd_cams() {
 			printf '       └ sensor: %s  %s（手工指定）\n' "$_sman" "$(xc_sensor_desc "$_sman" 2>/dev/null)"
 			continue
 		fi
-		# 厂商模块清单属性（小米机型，persist.vendor.camera.mi.module.info）。
-		# 这是厂商自己写的角色=型号表，比按底尺寸反推确定得多：
-		# 反推会因为多颗 sensor 尺寸相同而给出四五个候选，这里直接给唯一答案。
+		# 厂商模块清单属性（小米 persist.vendor.camera.mi.module.info）：厂商自己写的角色=型号表，
+		# 比按底尺寸反推确定得多（反推常常给出四五个候选）。
 		_role="$(printf '%s\n' "$_rmap" | awk -F'|' -v i="$_id" '$1==i{print $2; exit}')"
 		_mimod=""
 		[ -n "$_role" ] && _mimod="$(xc_mi_sensor_of_role "$_role" "$_face" 2>/dev/null)"
@@ -1776,9 +1617,7 @@ xc_cmd_cams() {
 			printf '       └ sensor: %s  %s（厂商模块清单）\n' "$_mimod" "$(xc_sensor_desc "$_mimod" 2>/dev/null)"
 			continue
 		fi
-		# sensor 型号：读不到就按底尺寸反推候选。
-		# 底尺寸 = 像素数 × 单像素尺寸，是型号的物理指纹，Camera2 一定报出来，
-		# 所以在不暴露型号的平台上（联发科）也能给出候选。
+		# 型号读不到就按底尺寸（像素数 × 单像素尺寸）反推候选 —— Camera2 一定报底尺寸，MTK 也能给候选。
 		_sw="$(printf '%s' "$_psz" | awk '{print $1}')"
 		_sh="$(printf '%s' "$_psz" | awk '{print $2}')"
 		_cand="$(xc_sensor_by_size "$_sw" "$_sh" 2>/dev/null)"
@@ -1806,30 +1645,21 @@ xc_cmd_cams() {
 		_sn=0
 		printf '\n  本机 sensor：型号未能识别\n'
 	fi
-	# sensor 型号数 与 摄像头数 是两件事，必须分开说。
-	# 只报 sensor 数会让人误读成"只有一颗摄像头"（真机上出过这个误解）。
-	#
-	# ⚠ 比较用的是物理摄像头数（按规格指纹去重），不是 Camera2 的逻辑 ID 数。
-	#   一颗物理摄像头常被暴露成多个逻辑 ID，拿逻辑数去比会得出假警报：
-	#   实测 MIX 2S 逻辑 ID 5 个、物理 3 颗、sensor 3 颗全部识别，
-	#   用 5 去比 3 就会凭空报"有 2 颗未能识别"。
+	# 型号数与摄像头数是两件事，分开说（只报型号数会被误读成"只有一颗摄像头"）。
+	# 比较用物理摄像头数（按规格指纹去重），不是 Camera2 逻辑 ID 数：一颗物理摄像头常暴露成多个逻辑 ID。
+	# 实测 MIX 2S 逻辑 5 个、物理 3 颗、型号 3 颗全识别，拿 5 比 3 会凭空报"2 颗未识别"。
 	if [ "${_ncam:-0}" -gt 0 ] 2>/dev/null; then
 		printf '  摄像头数量：%s 颗（已按规格去重；Camera2 逻辑 ID %s 个）\n' \
 			"$_ncam" "$(xc_camera_count_logical 2>/dev/null)"
-		# 型号来源与"是否识别完整"是两件事，分开说。
-		# 平台不暴露型号这件事，无论反推得出多少候选都该讲一次 ——
-		# 它决定了下面那些型号是"厂商给的"还是"比出来的"。
+		# 型号来源与识别完整性分开说：平台不暴露型号这件事，无论反推得出多少候选都该讲一次。
 		if [ "$(xc_platform 2>/dev/null)" = mtk ]; then
 			printf '                本机平台不暴露 sensor 型号（联发科常见）\n'
 			printf '                但每颗摄像头的底尺寸与像素是真实读数，\n'
 			printf '                上面的「按底尺寸反推」就是拿它比出来的候选型号\n'
 		fi
 		if ! xc_sensor_coverage; then
-			# 走到这里说明确实有摄像头既没有厂商清单型号、底尺寸也反推不出候选。
-			# ⚠ 判据必须是平台本身，不能用"tuning 表是否为空"代替。
-			#   两者看着等价，实际不是：vendor 分区读不到（权限、分区布局变化、
-			#   模拟环境）时，高通机也会返回空，用户就在高通机上看到"联发科常见"。
-			#   实测在 polaris fixture 上复现过。
+			# 判据必须是平台本身，不能用"tuning 表是否为空"代替：vendor 分区读不到时高通机也返回空，
+			# 用户会在高通机上看到"联发科常见"（polaris fixture 上复现过）。
 			if [ "$(xc_platform 2>/dev/null)" != mtk ]; then
 				printf '              ⚠ 有 %s 颗的 sensor 型号未能识别\n' "$((_ncam - _sn))"
 				printf '                厂商没把型号放在可读位置，不是摄像头不存在\n'
@@ -1848,11 +1678,8 @@ xc_cmd_cams() {
 	printf '\n'
 }
 
-# 手工指定 sensor 型号（写在 config/sensor-manual.list）
-#
-# 为什么要有：联发科机型不把 sensor 型号放在任何可读位置，
-# 自动识别的四条路（sysfs / dumpsys / camera_config.xml / 注册表）全空，
-# 硬件规格只能按底尺寸反推候选。用户手里有丝印时填一次，比反复解释强。
+# 手工指定 sensor 型号（config/sensor-manual.list）。MTK 机型四条自动识别路实测全空，
+# 用户手里有丝印时填一次，比反复解释有用。空表对自动识别的机型无影响。
 xc_cmd_sensor() {
 	_a="${1:-list}"
 	shift 2>/dev/null
@@ -1913,16 +1740,10 @@ xc_cmd_sensor() {
 	return 0
 }
 
-# MTK tuning 参数表的体检：在不在、多大、厂商 OTA 动过没有。只读，不改任何文件。
-#
-# 联发科的画质参数不在属性里，而在这套 SQLite 库里：
-#   <root>/db/tuning_DB/<sensor>/<平台>/ISP_param.db      ISP 域参数本体
-#   <root>/db/{awb,ae,af,tone}/<平台>/ParameterDB_*.db    3A 参数
-# 能读：明文 SQLite，参数值可解析（结构见 project-docs/MTK-TUNING-STRUCTURE.txt）。
-# 不能改：值按本机 sensor 与镜头标定，写回 /vendor 要过 dm-verity。
-#
-# 为什么值得看时间戳：ISP_param.db 多是机型上市期冻结的，3A 四库却常被 OTA 更新。
-# 两者的时间差就是「厂商后期调过什么」的直接证据，比自己瞎猜参数有用。
+# MTK tuning 参数表体检：在不在、多大、厂商 OTA 动过没有。只读，不改任何文件。
+# 参数在 <root>/db/tuning_DB/<sensor>/<平台>/ISP_param.db 与 db/{awb,ae,af,tone}/ 下的 3A 四库。
+# 能读（明文 SQLite，结构见 project-docs/MTK-TUNING-STRUCTURE.txt），不能写（值按本机 sensor 与镜头标定，
+# 写回 /vendor 要过 dm-verity）。ISP_param.db 多是上市期冻结，3A 四库却常被 OTA 更新 —— 时间差就是证据。
 xc_tuning_info() {
 	_tf="$1"
 	_tsz="$(wc -c < "$_tf" 2>/dev/null | tr -d ' ')"
@@ -1978,10 +1799,8 @@ xc_cmd_tuning() {
 }
 
 
-# 展示 morpho 里每颗摄像头的 ISO 范围与当前帧数 —— 帮用户判断该填哪个 camera id
-#
-# morpho 的 camera id 与 dumpsys 的可能不是同一套编号，判据是 ISO 范围：主摄感光能力最强、ISO 档位最宽（实测 MIX 2S 主摄
-# 300~12801，前摄只有 100~1600）。这是从实测得来的线索，不是猜。
+# 展示 morpho 里每颗摄像头的 ISO 范围与当前帧数，帮用户判断该填哪个 camera id。
+# morpho 的 id 与 dumpsys 的可能不是同一套，判据是 ISO 范围（实测 MIX 2S 主摄 300~12801、前摄 100~1600）。
 xc_show_morpho_cams() {
 	_s="$(xc_morpho_cam_summary 2>/dev/null)"
 	[ -n "$_s" ] || return 0
@@ -2050,7 +1869,7 @@ xc_cmd_night_tune() {
 
 	case "$_act" in
 		probe)
-			# 说清"为什么建议这个值 / 为什么不动" —— 不解释，用户会以为模块坏了。
+			# 说清建议该值或不动的原因，否则会被当成模块坏了。
 	_reason="$(xc_night_floor_reason mergenumber 2>/dev/null)"
 	_selfm="$(xc_night_floor_self mergenumber 2>/dev/null)"
 	if [ -z "$_reason" ] && [ -z "$_selfm" ]; then
@@ -2088,11 +1907,8 @@ xc_cmd_night_tune() {
 			printf '  不满意随时撤：xcamctl rollback\n\n'
 			;;
 			apply)
-			# ⚠ 风险门控 —— 必须在任何"两种模式"判断之前。
-			#   这是模块"默认绝不动系统文件"的保证：RISK_LEVEL=safe 时，
-			#   自动和手动都不放行。
-			#   手动指定数值 ≠ 可以绕过风险门控 —— 那是两回事：
-			#     门控管的是"允不允许改文件"，手动管的是"改成什么值"。
+			# 风险门控必须在任何"两种模式"判断之前：RISK_LEVEL=safe 时自动和手动都不放行。
+			# 手动指定数值 ≠ 绕过门控 —— 门控管"允不允许改文件"，手动管"改成什么值"。
 			if [ "$(xc_conf RISK_LEVEL safe)" = "safe" ]; then
 				xc_err "当前 RISK_LEVEL=safe，改文件被硬拦截。"
 				printf '  先执行: xcamctl set RISK_LEVEL file\n'
@@ -2101,20 +1917,11 @@ xc_cmd_night_tune() {
 				return 1
 			fi
 
-			# 两种模式 —— 这是刻意分开的：
-			#   自动（无参数）    —— 需要本机证据；没证据就拒绝
-			#   手动（带数值参数）—— 用户明确指定，模块不再替他判断
-			#
-			# 为什么要分："模块不猜" 不等于 "用户不能选"。
-			#   模块不知道你这台机器合不合适 -> 模块不自动做决定；
-			#   但你知道自己在试什么 -> 你可以明确指定。
-			#   把两件事混成一件，结果就是"未验证机型完全不生效"。
-			# 用法（可选参数向后兼容）：
-			#   night-tune apply <帧数> <降噪> [范围] [清晰度] [亮噪点]
-			#   例：night-tune apply 2 3 主摄         只改帧数与降噪
-			#       night-tune apply 2 3 主摄 40 8    同时开锐化与亮噪点抑制
-			#   ⚠ 清晰度/亮噪点省略时不动（不替用户决定）——与档位里
-			#     显式写 `xml-floor-auto|sharpness|40|主摄` 的方式保持一致。
+			# 两种模式刻意分开：自动（无参数）需要本机证据，没证据就拒绝；手动（带数值）是用户
+			# 明确指定，模块不再替他判断。"模块不猜"不等于"用户不能选"，混成一件事的结果是
+			# 未验证机型完全不生效。
+			# 用法：night-tune apply <帧数> <降噪> [范围] [清晰度] [亮噪点]
+			#   例：night-tune apply 2 3 主摄 40 8；省略清晰度/亮噪点时不动（不替用户决定）。
 			_man_m="$2"; _man_y="$3"; _scope="$4"; _man_sh="$5"; _man_sp="$6"
 
 			# 作用范围：把角色名翻译成 camera id
@@ -2131,9 +1938,8 @@ xc_cmd_night_tune() {
 			esac
 			if [ -n "$_scope" ] && [ "$_scope" != "all" ] && [ "$_scope" != "全部" ] && [ -z "$_cam" ]; then
 				xc_err "无法把范围 $_scope 对应到摄像头（焦距信息不可读时会这样）"
-				# ⚠ 真机实测：最常见的原因不是"焦距读不到"，而是
-				#   相机 provider 当时没在跑，dumpsys 报 0 颗摄像头。
-				#   这两种情况要给不同的指引，否则用户会去查错方向。
+				# 真机最常见的原因是相机 provider 没在跑、dumpsys 报 0 颗摄像头，不是"焦距读不到"。
+				# 两种情况要给不同指引，否则用户会去查错方向。
 				if xc_has_cmd dumpsys && \
 				   dumpsys media.camera 2>/dev/null | grep -qE '^[[:space:]]*Number of camera devices:[[:space:]]*0[[:space:]]*$'; then
 					xc_warn "检测到本机此刻没有任何摄像头设备（dumpsys 报 0 颗）。"
@@ -2149,19 +1955,10 @@ xc_cmd_night_tune() {
 				return 1
 			fi
 
-			# ------------------------------------------------------------------
-			# 校验目标摄像头是否真的存在于本机的 morpho 配置里
-			#
-			# 为什么需要：morpho 的 camera id 与 dumpsys 的 camera id 可能不是
-			#   同一套编号（实测 MIX 2S：morpho 里只有 0 和 1，dumpsys 却报
-			#   4 个后摄 + 1 个前摄）。若不校验，按角色解析出的 id 可能指到一个
-			#   不存在的 camera 段上 —— 补丁静默无效，用户只看到"生效 0 项"。
-			#
-			# ⚠ 但只在拿得到 id 列表时才校验（fail-open）：
-			#   读列表依赖 xc_device_code 与 xc_morpho_find_all 都正常，而这两个
-			#   在本项目里都出过问题。若因为读不到列表就把本来能用的操作挡掉，
-			#   那是用检查把功能弄坏，比不检查更糟。所以列表为空 -> 跳过校验。
-			# ------------------------------------------------------------------
+			# 校验目标 camera id 真的在本机 morpho 配置里：morpho 的 id 与 dumpsys 的可能不是同一套
+			# （实测 MIX 2S：morpho 只有 0/1，dumpsys 报 4 后摄 + 1 前摄）。不校验会打到不存在的
+			# camera 段上，补丁静默无效，用户只看到"生效 0 项"。
+			# fail-open：读不到 id 列表就跳过校验 —— 用检查把功能弄坏比不检查更糟。
 			if [ -n "$_cam" ]; then
 				_ids="$(xc_morpho_cam_ids 2>/dev/null)"
 				if [ -n "$_ids" ]; then
@@ -2203,10 +2000,8 @@ xc_cmd_night_tune() {
 				# ---- 自动模式：需要本机证据 ----
 				_mm="$(xc_night_floor mergenumber 2>/dev/null)"
 				_my="$(xc_night_floor y_nr_level 2>/dev/null)"
-				# 没匹配到机型/世代条目时的处理：
-				#   不拒绝 —— 用一个最保守的兜底值先跑起来，并明确告知依据与手动入口。
-				#   为什么不再"没数据就不给用"：那样功能对未覆盖机型完全无效，
-				#   而"只抬高不降低"的语义已经保证了最坏情况只是"没效果"。
+				# 没匹配到机型/世代时用最保守的兜底值先跑起来，并告知依据与手动入口。
+				# "没数据就不给用"会让功能对未覆盖机型完全无效，而"只抬不降"已经保证最坏是没效果。
 				if [ -z "$_mm$_my" ]; then
 					_mm="2"; _my=""
 					printf '  依据: 未匹配到机型/世代条目 —— 使用最保守的兜底值（只提帧数）\n'
@@ -2219,9 +2014,7 @@ xc_cmd_night_tune() {
 
 			printf '  开始应用（仍然只抬高不降低）...\n'
 			_n=0
-			# 用 xc_morpho_find_all 运行时发现全部同族配置，
-			# 不再写死 morpho_lowlight4.0.xml 这类文件名 ——
-			# 写死只对实测过的那台机器有效。
+			# 用 xc_morpho_find_all 运行时发现全部同族配置，不写死 morpho_lowlight4.0.xml 这类文件名。
 			for _xf in $(xc_morpho_find_all 2>/dev/null) ; do
 				[ -f "$_xf" ] || continue
 				if [ -n "$_mm" ] && [ "$_mm" != "-" ]; then

@@ -1,5 +1,4 @@
 #!/bin/sh
-# ============================================================================
 #  tools/sim-device.sh —— 用真实设备数据在本地模拟跑模块
 #
 #  为什么做这个（用户提出的要求）：
@@ -28,7 +27,6 @@
 #    polaris  Xiaomi MIX 2S          sdm845  高通  Android 17，有 morpho（覆盖 id 0/1）
 #    xaga     Redmi Note 11T Pro     mt6895  联发科  Android 13，无 morpho
 #    dada     Xiaomi 15 (新世代)      sun     高通  CamX 键名未知
-# ============================================================================
 set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SRC" || exit 1

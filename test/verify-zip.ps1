@@ -1,11 +1,9 @@
-# ============================================================================
 #  test/verify-zip.ps1 —— 验证打包结果是不是真的能刷
 #
 #  为什么单独写这个：包内容错了，往往要刷进手机、重启、发现相机没反应才察觉。
 #  本脚本把该在电脑上查完的都查掉。
 #
 #  用法: pwsh -File test/verify-zip.ps1 [-ZipPath <路径>]
-# ============================================================================
 [CmdletBinding()]
 param(
 	[string]$ZipPath,
@@ -167,7 +165,7 @@ try {
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = 'prop-set|persist.vendor.camera.logVerboseMask'; desc = '默认档位用 prop-set（不存在也写，否则永不生效）' },
 		@{ file = 'system/bin/xcam_apply.sh';             pat = 'prop-set\|';            desc = '应用引擎支持 prop-set 指令' },
 		@{ file = 'system/bin/xcam_common.sh';            pat = 'xc_setprop_soft';     desc = 'prop-set 的实现函数存在' },
-		@{ file = 'config/xcam.conf';                     pat = '怎么改（推荐用命令';   desc = '配置文件写清了改法' },
+		@{ file = 'config/xcam.conf';                     pat = 'xcamctl set';   desc = '配置文件写清了改法' },
 		@{ file = 'profiles/safe-runtime/overrides.list'; pat = '三个档位怎么选';       desc = '档位文档写明三档区别' }
 		@{ file = 'system/bin/xcam_common.sh';            pat = 'xc_conf_doc';        desc = '有往 applied.conf 写说明的函数' },
 		@{ file = 'system/bin/xcam_common.sh';            pat = 'ACTIVE_PROFILE\s+该填什么'; desc = 'applied.conf 说明含档位填法' },
@@ -254,7 +252,7 @@ try {
 		# identify / detect-hints / matrix / consent 是 WebUI 时代的后端接口，
 		# WebUI 废弃后没有调用方，v1.1.1 删除。selftest 保留 —— logs 抓日志会调它。
 		@{ file = 'system/bin/xcamweb';        pat = 'cmd_selftest';        desc = '后端保留设备侧自检（logs 内部调用）' },
-		@{ file = 'config/xcam.conf';                     pat = '保持 false 是最安全';   desc = '配置里写明了为何该保持关闭' },
+		@{ file = 'config/xcam.conf';                     pat = '无法在打包机上真机验证';   desc = '配置里写明了为何该保持关闭' },
 		@{ file = 'service.sh';                pat = 'xcam-overlay';        desc = '开机自动生成叠加层（只读分区机型）' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_tuning';       desc = 'xcamctl 有 tuning 子命令（MTK 参数表体检）' }

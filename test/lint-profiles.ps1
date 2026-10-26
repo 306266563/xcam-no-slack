@@ -1,11 +1,9 @@
-# ============================================================================
 #  test/lint-profiles.ps1 —— 校验所有 profile 的 overrides.list 语法
 #
 #  为什么需要：overrides.list 的 `file|` 语法有 5 个字段，少写一个竖线
 #  在设备上不会报错，只会"静默不生效"。这种错光看很难发现，必须机检。
 #
 #  用法: pwsh -File test/lint-profiles.ps1
-# ============================================================================
 [CmdletBinding()]
 param([string]$Root = (Join-Path $PSScriptRoot '..'))
 

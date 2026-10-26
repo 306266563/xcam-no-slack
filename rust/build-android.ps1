@@ -1,4 +1,3 @@
-# ============================================================================
 #  rust/build-android.ps1 —— 交叉编译 xcamd 到 Android（arm64 / armv7 / x86_64）
 #
 #  为什么需要独立的构建脚本：
@@ -19,7 +18,6 @@
 #    pwsh -File rust/build-android.ps1 -Abi armv7          # 32 位老机
 #    pwsh -File rust/build-android.ps1 -Api 29             # Android 10 起
 #    pwsh -File rust/build-android.ps1 -Abi all            # 三种 ABI 全构建
-# ============================================================================
 [CmdletBinding()]
 param(
 	[ValidateSet('arm64', 'armv7', 'x86_64', 'all')]

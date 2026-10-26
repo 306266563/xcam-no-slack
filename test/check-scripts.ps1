@@ -1,4 +1,3 @@
-# ============================================================================
 #  test/check-scripts.ps1 —— 无 bash 环境下的 shell 脚本静态检查
 #
 #  背景：打包机上没有 bash / WSL，没法 `sh -n`。但 Android 上脚本最常炸的
@@ -15,7 +14,6 @@
 #    7. here-doc 起止标记配对
 #
 #  用法: pwsh -File test/check-scripts.ps1
-# ============================================================================
 [CmdletBinding()]
 param([string]$Root = (Join-Path $PSScriptRoot '..'))
 

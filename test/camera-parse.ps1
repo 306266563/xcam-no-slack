@@ -1,4 +1,3 @@
-# ============================================================================
 #  test/camera-parse.ps1 —— 直接跑 xcam_common.sh 里真正的 awk 解析器
 #
 #  为什么需要这个测试：
@@ -19,7 +18,6 @@
 #
 #  用法: pwsh -File test/camera-parse.ps1
 #  退出码: 0 = 通过, 1 = 失败
-# ============================================================================
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot

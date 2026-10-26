@@ -1,4 +1,3 @@
-# ============================================================================
 #  rust/fetch-ndk.ps1 —— 下载并解压 Android NDK（用于交叉编译 xcamd）
 #
 #  为什么需要它：Rust 交叉编译到 Android 必须链接 bionic 的 crt 启动文件，
@@ -10,7 +9,6 @@
 #  用法:
 #    pwsh -File rust/fetch-ndk.ps1              # 挑最新稳定版
 #    pwsh -File rust/fetch-ndk.ps1 -Rev 27      # 指定主版本（推荐 27，LTS）
-# ============================================================================
 [CmdletBinding()]
 param(
 	[string]$Rev = '',

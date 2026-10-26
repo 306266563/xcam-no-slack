@@ -1,5 +1,4 @@
 #!/bin/sh
-# ============================================================================
 #  test/output-correctness.sh —— 校验用户看到的输出内容对不对
 #
 #  为什么需要（这是根因级的一道门）：
@@ -14,7 +13,6 @@
 #  样本放 test/fixtures/，逻辑保持通用。
 #
 #  用法: sh test/output-correctness.sh [仓库根目录]
-# ============================================================================
 
 SRC="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 PASS=0; FAIL=0
@@ -381,7 +379,7 @@ for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_L
 		bad "$_k 不在 xcam.conf 或不是默认关"
 	fi
 done
-if grep -q '好处' "$_conf" 2>/dev/null; then
+if grep -qE '好处|收益' "$_conf" 2>/dev/null; then
 	ok "xcam.conf 说明了开启的好处"
 else
 	bad "xcam.conf 没说明开启的好处"

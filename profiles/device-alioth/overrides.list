@@ -1,76 +1,41 @@
-# ============================================================================
-#  device-alioth —— Redmi K40 / POCO F3
-#  代号 alioth（国内/全球）、aliothin（印度）| 骁龙870 (sm8250) | 主摄 IMX582
-#  官方支持机型（v1 构建与测试基准）
-#
-#  这台机器在"可玩性"上是本模块最舒服的一档：
-#    · CamX 机制完整，camxoverridesettings.txt 正常生效
-#    · IMX582 是 1/2" 4800 万，比 MIX 2S 的 IMX363 进光量更足
-#    · 骁龙870 性能余量大，开多帧降噪不会明显变卡
-#
-#  常见诉求与对应做法：
-#    · 夜景噪点 → 见 [1] 多帧降噪
-#    · 抓拍糊/慢 → 见 [2] ZSL
-#    · 逆光泛白 → 见 [3] HDR，但先跑 xcamctl check 排除屏幕/镜头因素
-# ============================================================================
+# device-alioth —— Redmi K40 / POCO F3（alioth、aliothin，sm8250，主摄 IMX582）
+# 只声明本档独有项，通用项由 soc-qcom-870 → _base-qcom 继承。
+# 生效方式：xcamd 开流前写属性与 camxoverridesettings.txt（叠加挂载，不碰原分区），rollback 还原。
 
-# --- 属性：本档独有的项 -------------------------------------------------
-# ⚠ 这里原来有 7 条 prop，其中 6 条已删除 —— 它们在继承链上已由 _base-qcom 写过：
-#      device-alioth -> soc-qcom-870 -> _base-qcom
-#   _base-qcom「技术① 降低 HAL 自身开销」已用 prop-set 写：
-#      logVerboseMask / logPerfInfoMask / enableFPSLog / disablePDAF / eisv2enable / eisv3enable
-#   （当前实现里 prop 与 prop-set 等价，删掉后实际效果完全一致）
-#   冗余检查：pwsh -File tools/check-profile-dups.ps1
-#
-# 只有下面这条是 _base-qcom 没有的，所以保留：
-# 深度焦点指示：显式写 1，防止被其它魔改包关掉。
+# ---------- 属性 ----------
+# 深度焦点指示 →1: 显式打开，防止被其它魔改包关掉
 prop|persist.vendor.camera.af.depthfocus|1
 
-# --- 相机配置（已由父档提供，此处不再重复声明）-----------------------------
-# ⚠ 原来这 4 条 file| 与 _base-qcom 里的逐字节相同，已删除：
-#      numPCRsBeforeStreamOn / statsProcessingSkipFactor（vendor + odm 各两份）
-#   它们仍然会生效 —— 只是由 _base-qcom 负责声明，不必在本档重复一遍。
-#   保留这段说明是为了记住：本档在 file 层没有独有内容。
+# ---------- 逐条验证区（默认关闭，建议 1 → 3 → 2 顺序） ----------
+# 一次只放开一条，用 xcam-iso 固定 ISO 800 拍同一场景，改前改后放大暗部比彩噪。
 
-# ============================================================================
-#  逐条验证区（默认关闭）—— K40 上推荐按 [1] → [3] → [2] 顺序试
-# ============================================================================
-
-# [1] 多帧降噪。K40 夜景噪点的主要来源是降噪帧数被压。
-#     改成 1 后夜景明显更干净，代价是快门延迟变大。
-#     验证：xcam-iso 固定 ISO800 拍一组，改后再拍一组，放大暗部比彩噪。
+# 多帧降噪 关→开: 夜景彩噪下降，代价是快门延迟变大
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 # file|/odm/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 
-# [2] 零延迟快门。抓拍成功率提升。
-#     ⚠ 部分平台上 ZSL 与 MFNR 互斥，先只开 [1] 和 [2] 中的一个做对比。
+# 零延迟快门 开→ZSL: 抓拍成功率上升；部分平台与 MFNR 互斥，[1][2] 要分开对比
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
 
-# [3] 关自动 HDR。若泛白只在逆光出现，元凶多半是 HDR/ADRC 把暗部抬太高。
-#     ⚠ 键名在不同 MIUI 版本有差异，先 `xcamctl dump` 确认真实键名。
+# 自动 HDR 开→关: 逆光泛白多是 HDR/ADRC 抬暗部所致；键名跨 MIUI 版本有差异，先 xcamctl dump 确认
 # prop|persist.vendor.camera.hdr.enable|0
 
-# [4] EIS 边距：0.4 是常见默认，调小裁切更少、视角更广。
+# EIS 边距 0.4→0.3: 裁切更少、视角更广，代价是防抖余量变小
 # prop|persist.vendor.camera.eisv2margin|0.3
 # prop|persist.vendor.camera.eisv3margin|0.3
 
-# [5] 清掉可能残留的调参 dump（开了忘关会一直往 /data 写 RAW）
+# 调参 dump 清零: 防止开了忘关，一直往 /data 写 RAW
 # prop|persist.vendor.camera.imageDumpMask|0x0
 # prop|persist.vendor.camera.autoImageDump|0
 
-# ============================================================================
-#  调参验证（临时打开，验证完注释回去）
+# ---------- 调参验证（临时打开，验证完注释回去） ----------
+# tuning dump 缓冲区大小: IFE / IPE 与 AEC / AWB 各自独立存放
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
 # file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|6000
 # file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|550000
-# ============================================================================
 
-# ============================================================================
-#  K40 专属提醒
-#  · K40 的 GCam 适配非常成熟，主摄白天提升明显；选型跑 `xcamctl gcam`。
-#    但注意 GCam 绕开厂商链，本模块的参数对 GCam 无效（两者互不叠加）。
-#  · 副摄（超广 8MP + 微距 5MP）素质一般，别在上面对比画质。
-#  · MIUI 大版本升级后相机 vendor 配置可能被整体替换，
-#    升级后请跑 `xcamctl sig` 看指纹是否变化，变了要重新验证本档。
-# ============================================================================
+# ---------- 本机其他注意事项 ----------
+# GCam 适配成熟，主摄白天提升明显，选型跑 xcamctl gcam；GCam 绕开厂商链，本档参数对它无效。
+# 副摄超广 8MP、微距 5MP 素质一般，不要在上面对比画质。
+# MIUI 大版本升级可能整体替换相机 vendor 配置，升级后跑 xcamctl sig 看指纹。
+# 冗余检查: pwsh -File tools/check-profile-dups.ps1

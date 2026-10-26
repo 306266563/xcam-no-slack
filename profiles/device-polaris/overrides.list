@@ -1,69 +1,27 @@
-# ============================================================================
-#  device-polaris —— Xiaomi MIX 2S
-#  代号 polaris | 骁龙845 (sdm845) | Spectra 280 | 主摄 IMX363
-#  官方支持机型（v1 构建与测试基准）
-#
-#  ⚠ 这是 2018 年的机器，有两条硬限制，先读再改：
-#
-#  1) 本档默认几乎不碰 CamX 键
-#     polaris 出厂是 Android 8.1（CamX 1.x）。这一代 CamX 的
-#     camxoverridesettings.txt 支持范围与 845 后期固件不同，很多在
-#     8 Gen 2 上通用的键在这里根本不存在。本模块对不存在的键采取
-#     "不存在就不追加（XML/JSON）或追加无效行（key=value）"策略，
-#     所以写错不会崩，但也不会生效 —— 你会白折腾。
-#     → 正确做法：先 `xcamd identify` 看它到底认不认得，再 `xcamctl dump`
-#       看 /vendor/etc/camera/ 下真实有什么文件，然后只改确认存在的键。
-#
-#  2) sensor 是 IMX363，这是公开信息，但标定数据是私有的
-#     IMX363 是 1/2.55" 1200 万像素，2018 年的底。噪点主要是进光量问题，
-#     属性和 XML 改不动。本档能提供的上限就是"确认降噪机制在跑"。
-#
-#  已知有价值的一类改动（本档已开）：
-#     · 关掉相机 HAL 的 verbose 日志 → 省 CPU/IO，老机器上连拍更稳
-#     · 显式固定 PDAF / 深度焦点指示状态，防止被其他魔改包改坏
-# ============================================================================
+# device-polaris —— Xiaomi MIX 2S（polaris，sdm845，Spectra 280，主摄 IMX363 1/2.55"）
+# 出厂 Android 8.1 用 CamX 1.x，键范围窄: 只改 dump 后确认存在的键，其余写了不生效。
+# 生效方式：xcamd 开流前写属性与 camxoverridesettings.txt（叠加挂载，不碰原分区），rollback 还原。
 
-# --- 属性：本档独有的项 -------------------------------------------------
-# ⚠ 这里原来有 5 条 prop，其中 4 条已删除 —— 它们在继承链上已由 _base-qcom 写过：
-#      device-polaris -> soc-qcom-845 -> _base-qcom
-#   _base-qcom「技术① 降低 HAL 自身开销」已用 prop-set 写：
-#      logVerboseMask / logPerfInfoMask / enableFPSLog / disablePDAF
-#   （当前实现里 prop 与 prop-set 等价，删掉后实际效果完全一致）
-#   冗余检查：pwsh -File tools/check-profile-dups.ps1
-#
-# 只有下面这条是 _base-qcom 没有的，所以保留：
-# 深度焦点指示：显式写 1，防止被其它魔改包关掉（与"显式固定 PDAF"同一目的）。
+# ---------- 属性 ----------
+# 深度焦点指示 →1: 显式打开，防止被其它魔改包关掉
 prop|persist.vendor.camera.af.depthfocus|1
+# 日志与 PDAF 开关由 soc-qcom-845 → _base-qcom 提供，本档不重复声明。
 
-# --- 相机版本留痕 ---------------------------------------------------------
-# 这条不产生任何系统改动，作用是让 xcamctl diag 里能直接看到
-# "这台机器上次记录时相机是什么版本"，便于判断参数档是否还用得上。
-# （真正的版本检测由 xcamd sig / service.sh 做，这里只是文档性备注）
+# ---------- 逐条验证区（默认关闭，先 xcamctl dump 确认键存在） ----------
+# 对不存在的键，本模块不追加（XML/JSON）或追加无效行（key=value），不崩也不生效。
 
-# ============================================================================
-#  下面全部默认注释 —— MIX 2S 上请逐条用 xcamctl dump 确认键存在后再开
-# ============================================================================
-
-# [1] 多帧降噪。845 上唯一能实质降噪的机制。
-#     在 polaris 上必须先用 xcamctl dump 确认 camxoverridesettings.txt 存在，
-#     否则这条只会追加一个无效行。
+# 多帧降噪 关→开: 845 上唯一能实质降噪的机制，须先确认 camxoverridesettings.txt 存在
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 
-# [2] 3A 不跳帧。若该文件存在，这一条对"曝光忽明忽暗"有效。
+# 3A 跳过因子 →1: 文件存在时对曝光忽明忽暗有效
 # file|/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 
-# [3] 泛白处理。polaris 上泛白多与 HDR/ADRC 抬暗部有关。
-#     ⚠ 键名在不同 MIUI 版本差异极大，必须 dump 后照抄真实键名。
+# 自动 HDR 开→关: 泛白多与 HDR/ADRC 抬暗部有关；键名跨 MIUI 版本差异极大，dump 后照抄真实键名
 # prop|persist.vendor.camera.hdr.enable|0
 
-# ============================================================================
-#  MIX 2S 专属提醒（不属于参数，但比参数更有用）
-#
-#  · 这台机器很多用户已刷到 Android 10 / 第三方 ROM。若当前是第三方 ROM，
-#    请先跑 `xcamctl check` —— 第三方 ROM 常常根本没有小米的相机 vendor
-#    处理链，"噪点大+泛白"是这类 ROM 的固有表现，本模块治不了。
-#  · 检查相机 App 是不是 MIUI 相机（com.android.camera）。若装的是第三方
-#    相机或 GCam，它绕开厂商链，本模块的参数对它完全没有影响。
-#  · 845 的 GCam 移植是最成熟的世代之一，主摄白天提升明显；
-#    具体选型跑 `xcamctl gcam`。
-# ============================================================================
+# ---------- 本机其他注意事项 ----------
+# IMX363 是 1/2.55" 1200 万，噪点主要来自进光量，属性和 XML 改不动，本档上限是确认降噪机制在跑。
+# 第三方 ROM 先跑 xcamctl check: 这类 ROM 常缺小米相机 vendor 处理链，噪点大加泛白是固有表现。
+# 相机 App 不是 MIUI 相机（com.android.camera）时绕开厂商链，本档参数对它无效。
+# GCam 845 移植成熟，主摄白天提升明显，选型跑 xcamctl gcam。
+# 冗余检查: pwsh -File tools/check-profile-dups.ps1

@@ -1,25 +1,17 @@
-# ============================================================================
 #  safe-defaults —— 跨平台保守基底
 #
-#  原则：只放「与厂商默认策略不冲突、不改变 3A 决策链、随时可撤销」的条目，
-#        并且必须跨平台成立（高通 CamX 与联发科 mtkcam 都读得到的键）。
+#  只放与厂商默认策略不冲突、不改变 3A 决策链、随时可撤销、且跨平台成立的条目
+#  （高通 CamX 与联发科 mtkcam 都读得到的键）。
+#  platform-mtk 继承本档，所以高通专属内容一律上移到 _base-qcom，只由 soc-qcom-*
+# 继承 —— 早期版本把 camxoverridesettings 文件条目与 EIS 属性放在这里，导致
+# 联发科机型也继承了不存在的文件。
 #
-#  ⚠ 为什么强调跨平台（真实修过的 bug）：
-#    platform-mtk 继承本档。早期版本把高通的 camxoverridesettings.txt 文件条目
-#    与 EIS 属性放在这里，结果联发科机型也继承了高通专属内容 ——
-#    在 MTK 机器上声明一个根本不存在的文件。现已把高通专属内容上移到
-#    _base-qcom（只由 soc-qcom-* 继承）。
-#
-#  语法：
-#    prop|<KEY>|<VALUE>
-#    prop-if-exists|<KEY>|<VALUE>        （本机无此键则跳过，推荐）
-#    file|<DIR>|<GLOB>|<KEY>|<VALUE>
-# ============================================================================
+#  语法：prop|<KEY>|<VALUE>
+#        prop-if-exists|<KEY>|<VALUE>     本机无此键则跳过（推荐）
+#        file|<DIR>|<GLOB>|<KEY>|<VALUE>
 
-# --- 所有平台通用的 AOSP 相机属性 -----------------------------------------
-# 这些属性名是 AOSP / 厂商相机共用的，高通与联发科都读。
-# 全部用 prop-if-exists：本机没有该键就完全不碰，
-# 而不是创建一个「写了但没人读」的半生效属性。
+# ---------- 所有平台通用的 AOSP 相机属性 ----------
+# 高通与联发科都读；全部 prop-if-exists，本机没有就完全不碰
 prop-if-exists|persist.vendor.camera.logVerboseMask|0x0
 prop-if-exists|persist.vendor.camera.logPerfInfoMask|0x0
 prop-if-exists|persist.vendor.camera.enableFPSLog|FALSE
@@ -30,9 +22,6 @@ prop-if-exists|persist.vendor.camera.disablePDAF|0
 # 深度焦点指示：关掉可省一次 depth 处理
 prop-if-exists|persist.vendor.camera.af.depthfocus|1
 
-# ============================================================================
-#  以下内容已按平台上移，不在这里声明：
-#    · camxoverridesettings.txt 相关   → _base-qcom（仅高通继承）
-#    · EIS v2/v3 开关                  → _base-qcom（仅高通继承）
-#    · MTK 专属属性                    → platform-mtk
-# ============================================================================
+# ---------- 已按平台上移的内容 ----------
+# camxoverridesettings.txt 相关、EIS v2/v3 开关 → _base-qcom（仅高通继承）
+# MTK 专属属性 → platform-mtk

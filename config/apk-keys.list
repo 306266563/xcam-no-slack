@@ -1,24 +1,23 @@
 # 相机 App 实证键名清单
 #
-# 来源：从两个小米相机 App 的 classes*.dex 与 lib//*.so 里提取的真实字面量
-#   Leica_M9_M3_B54_MoreCamera.apk   小米徕卡相机（新，286 MB）
-#   MiuiCamera.apk                    MIUI 相机（MIX 2S 的 product.img 里，193 MB）
-# 方法：tools/apk-info.py <apk> props
+# 来源: 从两个小米相机 App 的 classes*.dex 与 lib/*.so 里提取的真实字面量
+#   Leica_M9_M3_B54_MoreCamera.apk   小米徕卡相机（286 MB）
+#   MiuiCamera.apk                   MIUI 相机（MIX 2S 的 product.img 里，193 MB）
+# 方法: tools/apk-info.py <apk> props
 #
-# 格式：key|说明|类别|来源
-#   类别 behavior = 会改变成像行为（不能进 safe-runtime）
-#        debug    = 调试/日志类（一般是只做减法）
+# 格式: key|说明|类别|来源
+#   类别 behavior = 会改变成像行为，不能进 safe-runtime
+#        debug    = 调试与日志类，一般只做减法
 #        readonly = 只读，改不了
 #        diag     = 诊断信息，不建议改
-#   来源 Leica = 只在徕卡相机里出现（老机型没有）
+#   来源 Leica = 只在徕卡相机里出现，老机型没有
 #        both  = 两个 App 都有
 #
-# ⚠ 本清单默认只用于检查存在性，模块不会自动写其中任何一条。
-# ⚠ 标 Leica 的键在老机型上大概率不存在 —— 这就是为什么每行都要标来源：
-#   模块必须能按"你这台机器有没有这个能力"来区分，不能一刀切。
-#
-# 交叉验证：两个 App 里重合的键（标 both）可信度最高 ——
-# 说明它们是相机框架级的稳定接口，而不是某个 App 版本的临时产物。
+# 本清单默认只用于检查存在性，模块不会自动写其中任何一条。
+# 标 Leica 的键在老机型上大概率不存在，所以每行都要标来源:
+# 模块必须能按「这台机器有没有这个能力」区分，不能一刀切。
+# 两个 App 里重合的键（标 both）可信度最高，说明是相机框架级的稳定接口，
+# 不是某个 App 版本的临时产物。
 persist.vendor.camera.styletrans.bypass.enable|绕过风格迁移（AI 风格化处理）|behavior|Leica
 persist.vendor.camera.styletrans.debug.level|风格迁移调试级别|debug|Leica
 persist.vendor.camera.styletrans.debugmode|风格迁移调试模式|debug|Leica
@@ -46,28 +45,21 @@ persist.vendor.camera.mtbf.test|MTBF 测试标记|diag|both
 persist.vendor.camera.pms|PMS|diag|both
 persist.vendor.cameraid.totalnum|相机总数|diag|both
 ro.camerax.extensions.enabled|CameraX 扩展开关|readonly|both
-# ============================================================================
-#  以下为「会话参数」族 —— 从 5 个相机 App 里提取（含 GCam/AGC 移植版）
+
+#  会话参数族 —— 从 5 个相机 App 里提取（含 GCam / AGC 移植版）
 #
-#  ⚠ 关键区别：这些不是系统属性，resetprop 写不进去。
-#    它们是高通 Camera3 的 capture request / session 参数，由相机 App
-#    在创建拍照会话时显式传入。列在这里是为了说明：
-#    这些能力确实存在，但控制权在 App 手里，模块够不到。
+#  这些不是系统属性，resetprop 写不进去。它们是高通 Camera3 的 capture request
+#  与 session 参数，由相机 App 在创建拍照会话时显式传入。列出来是为了说明:
+#  这些能力确实存在，但控制权在 App 手里，模块够不到。
 #
-#  证据链：MFNR 出现在这个族里 ——
-#    org.codeaurora.qcamera3.sessionParameters.enableMFNR
-#  说明开不开多帧由 App 的会话参数决定，所以模块写的
-#  persist.vendor.camera.overrideEnableMFNR（HAL 层属性）可能被覆盖。
+#  证据链: MFNR 出现在这个族里（org.codeaurora.qcamera3.sessionParameters.enableMFNR），
+#  说明开不开多帧由 App 的会话参数决定，模块写的 HAL 层属性可能被它覆盖。
 #  完整依据见 project-docs/KEYS.md（项目文档，不在模块包内）。
-# ============================================================================
 org.codeaurora.qcamera3.sessionParameters.enableMFNR|多帧降噪（会话级）|session|qcom
 org.codeaurora.qcamera3.sessionParameters.enableHVXSHDRMode|HVX(DSP) HDR 模式|session|qcom
 org.codeaurora.qcamera3.sessionParameters.enableStatsVisualizer|3A 统计可视化|session|qcom
 
-# ============================================================================
-#  小米私有会话参数（com.xiaomi.*）
-#  同样不是系统属性 —— 控制权在 App。
-# ============================================================================
+# ---------- 小米私有会话参数（com.xiaomi.*），同样控制权在 App ----------
 com.xiaomi.gpu.enableGPURotation|GPU 旋转（省 CPU 占用）|session|xiaomi
 com.xiaomi.sessionparams.enableLofic|LOFIC 高动态范围（新 sensor 特性）|session|xiaomi
 com.xiaomi.sessionParams.enableVideoSuperEis|视频超级防抖|session|xiaomi
@@ -76,10 +68,8 @@ com.xiaomi.miCam.isoExpPriority.useIsoValue|按 ISO 值优先|session|xiaomi
 com.xiaomi.camera.masterLivePhoto.enableMiviEis|Live Photo 防抖|session|xiaomi
 com.xiaomi.camera.smoothTransition.enableOptZoomratio|变焦平滑过渡|session|xiaomi
 
-# ============================================================================
-#  Google / GCam 系（从 GCam 8.4.300 与 AGC v8.4.300 提取）
-#  注意：AGC_v8.4.300_9.3 与 相机_8.4.300.414775575.18 的键完全一致 ——
-#  证明 AGC 就是基于 GCam 8.4.300 改的。GCam 不用厂商属性，走标准 Camera2。
-# ============================================================================
+#  Google 与 GCam 系（从 GCam 8.4.300 与 AGC v8.4.300 提取）
+#  AGC_v8.4.300_9.3 与 相机_8.4.300.414775575.18 的键完全一致，说明 AGC 基于
+#  GCam 8.4.300 修改。GCam 不用厂商属性，走标准 Camera2。
 camera.hal_capture_status|HAL 拍照状态|session|gcam
 com.google.pixel.camera.hal|Pixel HAL 接口名|session|gcam

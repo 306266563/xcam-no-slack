@@ -1,4 +1,3 @@
-# ============================================================================
 #  test/no-md-in-module.ps1 —— 模块包里不能出现任何 .md
 #
 #  规则来源：说明文档属项目级，统一放 project-docs/，随用户刷入没有意义
@@ -11,7 +10,6 @@
 #  git 不可用时退回递归扫描，功能一致只是慢。
 #
 #  用法: pwsh -NoProfile -File test/no-md-in-module.ps1
-# ============================================================================
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 

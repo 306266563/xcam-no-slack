@@ -1,44 +1,25 @@
 #!/system/bin/sh
-# ============================================================================
-#  相机不摆烂 - 应用/回滚引擎
-#  被 service.sh（开机自动）与 xcamctl（手动）共用。
-#  依赖 xcam_common.sh 已 source。
-#
-#  注意：所有 source 本文件的调用点都必须写带引号的路径，
-#        否则模块目录含空格时会直接启动失败。
-# ============================================================================
+# 相机不摆烂 - 应用/回滚引擎。被 service.sh（开机自动）与 xcamctl（手动）共用，依赖 xcam_common.sh 已 source。
+# 所有 source 本文件的调用点都必须写带引号的路径，否则模块目录含空格会直接启动失败。
 
 XC_MODSTATE="${MODDIR:-.}/run/state"
 
-# ---------------------------------------------------------------------------
-# profile 行格式（| 分隔，每行一条）
-#
-#   prop|KEY|VALUE             注入属性（resetprop，改内存，可热撤销）
-#   prop-set|KEY|VALUE         属性不存在也写。用于相机 HAL 自读的键：
-#                              它们本来不在系统属性里，用 prop-if-exists
-#                              会永远不写。仍只改内存，重启即消失
-#   prop-if-exists|KEY|VALUE   只在本机已有该属性时写。用于键名无公开清单
-#                              的场景（典型是 MTK）—— 不编造键名
-#   file|DIR|GLOB|KEY|VALUE    就地改厂商配置（改前备份，可精确还原）；
-#                              RISK_LEVEL=safe 时整条跳过
-#   add|目标目录|文件名         安装 local/ 下的同名文件；
-#                              需 ENABLE_LIB=true 且 RISK_LEVEL≠safe
-#   copy|源|目标               直接复制文件（高风险），受上述同样门控
-#   raw|命令                   逃生舱，默认忽略（安全策略）
-#
-# 行首缩进、行尾 \r、冒号后空格都会归一化，手写档位不易出错。
-# ---------------------------------------------------------------------------
+# profile 行格式（| 分隔，每行一条）：
+#   prop|KEY|VALUE             注入属性（resetprop 改内存，可热撤销）
+#   prop-set|KEY|VALUE         不存在也写，用于相机 HAL 自读的键（它们本来不在系统属性里，
+#                              prop-if-exists 会永远不写）。仍只改内存，重启即消失
+#   prop-if-exists|KEY|VALUE   本机已有该属性才写，用于键名无公开清单的场景（典型 MTK），不编造键名
+#   file|DIR|GLOB|KEY|VALUE    就地改厂商配置（改前备份，可精确还原）；RISK_LEVEL=safe 时整条跳过
+#   add|目标目录|文件名         安装 local/ 下的同名文件，需 ENABLE_LIB=true 且 RISK_LEVEL≠safe
+#   copy|源|目标               直接复制文件（高风险），同样受门控
+#   raw|命令                   逃生舱，默认忽略
+# 行首缩进、行尾 \r、冒号后空格都会归一化。
 
 xc_local_dir() { printf '%s' "${MODDIR:-.}/local"; }
 
-# ---------------------------------------------------------------------------
-# 选档：按优先级挑最合适的档位
-#   device-<代号>（本机专属）→ soc-<世代> → platform-<平台> → safe-defaults
-#
-# 放在公共库而不是 xcamctl 里，是因为 xcam-overlay / xcamweb 也需要它。
-# 注意：安装时自动生成的 device-* 是空模板（带 XCAM_EMPTY_TEMPLATE 标记），
-#       不能因为它存在就把已经验证过的 soc-*/platform-* 档顶掉。
-# ---------------------------------------------------------------------------
+# 选档优先级：device-<代号> → soc-<世代> → platform-<平台> → safe-defaults。
+# 放在公共库而不是 xcamctl，因为 xcam-overlay 也需要它。
+# 安装时自动生成的 device-* 是空模板（带 XCAM_EMPTY_TEMPLATE 标记），不能因为它存在就顶掉已验证的 soc-*/platform-*。
 xc_best_profile() {
 	_dev="$(xc_device_code)"
 	_soc="$(xc_soc_series)"
@@ -88,10 +69,9 @@ xc_apply_profile() {
 					# 记下父档位名，供最外层摘要提示"本档还包含继承来的条目"。
 					# 递归会把变量改脏，所以这里用累积串而不是单个变量。
 					_XC_BASE_OF="${_XC_BASE_OF:-}${_XC_BASE_OF:+, }$_base"
-					# shell 函数没有局部作用域：上面这次递归把 _prof / _pfile 改成了
-					# 父档位的值，直接往下用就会把父档位名当成用户选中的档位。
-					# 实测症状：apply device-xaga 之后 run/state 里写的是 safe-defaults。
-					# 位置参数是每次调用各自独立的，从 $1 重新取最可靠。
+					# shell 函数没有局部作用域：上面这次递归把 _prof/_pfile 改成了父档位的值，
+					# 直接往下用会把父档位名当用户选中的档位（实测症状：apply device-xaga 后 state
+					# 写的是 safe-defaults）。位置参数每次调用各自独立，从 $1 重新取最可靠。
 					_prof="$1"
 					_pfile=""
 					for _c in "${MODDIR:-.}/profiles/$_prof/overrides.list" \
@@ -107,11 +87,8 @@ xc_apply_profile() {
 	_n=0
 	_skipped=0
 	while IFS= read -r _line; do
-		# --- 行规范化 ---------------------------------------------------
-		# 必须做这一步，否则一处 CRLF 就会让整份档位静默失效：
-		#   带 \r 的行会被读成 "file\r"，匹配不上下面任何分支 →
-		#   既报"未知指令"，又因为 kind 匹配不上而全部跳过 → 生效条目 0。
-		# 这个组合症状在设备上极难定位，所以在这里一次性挡掉。
+		# 行规范化必须做：一处 CRLF 会让整份档位静默失效 —— 带 \r 的行读成 "file\r"，
+		# 匹配不上任何分支，既报"未知指令"又全跳过，生效条目 0。这个组合症状在设备上极难定位。
 		_line="$(printf '%s' "$_line" | tr -d '\r\n')"
 		# 去掉尾随空白（含全角空格），避免手写档位时多敲一个空格就失效
 		while :; do
@@ -132,9 +109,8 @@ xc_apply_profile() {
 				xc_setprop "$_key" "$_val" && _n=$((_n + 1))
 				;;
 			prop-if-exists)
-				# 只在"本机已有该属性"时写入。专为 MTK 设计：
-				# MTK 侧没有公开的键名清单，靠这个避免编造键名。
-				# 返回 2 = 跳过（不算失败），1 = 写入失败。
+				# 只在本机已有该属性时写，专为 MTK 设计（没有公开键名清单，避免编造）。
+				# 返回 2=跳过（不算失败）1=写入失败。
 				_key="${_rest%%|*}"; _val="${_rest#*|}"
 				[ "$(xc_conf ENABLE_PROPS true)" = "true" ] || continue
 				xc_setprop_if_exists "$_key" "$_val"
@@ -144,37 +120,23 @@ xc_apply_profile() {
 				esac
 				;;
 			prop-set)
-				# 属性不存在也写入 —— 但只写内存（resetprop），断电即消失。
-				#
-				# 与 prop-if-exists 的区别（这个区别很关键）：
-				#   prop-if-exists : 本机已存在该属性才写。
-				#                    适合"确认存在才动"的保守场景（如 MTK，
-				#                    键名无公开清单，不编造）。
-				#   prop-set       : 不存在也写。
-				#                    适合 persist.vendor.camera.* 这类
-				#                    相机 HAL 自己读取的键 —— 它们本来就不
-				#                    在系统属性里，等 HAL 读才有值。用 if-exists
-				#                    会导致"永远不写、档位形同虚设"。
-				#
-				# 风险仍然为零：resetprop 只改内存，不碰磁盘属性区。
+				# 不存在也写，但只写内存（resetprop），断电即消失。
+				# 与 prop-if-exists 的区别：后者适合"确认存在才动"的保守场景（MTK 无公开键名清单）；
+				# 本指令适合 persist.vendor.camera.* 这类 HAL 自己读的键 —— 它们本来不在系统属性里，
+				# 等 HAL 读才有值，用 if-exists 会让档位形同虚设。风险仍为零：resetprop 不碰磁盘属性区。
 				_key="${_rest%%|*}"; _val="${_rest#*|}"
 				[ "$(xc_conf ENABLE_PROPS true)" = "true" ] || continue
 				xc_setprop_soft "$_key" "$_val" && _n=$((_n + 1))
 				;;
 			file)
-				# ⚠ 风险门控：RISK_LEVEL=safe 时完全跳过所有文件改动。
-				# 这不是提示而是硬约束 —— 用户选"只要稳"时，模块就必须
-				# 一个字节都不写进 /vendor。属性层不受影响（不碰磁盘）。
+				# 风险门控：RISK_LEVEL=safe 时完全跳过所有文件改动，一个字节都不写进 /vendor。
+				# 属性层不受影响（不碰磁盘）。
 				if [ "$(xc_conf RISK_LEVEL safe)" = "safe" ]; then
 					xc_debug "RISK_LEVEL=safe，跳过 file| 改动: $_line"
 					continue
 				fi
-				# DIR|GLOB|KEY|VALUE
-				#
-				# 先数字段：少写一个竖线会让四个参数整体错位，
-				# 结果是往错位的目录/键上写，且不报错。
-				# 自定义档位是手写的，所以这里必须挡住 ——
-				# 不能只靠 lint，lint 只在打包时跑，用户改完档位直接生效。
+				# DIR|GLOB|KEY|VALUE —— 先数字段。少写一个竖线会让四个参数整体错位，
+				# 落到错的目录/键上且不报错。自定义档位是手写的，lint 只在打包时跑，所以这里必须挡住。
 				_nf="$(printf '%s' "$_rest" | awk -F'|' '{print NF}')"
 				if [ "$_nf" != "4" ]; then
 					xc_warn "file| 字段数不对（需要 4 段 DIR|GLOB|KEY|VALUE，实际 $_nf 段），跳过: $_line"
@@ -189,14 +151,10 @@ xc_apply_profile() {
 				xc_patch_override "$_dir" "$_glob" "$_key" "$_val" && _n=$((_n + 1))
 				;;
 			thermal-raise)
-				# thermal-raise|DIR|GLOB|抬高量|上限
-				#
-				# 抬高 thermal 配置里的 CPU 降频阈值，让相机处理时不被过早砍频。
-				# thermal 配置是 INI 风格（[节名] + "键 值"），不是 key=value，
-				# 所以单独一种指令，不走 file|。
-				#
-				# 安全约束：只改 set_point（CPU 降频触发点），不碰 thresholds
-				# （电池/LCD/热插拔等系统保护）；只抬高不降低；不超过上限。
+				# thermal-raise|DIR|GLOB|抬高量|上限 —— 抬高 thermal 里的 CPU 降频阈值，
+				# 让相机处理时不被过早砍频。thermal 是 INI 风格（[节] + "键 值"）不是 key=value，
+				# 所以单独一种指令。安全约束：只改 set_point 不碰 thresholds（电池/LCD/热插拔等系统保护）、
+				# 只抬不降、不超上限。
 				if [ "$(xc_conf RISK_LEVEL safe)" = "safe" ]; then
 					xc_debug "RISK_LEVEL=safe，跳过 thermal-raise: $_line"
 					continue
@@ -223,12 +181,9 @@ xc_apply_profile() {
 				for _tf in "$_tdir"/$_tglob ; do
 					[ -f "$_tf" ] || continue
 					_hit=1
-					# 不立刻改，先记账。同一文件一轮里可能被多个档位盯上
-					# （perf-thermal 抬 4 度、video-stable 抬 6 度），
-					# 真正落盘留给 xc_thermal_commit，按最大的那个量改一次。
-					# 为什么不能边收边改：set_point 52000 遇上 +4000 会因超上限
-					# 跳过，遇上 +6000 也跳过，但分成 4000+2000 两步就会改成 54000 ——
-					# 同一条步进规则分两次走结果不同，所以只能一次性按最大值改。
+					# 先记账不立刻改：同一文件一轮可能被多个档位盯上（perf-thermal 4 度、video-stable 6 度），
+					# 落盘交给 xc_thermal_commit 按最大值改一次。不能边收边改：52000 遇上 +4000 会因超上限
+					# 跳过，拆成 +4000 再 +2000 却会改成 54000 —— 同一条步进规则分两次走结果不同。
 					if command -v xc_thermal_plan >/dev/null 2>&1; then
 						xc_thermal_plan "$_tf" "$_tdelta" "$_tcap"
 						xc_info "thermal 待抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"
@@ -245,33 +200,14 @@ xc_apply_profile() {
 				[ "$_hit" = "1" ] || { xc_debug "没有匹配的 thermal 配置"; _skipped=$((_skipped + 1)); }
 				;;
 			xml-floor-auto)
-				# xml-floor-auto|标签|最小值[|范围]
+				# xml-floor-auto|标签|最小值[|范围] —— 不写文件路径，运行时用 xc_morpho_find_all
+				# 发现本机全部同族配置再逐个应用下限，所以对任何机型都成立（不管文件叫 4.0 还是 5.0、有几份）。
 				#
-				# 与 xml-floor 的区别：不写文件路径。
-				# 运行时用 xc_morpho_find_all 发现本机全部同族 morpho 配置文件，
-				# 逐个应用下限。所以它对任何机型都成立 —— 不管文件叫
-				# morpho_lowlight4.0.xml 还是 5.0、也不管有几份。
-				#
-				# 这是"借鉴一台机器、推广到所有机器"的正确做法：
-				#   MIX 2S 上实测到的是 4.0 + adrc_high 两份，
-				#   但发现逻辑不该依赖这个结论 —— 该发现就发现。
-				#
-				# ---- 第 4 个参数：范围（可选）--------------------------------
-				#   省略 / all / 全部  = 全部摄像头（原行为）
-				#   主摄 / wide / 长焦 / 前置 … = 只改该角色的摄像头
-				#   0 / 1 / 2 …        = 直接按 morpho 里的 camera id
-				#
-				# 这就是把 `xcamctl night-tune apply <帧数> <降噪> <范围>` 那套
-				# 按摄像头定向修改搬进档位文件 —— 好处是：
-				#   · 可以写进 profile，跟着档位一起应用/回滚（无需记命令）
-				#   · 可以一次针对多颗摄像头写不同值（命令一次只能一个范围）
-				#   · 进 git / 进包，可复查、可 diff
-				#
-				# ⚠ 角色名需要先能算出 camera id（依赖 dumpsys 焦距信息）。
-				#   算不出来就明确报错跳过，不猜、也不静默当"全部"处理 ——
-				#   静默按全部处理会把用户只想改一颗的意图扩大到所有摄像头。
-				#
-				# 同样受 RISK_LEVEL=safe 硬拦截。
+				# 第 4 参数（范围，可选）：省略/all=全部摄像头；主摄/wide/长焦/前置…=只改该角色；
+				# 0/1/2…=按 morpho 里的 camera id。写进档位的好处是可以跟着档位一起应用/回滚、
+				# 一次给多颗摄像头写不同值、进 git 可复查。
+				# 角色名需要先算出 camera id（依赖 dumpsys 焦距），算不出就明确报错跳过 ——
+				# 静默按"全部"处理会把用户只想改一颗的意图扩大到所有摄像头。同样受 RISK_LEVEL=safe 拦截。
 				if [ "$(xc_conf RISK_LEVEL safe)" = "safe" ]; then
 					xc_debug "RISK_LEVEL=safe，跳过 xml-floor-auto: $_line"
 					continue
@@ -285,9 +221,7 @@ xc_apply_profile() {
 					_xscope="${_rest2#*|}"
 				fi
 
-				# min 写 auto = 按本机机型/世代查 config/night-floors.list。
-				# 这是"每台机器用自己的值"的落点：MIX 2S 用实测值，
-				# 别的机型落到各自世代或全局的保守值。
+				# min 写 auto = 按本机机型/世代查 config/night-floors.list，每台机器用自己的值。
 				if [ "$_xmin" = "auto" ]; then
 					_xmin="$(xc_night_floor "$_xtag" 2>/dev/null)"
 					if [ -z "$_xmin" ]; then
@@ -339,11 +273,9 @@ xc_apply_profile() {
 					_skipped=$((_skipped + 1))
 					continue
 				fi
-				# 指定了范围就校验目标 camera id 真的存在于 morpho 里。
-				# 为什么：morpho 的 id 与 dumpsys 的 id 可能不是同一套编号
-				# （实测 MIX 2S：morpho 只有 0/1，dumpsys 报 4 后摄 + 1 前摄）。
-				# 不校验就会打到一个不存在的段上 —— 静默无效。
-				# fail-open：读不到 id 列表时放行（不用检查把功能弄坏）。
+				# 指定了范围就校验 camera id 真在 morpho 里（morpho 与 dumpsys 的编号可能不是同一套，
+				# 实测 MIX 2S：morpho 只有 0/1，dumpsys 报 4 后摄 + 1 前摄）。不校验会打到不存在的段上，
+				# 静默无效。fail-open：读不到 id 列表就放行。
 				if [ -n "$_xcam" ]; then
 					_ids="$(xc_morpho_cam_ids 2>/dev/null)"
 					if [ -n "$_ids" ]; then
@@ -403,19 +335,14 @@ xc_apply_profile() {
 		esac
 	done < "$_pfile"
 
-	# 只有最外层调用才写状态、才打摘要。
-	# 以前只有写状态做了这层判断，摘要没做 —— 于是继承链有几层就打几遍，
-	# 实测 xaga 上同一段摘要刷了三次。
+	# 只有最外层调用才写状态、才打摘要。以前摘要没做这层判断，继承链有几层就打几遍（xaga 上刷了三次）。
 	if [ "$_XC_DEPTH" = "1" ]; then
 		printf '%s' "$_prof" > "$XC_MODSTATE"
 		xc_conf_set ACTIVE_PROFILE "$_prof"
 		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
-		# 摘要打到 stdout —— 原先只进日志文件，用户在终端里
-		# 敲完 xcamctl apply 看到的是一片空白，不知道生没生效。
-		# 生效 0 条时必须说清原因，否则用户会以为模块坏了。
-		# 带继承的档位要说明白：数字是本档自己改了几条，父档位另算。
-		# 否则 perf-camera 这种「自己有 4 条、其余靠继承」的档位，
-		# 在本机没那几个键时会显示「已生效 0 条」，看着像整个档位都没用。
+		# 摘要打到 stdout —— 原先只进日志文件，用户敲完 apply 看到一片空白，不知道生没生效。
+		# 生效 0 条时必须说清原因。带继承的档位要说明数字只算本档，否则 perf-camera 这种
+		# 「自己 4 条、其余靠继承」的档位在本机没那几个键时会显示「已生效 0 条」，看着像整个档位没用。
 		printf '\n'
 		printf '  已生效：%s 条（本档位自己的条目）\n' "$_n"
 		if [ "$_skipped" -gt 0 ]; then
@@ -434,11 +361,9 @@ xc_apply_profile() {
 		fi
 		printf '  详细过程：xcamctl log\n'
 
-		# 熔断接线：应用完一轮之后看相机 HAL 还活着没有。
-		# 为什么放在这里：以前 xc_fuse_trip() 从头到尾没被调用过 ——
-		# xcamctl status 会显示「熔断计数 0/3」，xcamctl fuse reset 也能清，
-		# 但计数永远不会涨，等于给用户一个假的自我保护承诺。
-		# 只在最外层查：继承链有五六层，每层都探一次既慢又会把计数重复累加。
+		# 熔断接线：应用完一轮看相机 HAL 还活着没有。以前 xc_fuse_trip() 从没被调用过 ——
+		# status 显示「熔断计数 0/3」、fuse reset 也能清，但计数永远不涨，等于给了个假的自我保护承诺。
+		# 只在最外层查：继承链五六层，每层都探既慢又重复累加。
 		if command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
 			command -v xc_fuse_trip >/dev/null 2>&1 && xc_fuse_trip
 		else
@@ -484,19 +409,10 @@ xc_rollback() {
 	return 0
 }
 
-# ---------------------------------------------------------------------------
-# 应用"可选增强档"里被打开的项
-#
-# 这些开关在 config/xcam.conf（以及运行时的 run/applied.conf）里，默认全关。
-# 在基础档之后叠加应用 —— 顺序有意义：增强档可能覆盖基础档的值。
-#
-# 为什么做成开关而不是让用户记档位名：
-#   用户不该为了开一个功能去记 perf-thermal 这种内部档位名，
-#   也不该在一堆说明里找哪个档位干什么。开关 + 配置文件里的说明更直接。
-#
-# 每个档位用 prop-if-exists / 目录探测方式写，本机没有对应键/文件时
-# 自动跳过并计入跳过数，不会假成功。
-# ---------------------------------------------------------------------------
+# 应用"可选增强档"里被打开的项。开关在 config/xcam.conf / run/applied.conf 里，默认全关，
+# 在基础档之后叠加 —— 顺序有意义，增强档可能覆盖基础档的值。
+# 做成开关而不是让用户记档位名：没人该为了开一个功能去记 perf-thermal 这种内部名字。
+# 每个档位按 prop-if-exists / 目录探测方式写，本机没对应键或文件时自动跳过并计入跳过数，不假成功。
 xc_apply_enhancements() {
 	_any=0
 	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
@@ -522,9 +438,7 @@ xc_apply_enhancements() {
 		xc_apply_profile "$_prof"
 		_any=1
 	done
-	# thermal 记账落盘。放在这里而不是每个档位内部：同一文件可能被
-	# perf-thermal（4 度）和 video-stable（6 度）同时盯上，必须等全部
-	# 档位都记完账，才知道该按哪个量改。
+	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。
 	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
 	return 0

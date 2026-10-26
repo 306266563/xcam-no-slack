@@ -1,95 +1,72 @@
-# ============================================================================
-#  platform-qcom —— 高通 CamX 平台档
+# platform-qcom —— 高通 CamX 平台档
 #
-#  适用：所有走高通 CamX/CHI 的小米机型（骁龙 855 及以后基本都走这条链）。
-#  生效前提：/vendor/etc/camera/ 或 /odm/etc/camera/ 下确实有对应文件。
-#  目录不存在时该条自动跳过（不会报错、不会崩）。
+# 适用：走高通 CamX/CHI 的小米机型（骁龙 855 及以后的都在这条链上）。
+# 生效前提：/vendor/etc/camera 或 /odm/etc/camera 下确有对应文件，没有该条就跳过。
 #
-#  ⚠ 分界线：上面几行是安全项；下面「激进区」默认全部注释掉。
-#    激进区里的键会改变 HDR/多帧 的策略，改错的表现是：
-#      拍照变慢、夜景噪点变多、逆光死白、甚至相机打不开。
-#    请一次只放开一行，拍同一场景对比，确认有效再放开下一行。
+# 可达性：选档顺序是 device-<代号> -> soc-<世代> -> platform-<平台> -> safe-defaults。
+#   本档排在 soc 之后，只要认得出世代就命中 soc 档、轮不到本档；
+#   只有认得出平台、认不出世代时才会落到这里。
+# 与 _base-qcom 的 10 条里 9 条重复（4 条 file| 逐字节相同，5 条 prop| 写法不同但等价），
+#   真正独有的只有 logInfoMask 一条。刻意不合并：本档是顶层档、没有 base，
+#   加上 base=_base-qcom 会改变它独立兜底的含义，而它只在兜底场景被用到。
+# 冗余清单：pwsh -File tools/check-profile-dups.ps1
 #
-#  ⚠⚠ 重要：本档与 _base-qcom 高度重复，而且本档基本不可达。
-#
-#    1) 可达性：自动选档链是
-#          device-<代号> -> soc-<世代> -> platform-<平台> -> safe-defaults
-#       `soc-*` 排在 `platform-*` 之前。只要认得出世代（sdm845/sm8250…
-#       都能认），就会命中 soc 档，根本轮不到本档。
-#       只有"认得出平台、但认不出世代"这种少见情况才会落到这里。
-#
-#    2) 重复度：本档 10 条里 9 条与 _base-qcom 重复
-#       （那 4 条 file| 逐字节相同，5 条 prop| 只是写法不同、当前实现等价），
-#       真正独有的只有 `logInfoMask` 一条。
-#
-#    3) 为什么不删/不改继承：本档没有 base（是顶层档），而
-#       _base-qcom 只被 soc-qcom-* 继承。若给本档加 `base=_base-qcom`，
-#       就改变了它"独立兜底"的语义 —— 而它只在兜底场景被用到，
-#       这里是刻意保守：宁可留重复，也不动一个快要不可达的档位的语义。
-#       如果你哪天确认这台机器走的就是本档，再来合并也不迟。
-#
-#    冗余清单：pwsh -File tools/check-profile-dups.ps1
-# ============================================================================
+# 激进区默认全部注释，一次只放开一行，拍同一场景对比确认有效再放开下一行。
 
-# --- 安全区：管子状态 -----------------------------------------------------
+# ---------- 安全区：CamX 配置文件 ----------
+# 开流前先跑 1 帧 PCR: 固定住某些包上一帧未落盘时的不稳定
 file|/vendor/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
 file|/odm/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
 
-# 统计帧跳过因子：1 = 不跳帧（默认）。写 1 是显式固定，避免某些包被改成 2/3 导致 3A 迟滞。
+# 统计帧跳过因子 1: 不跳帧；某些包默认 2/3，会导致 3A 迟滞
 file|/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 file|/odm/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 
-# --- 安全区：属性 ---------------------------------------------------------
+# ---------- 安全区：属性 ----------
+# EIS 二代/三代电子防抖: 1 = 打开
 prop|persist.vendor.camera.eisv2enable|1
 prop|persist.vendor.camera.eisv3enable|1
+
+# PDAF 相位对焦: 0 = 关闭，部分机型默认开启会拉风箱
 prop|persist.vendor.camera.disablePDAF|0
+
+# 日志掩码清零: 0x0 = 不写 verbose / perf / info 日志
 prop|persist.vendor.camera.logVerboseMask|0x0
 prop|persist.vendor.camera.logPerfInfoMask|0x0
 prop|persist.vendor.camera.logInfoMask|0x0
 
-# ============================================================================
-#  激进区（默认关闭）—— 逐条放开、逐条验证
-# ============================================================================
-
-# [1] 打开 MFNR（多帧降噪）。若厂商默认已开，这条无变化；
-#     若被关掉过，打开后夜景噪点显著减少，代价是快门延迟变大。
+# ---------- 激进区（默认关闭，逐条放开、逐条验证） ----------
+# 多帧降噪 MFNR: 1 = 打开，夜景噪点减少，代价是快门延迟变大
 # prop|persist.vendor.camera.overrideEnableMFNR|1
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 # file|/odm/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 
-# [2] 打开 ZSL（零延迟快门）—— 抓拍成功率提升。
-#     注意：ZSL 与 MFNR 在部分平台上互斥，先只开一个对比。
+# ZSL 零延迟快门: overrideDisableZSL 置 0 即启用，抓拍成功率提升；部分平台与 MFNR 互斥
 # prop|persist.vendor.camera.overrideDisableZSL|0
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
 
-# [3] 关闭图像 dump（若之前为调参开过，忘了关会一直往 /data 狂写 RAW）
+# 图像 dump 清零: 防止此前调参开过、忘了关，一直往 /data 写 RAW
 # prop|persist.vendor.camera.imageDumpMask|0x0
 # prop|persist.vendor.camera.autoImageDump|0
 # prop|persist.vendor.camera.offlineImageDumpOnly|0
 # prop|persist.vendor.camera.reprocessDump|0
 
-# [4] 允许使用 AdvancedCameraUsecase。
-#     ⚠ 这条改动面最大：会改变 usecase 选择逻辑，可能直接导致相机黑屏/闪退。
-#     ⚠ 必须准备回滚手段（xcamctl rollback）后再试。
+# AdvancedCameraUsecase: 改变 usecase 选择逻辑，改动面最大，可能黑屏或闪退；先备好 xcamctl rollback
 # prop|persist.vendor.camera.overrideUseAdvancedUsecase|1
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideUseAdvancedUsecase|1
 
-# [5] 强制某个 sensor mode（数值含义随模组不同，必须查本机 CamX 配置才知道）
-#     ⚠ 写错 = 取景全黑。仅在你已经确认过 mode 映射表时才动。
+# 强制 sensor mode: 数值含义随模组变化，写错取景全黑，需先确认本机 mode 映射表
 # prop|persist.vendor.camera.overrideForceSensorMode|1
 
-# [6] EIS 边距：越小画面裁切越少、视角越广，但防抖余量变小、边缘可能抖。
-#     0.4 是常见默认，0.3 更广、0.5 更稳。
+# EIS 边距: 0.3 视角更广但边缘可能抖，0.5 更稳但裁切更多，常见默认 0.4
 # prop|persist.vendor.camera.eisv2margin|0.3
 # prop|persist.vendor.camera.eisv3margin|0.3
 
-# [7] 强制某个 usecase id —— 只在做定向测试时用，日常千万别开。
+# 强制 usecase id: 定向测试用，日常不开
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideForceUsecaseId|8
 
-# ============================================================================
-#  3A 调试/验证（打开后才会有 metadata，配合 xcamctl dump 用）
-#  仅在"我要自己验证改动是否真的生效"时临时打开，验证完请注释回去。
-# ============================================================================
+# ---------- 3A 调试（打开后才有 metadata，配 xcamctl dump 看，验证完注释回去） ----------
+# tuning dump 缓冲区: IFE / IPE 与 AEC / AWB 各自独立存放
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
 # file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|6000

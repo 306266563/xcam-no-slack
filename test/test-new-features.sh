@@ -1,5 +1,4 @@
 #!/bin/sh
-# ============================================================================
 #  test/test-new-features.sh —— 新增功能的端到端排查
 #
 #  为什么单独一个：perf-thermal / perf-thread / mtk-liveview / /
@@ -7,7 +6,6 @@
 #  这个脚本把它们放在一起跑，并专门测边界条件
 #  （只读分区、文件缺失、值已到上限、节点不存在、缺依赖文件），
 #  因为这些正是"真机上才炸、PC 上测不出"的类别。
-# ============================================================================
 set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SRC" || exit 1
@@ -229,15 +227,25 @@ for _k in ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGH
 		bad "$_k 不是默认关闭"
 	fi
 done
-# 每个开关都要有说明（不能只有键名）
-if grep -q 'ENABLE_PERF_THERMAL ——' "$_conf" 2>/dev/null; then
-	ok "xcam.conf 里开关带说明文字"
+# 每个开关都要有说明（不能只有键名）：逐项查上一行是不是注释。
+# 不按固定措辞查（早期用「键名 ——」匹配，改文案就误报），查结构。
+_missing=""
+for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW \
+	ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA ENABLE_VIDEO_STABLE; do
+	_prev="$(grep -B1 "^$_k=" "$_conf" 2>/dev/null | head -n 1)"
+	case "$_prev" in
+		'#'*) : ;;
+		*) _missing="$_missing $_k" ;;
+	esac
+done
+if [ -z "$_missing" ]; then
+	ok "每个增强档开关上方都有说明"
 else
-	bad "xcam.conf 里开关没有说明"
+	bad "这些开关缺说明:$_missing"
 fi
-# 说明里必须讲清代价（不能只说好处）
-if grep -q '为什么默认关' "$_conf" 2>/dev/null && grep -q '代价' "$_conf" 2>/dev/null; then
-	ok "说明里讲了为什么默认关与代价"
+# 说明里必须讲清代价（不能只说收益）
+if grep -q '代价' "$_conf" 2>/dev/null; then
+	ok "说明里讲了代价"
 else
 	bad "说明里没讲代价"
 fi

@@ -1,5 +1,4 @@
 #!/bin/sh
-# =============================================================================
 # gen-install-preview.sh —— 在 PC 上跑 customize.sh，生成"刷入输出预览"文档
 #
 # 为什么需要：docs/INSTALL-OUTPUT-PREVIEW.txt 是手工维护的，容易和真实输出
@@ -9,7 +8,6 @@
 #   喂给真实的 customize.sh，把它打印的每一行抓下来，拼成预览文档。
 #
 # 用法：tools/gen-install-preview.sh > docs/INSTALL-OUTPUT-PREVIEW.txt
-# =============================================================================
 set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -149,7 +147,6 @@ cat <<'HEAD'
 
 本文件由 tools/gen-install-preview.sh 从真实的 customize.sh 生成，
 不是手写的 —— 手写的版本会和实际输出脱节。
-
 
 ================================================================================
 完整输出

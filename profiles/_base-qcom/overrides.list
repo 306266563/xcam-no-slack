@@ -1,138 +1,70 @@
-# ============================================================================
-#  _base-qcom —— 高通 CamX 通用基底
-#
-#  所有 soc-qcom-* 世代档都继承本档，包括：
-#    soc-qcom-870     = 骁龙865 + 骁龙870（平台串同为 sm8250，无法区分）
-#    soc-qcom-8gen1   = 骁龙8 Gen 1 + 骁龙8+ Gen 1（sm8450 / sm8475）
-#
-#  ┌─ 本档包含「能触碰的算法层」三项技术 ───────────────────────────────┐
-#  │ 技术① 降低 HAL 自身开销   → 第 1 节                                │
-#  │ 技术② 打开多帧降噪        → 第 2 节                                │
-#  │ 技术③ 提高管线性能档位    → 第 3 节                                │
-#  │ 附带：调试 dump 清零      → 第 4 节（不做会让 IO 拖慢多帧连拍）     │
-#  └────────────────────────────────────────────────────────────────────┘
-#
-#  为什么这三项能影响画质：多帧合成 = 连拍N张 + 对齐 + 合成。
-#    · HAL 日志/统计占用 CPU 与 IO → 连拍掉帧 → 合成帧数不足 → 降噪打折
-#    · 厂商为省电把 MFNR 关掉或压到 1 帧 → 夜景退化为单帧硬扛 → 噪点多
-#    · 管线性能档位偏低 → 帧率不稳 → 多帧间位移变大 → 对齐失败 → 合成变糊
-#  它们不改算法本身，但决定算法能不能跑完 —— 这就是"能触碰的那一点"。
-# ============================================================================
+# _base-qcom —— 高通 CamX 通用基底
+# 所有 soc-qcom-* 世代档继承本档: 降 HAL 开销、开多帧降噪、抬管线性能档，不改算法本体。
+# 生效方式：prop-set 写内存属性（重启即消失），file| 走叠加挂载改写 camxoverridesettings.txt。
 
-# ============================================================================
-#  技术① 降低 HAL 自身开销（最确定的一项）
-# ============================================================================
-# 关掉 verbose 日志、性能统计、FPS 日志。它们与成像毫无关系，却占用
-# CPU 与 IO —— 省下来的直接让给合成管线。
-#
-# 用 prop-set 而不是 prop-if-exists：
-#   persist.vendor.camera.* 这一族本来就不在系统属性里，是相机 HAL
-#   自己去读的键。用 prop-if-exists 会因为"本机不存在"而永远不写，
-#   结果档位形同虚设。prop-set 是"不存在也写"（resetprop -n）。
-#   仍然零风险：只改内存，断电/重启即消失。
-#   （prop-if-exists 是给 MTK 用的 —— 那边没有公开键名清单，不能编造。）
+# ---------- ① 降低 HAL 自身开销（最确定的一项） ----------
+# 关日志与统计 ->0: 与成像无关却占 CPU 与 IO，连拍掉帧会让参与合成的帧数不足，降噪打折。
+# 用 prop-set 而非 prop-if-exists: 这一族不在系统属性里、由 HAL 自己读，prop-if-exists 会因本机不存在而永远不写，档位形同虚设。
+# prop-set 走 resetprop -n，不存在也写，仍只改内存。
 prop-set|persist.vendor.camera.logVerboseMask|0x0
 prop-set|persist.vendor.camera.logPerfInfoMask|0x0
 prop-set|persist.vendor.camera.enableFPSLog|FALSE
 
-# 显式固定 PDAF 状态（防止被其它魔改包关掉导致失焦）
+# PDAF 开关 ->0: 显式固定为开启，防止被其它魔改包关掉导致失焦
 prop-set|persist.vendor.camera.disablePDAF|0
 
-# ============================================================================
-#  技术② 打开多帧降噪（夜景噪点相关，但不保证生效）
-# ============================================================================
-# 厂商为省电与提高快门响应，常把多帧帧数压到 1 或干脆关掉合成。
-# 这条是幂等的：默认已开 → 写入无变化；被砍过 → 尝试打开。
-#
-# ⚠ 诚实说明：这是 HAL 层属性，"开不开多帧"的真正决定权在相机 App 手里。
-#    从 APK 里提取到的真实字面量：
-#        org.codeaurora.qcamera3.sessionParameters.enableMFNR
-#    这是 Camera3 的会话参数，App 在创建拍照会话时显式传入 ——
-#    App 传了就很可能覆盖本属性的效果。
-#
-#      情况                                本属性是否有效
-#      App 没传 enableMFNR（走 HAL 默认）  ✅ 可能生效
-#      App 显式传了 enableMFNR=0           ❌ 被会话参数覆盖
-#      App 显式传了 enableMFNR=1           ➖ 本来就开着，写了无变化
-#
-#    所以它只能算"可能生效，不保证"。（完整依据见 project-docs/KEYS.md，不在模块包内）
-#
-# ★ 真正可靠的降噪抓手是 morpho XML（night-multiframe 档位那条路径）：
-#   那是 Morpho 低光算法库自己读的配置文件，不经过 App 的会话参数，
-#   且写的是算法实际使用的帧数与降噪档位。要实质降噪请用那个档位。
-#
-# 联发科机型没有这个键（MTK 的多帧策略在 dwp 里），本档也不给 MTK 继承。
+# ---------- ② 打开多帧降噪 ----------
+# MFNR 关->开: 厂商为省电与快门响应常压到 1 帧或直接关掉合成，本条幂等。
+# 真实决定权在 App 的会话参数 org.codeaurora.qcamera3.sessionParameters.enableMFNR，传了就覆盖本属性。
+# 可靠抓手是 morpho XML（night-multiframe 档），不经 App 会话参数，改的是算法实际用的帧数与降噪档位。
+# MTK 没有这个键，本档也不给 MTK 继承。
 prop-set|persist.vendor.camera.overrideEnableMFNR|1
 
-# ============================================================================
-#  技术③ 提高相机管线性能档位（最容易被忽略的一项）
-# ============================================================================
-# 不同机型对这个提示的命名不同，所以几个都写上，存在哪个用哪个。
+# ---------- ③ 提高相机管线性能档位 ----------
+# 性能档 ->1 / ->2: 各机型命名不同，几个都写，存在哪个用哪个。
+# 依据: 管线档偏低时帧率不稳、帧间位移变大，对齐失败会让多帧合成变糊。
 prop-set|persist.vendor.camera.perf.mode|1
 prop-set|persist.vendor.camera.performance.mode|1
 prop-set|persist.vendor.camera.highperf|1
 prop-set|vendor.camera.perf.level|2
 
-# ============================================================================
-#  附带：调试 dump 清零（IO 被占会拖慢多帧连拍）
-# ============================================================================
+# ---------- 附带: 调试 dump 清零 ----------
+# dump 掩码 ->0x0: 留着会一直往 /data 写 RAW 大文件，占 IO 拖慢多帧连拍
 prop-set|persist.vendor.camera.imageDumpMask|0x0
 prop-set|persist.vendor.camera.autoImageDump|0
 prop-set|persist.vendor.camera.offlineImageDumpOnly|0
 prop-set|persist.vendor.camera.reprocessDump|0
 
-# ============================================================================
-#  EIS 硬件防抖开关（高通专属）
-# ============================================================================
-# 855 之后的世代普遍支持 EIS v2/v3。写入不存在则空转，无副作用。
+# ---------- EIS 硬件防抖（高通专属） ----------
+# EIS 二代/三代 ->1: 855 之后普遍支持，键不存在时空转，无副作用
 prop-set|persist.vendor.camera.eisv2enable|1
 prop-set|persist.vendor.camera.eisv3enable|1
 
-# ============================================================================
-#  CamX 覆盖文件：先给 3A 多一点收敛时间
-#
-#  ⚠ 这一节属于第②层（写文件），只有在 RISK_LEVEL != safe 时才生效。
-#    默认 RISK_LEVEL=safe 时会被引擎整段跳过 —— 上面的属性项不受影响。
-# ============================================================================
-# stream on 前多跑 1 帧。代价是首帧延迟 +1 帧，换来曝光/白平衡更稳。
-# 目录不存在时自动跳过，所以跨机型共用是安全的。
+# ---------- CamX 覆盖文件: 给 3A 更多收敛时间 ----------
+# file| 属第②层，RISK_LEVEL=safe 时整段跳过，上面的属性项不受影响。
+# 开流前 PCR 帧数 ->1: 代价是首帧延迟 +1 帧，换曝光与白平衡更稳；目录不存在自动跳过。
 file|/vendor/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
 file|/odm/etc/camera|camxoverridesettings.txt|numPCRsBeforeStreamOn|1
 
-# 3A 统计不跳帧：让 AEC/AWB 每帧都收敛，避免曝光忽明忽暗造成的"发灰"。
-# 写 1 是显式固定，防止某些魔改包把它改成 2/3 导致 3A 迟滞。
+# 3A 跳过因子 ->1: AEC/AWB 每帧都收敛，避免曝光忽明忽暗造成的发灰；写 1 是显式固定，防止被改成 2/3 导致迟滞。
 file|/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 file|/odm/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 
-# ============================================================================
-# 候选验证项（默认全部注释掉）
-#
-# 以下内容对所有高通世代通用，因此放在父档，各 soc-* 档位不再重复。
-# 默认关闭的原因：这些项会改变成像策略，效果与代价都因机型而异。
-#
-# 用法：一次只放开一条，用 xcam-iso 固定 ISO/快门做前后对比，
-#       有效再放开下一条。放开前先跑 xcamctl scan keys 确认键真实存在
-#       —— 写不存在的键不会报错，只会静默失效。
-# ============================================================================
+# ---------- 候选验证项（默认全部注释） ----------
+# 一次只放开一条，用 xcam-iso 固定 ISO 与快门做前后对比；放开前先 xcamctl scan keys 确认键真实存在（写不存在的键不报错，只静默失效）。
 
-# [1] 零延迟快门（抓拍成功率）
-#     部分平台上 ZSL 与 MFNR 互斥，先只开一个做对比。
+# 零延迟快门: 抓拍成功率上升；部分平台 ZSL 与 MFNR 互斥，先只开一个对比
 # file|/vendor/etc/camera|camxoverridesettings.txt|overrideDisableZSL|0
 
-# [2] EIS 边距（0.4 常为默认）
-#     调小 = 裁切更少、视角更广；调大 = 防抖更稳。与成像质量无关。
+# EIS 边距 ->0.3: 默认常为 0.4，调小裁切更少、视角更广，调大防抖更稳，与画质无关
 # prop-if-exists|persist.vendor.camera.eisv2margin|0.3
 # prop-if-exists|persist.vendor.camera.eisv3margin|0.3
 
-# [3] AdvancedCameraUsecase
-#     改动面最大，可能直接导致相机黑屏/闪退。
-#     先 xcamctl diag 留底，改坏立刻 xcamctl rollback。
+# AdvancedCameraUsecase: 改动面最大，可能黑屏或闪退；先 xcamctl diag 留底，改坏立刻 xcamctl rollback
 # prop-if-exists|persist.vendor.camera.overrideUseAdvancedUsecase|1
 
-# [4] 调参数据留存（临时打开，验证完注释回去）
+# 调参数据留存: 临时打开，验证完注释回去
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
 # file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|6000
 # file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|550000
-
-# ============================================================================

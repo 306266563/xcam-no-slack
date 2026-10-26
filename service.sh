@@ -1,19 +1,10 @@
 #!/system/bin/sh
-# ============================================================================
-#  相机不摆烂 —— 开机自动应用
-#  Magisk 会在 late_start service 阶段以 root 执行本脚本。
-#  设计原则：只做幂等、可回滚的操作；任何异常都不影响开机。
-# ============================================================================
+# 相机不摆烂 —— 开机自动应用。Magisk 在 late_start service 阶段以 root 执行。
+# 只做幂等、可回滚的操作；任何异常都不影响开机。
 
-# ---------------------------------------------------------------------------
-# 定位模块目录
-#
-# ⚠ 为什么不能只用 ${0%/*}：
-#   本脚本可能被管理器以 `sh service.sh` 或管道方式执行，
-#   此时 $0 不是脚本的完整路径，${0%/*} 会得到错误的目录。
-#   三家管理器（Magisk / KernelSU / APatch）的模块目录也可能落在不同位置，
-#   所以逐个候选试，用 module.prop 是否存在来判定。
-# ---------------------------------------------------------------------------
+# 定位模块目录。不能只用 ${0%/*}：本脚本可能被管理器以 `sh service.sh` 或管道方式执行，
+# 那时 $0 不是完整路径。三家管理器（Magisk / KernelSU / APatch）的模块目录也可能落在不同位置，
+# 所以逐个候选试，用 module.prop 是否存在判定。
 _xc_find_moddir() {
 	for _c in "${0%/*}" "$MODDIR" "$MODPATH" "$PWD" \
 	          /data/adb/modules/xcam_no_slack \
@@ -34,9 +25,8 @@ export XC_STAGE
 XC_LOG="$MODDIR/run/xcam.log"
 export XC_LOG
 
-# Magisk 停用标记 / 手动停用
-# 注意 `|| true`：若 Magisk 以 set -e 方式执行本脚本，
-# 一个"条件不成立"的复合命令（返回非 0）会让整个开机脚本提前中止。
+# Magisk 停用标记 / 手动停用。加 `|| true`：若以 set -e 执行，一个"条件不成立"的复合命令
+# （返回非 0）会让整个开机脚本提前中止。
 if [ -f "$MODDIR/disable" ]; then exit 0; fi
 
 . "$MODDIR/system/bin/xcam_common.sh" 2>/dev/null || exit 0
@@ -50,9 +40,7 @@ if [ "$(xc_conf ENABLE true)" != "true" ]; then
 	exit 0
 fi
 
-# ---------------------------------------------------------------------------
 # 等系统起来：相机 HAL 依赖 vintf / vendor 分区挂载完成
-# ---------------------------------------------------------------------------
 _wait=0
 while [ "$_wait" -lt 60 ]; do
 	_boot="$(getprop sys.boot_completed 2>/dev/null)"
@@ -62,9 +50,7 @@ while [ "$_wait" -lt 60 ]; do
 done
 xc_debug "boot_completed=${_boot:-?} 等待 ${_wait} 次"
 
-# ---------------------------------------------------------------------------
-# 健康检查 + 熔断：如果上一次改动把相机搞挂了，这次开机先回滚再说
-# ---------------------------------------------------------------------------
+# 健康检查 + 熔断：上次改动把相机搞挂了就先回滚再谈别的
 if [ -f "$MODDIR/run/pending_check" ]; then
 	rm -f "$MODDIR/run/pending_check" 2>/dev/null
 	if xc_camera_health; then
@@ -78,16 +64,9 @@ if [ -f "$MODDIR/run/pending_check" ]; then
 	fi
 fi
 
-# ---------------------------------------------------------------------------
-# 设备/相机版本指纹检查
-#
-# 为什么放在开机做：系统更新、相机 App 更新、或者刷了新 vendor 之后，
-# 相机 App 版本、相机 HAL 库、厂商配置都会变，你之前验证过的调参结论就作废了。
-# 这里不自动改任何东西（改了反而危险），只负责留下痕迹并告警。
-#
-# 受 ENABLE_VERSION_WATCH 控制（config/xcam.conf 里的"相机版本监控"开关）。
-# 关掉后连指纹都不读，几乎零开销。
-# ---------------------------------------------------------------------------
+# 设备/相机版本指纹检查。系统更新、相机 App 更新或刷了新 vendor 之后，App 版本、HAL 库、
+# 厂商配置都变了，之前验证过的调参结论作废。这里不改任何东西（改了反而危险），只留痕迹并告警。
+# 受 ENABLE_VERSION_WATCH 控制（config/xcam.conf 的"相机版本监控"），关掉后连指纹都不读。
 if [ "$(xc_conf ENABLE_VERSION_WATCH true)" = "true" ]; then
 	xc_sig_check
 	case "$?" in
@@ -99,9 +78,7 @@ else
 	xc_debug "相机版本监控已关闭（ENABLE_VERSION_WATCH=false），跳过指纹检查"
 fi
 
-# ---------------------------------------------------------------------------
 # 应用配置
-# ---------------------------------------------------------------------------
 _prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
 if [ -z "$_prof" ]; then
 	_prof="$(xc_conf ACTIVE_PROFILE '')"
@@ -116,16 +93,10 @@ xc_apply_profile "$_prof"
 	# 基础档之后叠加用户打开的可选增强档（默认全关，见 config/xcam.conf）
 	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
 
-# ---------------------------------------------------------------------------
-# 只读分区：用 magic mount 叠加层改配置文件
-#
-# 背景：现代 Android（含 HyperOS）的 /vendor 常是 EROFS 只读，直接覆盖
-# 原文件会失败。正确做法是把改好的文件放进模块的 system/vendor/ 下，
-# 由 Magisk 开机时叠加挂载 —— HAL 读到改后的内容，底下原分区一字未动。
-#
-# 这里检测：分区只读、档位含 file| 条目、且叠加层尚未为该档位生成过，
-# 才生成一次（生成后需重启生效）。避免每次开机都重复写文件。
-# ---------------------------------------------------------------------------
+# 只读分区：用 magic mount 叠加层改配置文件。现代 Android（含 HyperOS）的 /vendor 常是 EROFS，
+# 直接覆盖会失败；正确做法是把改好的文件放进模块 system/vendor/ 下由 Magisk 开机叠加挂载，
+# HAL 读到改后内容，原分区一字未动。
+# 只在"分区只读 + 档位含 file| 条目 + 还没为该档位生成过"时生成一次（生成后需重启生效）。
 if [ "$(xc_conf ENABLE_XML true)" = "true" ]; then
 	_needs_overlay=0
 	for _d in /vendor/etc/camera /odm/etc/camera; do
