@@ -77,6 +77,8 @@ cat <<'EOF'
                                    手工指定 sensor 型号（平台不暴露型号时用）
     xcamctl boot [次数]           相机冷启动耗时测量（建议 3 次取中位数，优化前后对比用）
     xcamctl pipeline [功能]       相机处理管线算法清单（多帧/降噪/夜景/解析力…，只读）
+    xcamctl vignette [check <图>]
+                                   镜头暗角自检：拍张纯白图，比四角与中心的亮度
     xcamctl night-tune [probe|apply|revert]
                                   ★ 通用多帧/降噪调整：运行时自动发现文件与标签；
                                     默认 probe 只报告不改，apply 只抬高不降低
@@ -1067,6 +1069,161 @@ xc_cmd_check() {
 		printf '       有一半概率是把问题改得更严重。\n'
 	fi
 	printf '========================================\n\n'
+}
+
+# ---------------------------------------------------------------------------
+# vignette —— 镜头暗角自检
+#
+# 为什么这个命令存在：
+#   从联发科 tuning 参数库里挖出来的出厂标定（lscotptbl）给出了这颗主摄
+#   真实的镜头阴影特性：15×15 网格、中心归一化到 1.00、四角约 3.0。
+#   这个量级是"正常镜头"的参照线 —— 手机薄型广角到 3.0 属于正常，
+#   四角与中心之比若远大于 4，往往意味着镜头装配歪了、有灰、
+#   保护玻璃划伤或模组进过水。
+#
+#   所以本命令做的是：让用户拍一张纯白画面，算出四角与中心的亮度比，
+#   再和这个参照线对照。给的是判断依据，不是什么"一键修复"。
+#
+#   为什么不做成自动测：Android 没有给第三方读暗角的接口，
+#   只能靠用户拍图。拍图这一步替不了，但算法和判据可以给死。
+# ---------------------------------------------------------------------------
+
+xc_cmd_vignette() {
+	_act="${1:-help}"
+	case "$_act" in
+		help|"")
+			printf '\n镜头暗角自检\n\n'
+			printf '  做法：把手机固定好，对着一面纯白墙或一张白纸，\n'
+			printf '         让画面被白色填满、对焦到无穷远，不要开闪光灯，\n'
+			printf '         用主摄正常模式拍一张（不要用夜景，那会多帧合成改亮度）。\n\n'
+			printf '  拍好后跑：\n'
+			printf '      xcamctl vignette check /sdcard/DCIM/Camera/xxx.jpg\n\n'
+			printf '  判据（来自出厂镜头阴影标定，不是拍脑袋定的）：\n'
+			printf '      中心亮度除以四角亮度，正常约 3.0（拍纯白时中心最亮、\n'
+			printf '      四角最暗，所以正常机器这个比值大于 1）\n'
+			printf '      超过 4.0 要留意：镜头装配歪、有灰、保护玻璃划伤、模组进过水\n'
+			printf '      小于 2.0 反而可疑：说明相机已经在软件里把暗角压掉了，\n'
+			printf '      这种机器拍出来的边角会偏亮、发灰，属于矫正过度\n\n'
+			printf '  注意：这个命令只算亮度比，不判断画质好坏。\n'
+			printf '        暗角不是缺陷，是镜头物理特性，正常机器都有。\n\n'
+			return 0
+			;;
+		check)
+			_f="$2"
+			if [ -z "$_f" ]; then
+				xc_err "缺少图片路径"
+				printf '  用法：xcamctl vignette check <图片路径>\n'
+				return 1
+			fi
+			if [ ! -r "$_f" ]; then
+				xc_err "文件读不到：$_f"
+				return 1
+			fi
+			# 算图要走 python，不是所有机器都有。
+			# 没有就如实说做不到，不假装算过了。
+			# 探测方式必须真跑一次：Windows 上 python3 常是应用商店的
+			# 占位程序，存在但退出码 49，用 command -v 查不出来。
+			_py=""
+			for _c in python3 python; do
+				command -v "$_c" >/dev/null 2>&1 || continue
+				if "$_c" -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
+					_py="$_c"
+					break
+				fi
+			done
+			if [ -z "$_py" ]; then
+				xc_err "本机没有能用的 python，算不了图片"
+				printf '  这不是模块的问题。可以拿电脑端算同样的东西：\n'
+				printf '  取图片四角各八分之一见方和中心八分之一见方的平均亮度，\n'
+				printf '  四角平均值除以中心平均值，和 3.0 比。\n'
+				return 1
+			fi
+			"$_py" - "$_f" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+try:
+    from PIL import Image
+except ImportError:
+    print("  需要 Pillow 才能读图（pip install Pillow）")
+    sys.exit(1)
+
+try:
+    im = Image.open(path).convert("L")
+except Exception as e:
+    print("  打开图片失败：%s" % e)
+    sys.exit(1)
+
+w, h = im.size
+bw, bh = max(1, w // 8), max(1, h // 8)
+
+def mean(box):
+    reg = im.crop(box)
+    # histogram 求均值：getdata 在 Pillow 14 起被弃用，这样写没有版本依赖
+    hist = reg.histogram()
+    total = sum(hist)
+    if not total:
+        return 0.0
+    return sum(i * n for i, n in enumerate(hist)) / float(total)
+
+corners = [
+    mean((0, 0, bw, bh)),
+    mean((w - bw, 0, w, bh)),
+    mean((0, h - bh, bw, h)),
+    mean((w - bw, h - bh, w, h)),
+]
+cx, cy = (w - bw) // 2, (h - bh) // 2
+center = mean((cx, cy, cx + bw, cy + bh))
+
+if center <= 0:
+    print("  中心亮度是 0，这张图不能用（可能全黑或读错了）")
+    sys.exit(1)
+
+cm = sum(corners) / len(corners)
+# 比值定义为 中心 / 四角：拍纯白时中心最亮、四角最暗，
+# 所以正常机器的这个比值大于 1（出厂标定约 3.0）。
+if cm <= 0.5:
+    print("  四角亮度接近 0，这张图不能用（可能整块压黑了）")
+    sys.exit(1)
+ratio = center / cm
+worst = center / min(corners) if min(corners) > 0.5 else 99.0
+
+print("  图片      : %d x %d" % (w, h))
+print("  中心亮度  : %.1f" % center)
+print("  四角亮度  : %.1f %.1f %.1f %.1f" % tuple(corners))
+print("  平均比值  : %.2f" % ratio)
+print("  最差一角  : %.2f" % worst)
+print("")
+print("  参照：出厂标定 中心/四角 约 3.0，最差通道 3.86")
+print("")
+
+if ratio < 2.0:
+    print("  结论：暗角比预期小很多。")
+    print("        更可能是相机软件已经在内部压掉了暗角，或者在用裁切模式。")
+    print("        这种机器边角常常偏亮发灰，属于矫正过度，不是你拍错了。")
+elif ratio <= 3.5:
+    print("  结论：正常。这个比值在薄型广角镜头的合理范围内。")
+    print("        暗角是镜头物理特性，不是缺陷，不需要处理。")
+elif ratio <= 4.5:
+    print("  结论：偏大但仍在可接受范围。")
+    print("        可能的原因：白天光线不均、白墙不够纯白、镜头上有薄灰。")
+    print("        擦干净镜头片重拍一张再比，还是这样就继续看下一档。")
+else:
+    print("  结论：明显偏大，值得留意。")
+    print("        常见原因按可能性排：")
+    print("          1. 镜头保护玻璃有划痕或油污")
+    print("          2. 镜头模组装配歪（换过屏或摔过的机器常见）")
+    print("          3. 拍摄时四周有挡光，白墙没有真正填满画面")
+    print("        先排除第 3 点（重拍一张让白色填满整个画面），再考虑硬件。")
+PYEOF
+			return $?
+			;;
+		*)
+			xc_err "未知参数：$_act"
+			printf '  用法：xcamctl vignette [help|check <图片路径>]\n'
+			return 1
+			;;
+	esac
 }
 
 # ---------------------------------------------------------------------------
@@ -2075,6 +2232,7 @@ main() {
 		sensor)   xc_cmd_sensor "$1" "$2" "$3" ;;
 		apk-keys) xc_cmd_keys ;;
 		pipeline) xc_cmd_pipeline "$1" ;;
+		vignette) xc_cmd_vignette "$1" "$2" ;;
 		libs)     xc_cmd_libs "$1" ;;
 		fw)       xc_cmd_fw "$@" ;;
 		overlay)  xc_cmd_overlay "$@" ;;

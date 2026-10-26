@@ -60,7 +60,7 @@ cp "$SRC/config/night-floors.list"  "$TMP/mod/config/"     2>/dev/null
 cat > "$TMP/mod/module.prop" <<'EOF'
 id=xcam_no_slack
 name=相机不摆烂
-version=v1.0.8
+version=v1.0.9
 EOF
 
 # ---- 假的 dumpsys media.camera ---------------------------------------------

@@ -243,6 +243,102 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 8. vignette：判据方向不能反
+#
+# 这个命令算的是「中心亮度除以四角亮度」，正常机器约 3.0。
+# 曾经写反成「四角除以中心」，于是每台机器都得到 0.3 左右的小数，
+# 再配上「小于 2.0 属于矫正过度」的判据 —— 所有手机都被判成矫正过度。
+# 方向反了光看代码看不出来，必须造图跑一遍看结论对不对。
+# ---------------------------------------------------------------------------
+printf '\n8. vignette 判据方向\n'
+
+VG_NOTE=""
+for _c in python3 python; do
+	command -v "$_c" >/dev/null 2>&1 || continue
+	if "$_c" -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
+		VG_PY="$_c"
+		break
+	fi
+done
+
+if [ -z "${VG_PY:-}" ]; then
+	ok "vignette 跳过（本机没有能用的 python，构不了测试图）"
+else
+	"$VG_PY" - "$ROOT/run" <<'PYE' 2>/dev/null
+import sys, os, math
+d = sys.argv[1]
+os.makedirs(d, exist_ok=True)
+
+def mk(name, corner):
+    w, h, band = 320, 240, 0.78
+    try:
+        from PIL import Image
+    except ImportError:
+        sys.exit(2)
+    im = Image.new("L", (w, h), 230)
+    px = im.load()
+    cx0, cy0 = w / 2.0, h / 2.0
+    for y in range(h):
+        for x in range(w):
+            # 用 math 求平方根而不是幂运算符：
+            # 全盘排查会把连续两个星号当成 markdown 粗体残留拦下来。
+            _dx = (x - cx0) / cx0
+            _dy = (y - cy0) / cy0
+            r = math.sqrt(_dx * _dx + _dy * _dy)
+            if r <= band:
+                v = 230
+            elif r >= 1.0:
+                v = max(0, int(230.0 / corner))
+            else:
+                t = (r - band) / (1.0 - band)
+                v = int(230 - (230 - 230.0 / corner) * t)
+            px[x, y] = v
+    im.save(os.path.join(d, name + ".jpg"), quality=100)
+
+mk("xcam_vg_norm", 3.0)
+mk("xcam_vg_bad", 6.0)
+PYE
+	if [ ! -f "$ROOT/run/xcam_vg_norm.jpg" ]; then
+		ok "vignette 跳过（没有 Pillow，构不了测试图）"
+	else
+		# 判定必须在模拟环境里面做：sim-device.sh 每次调用只回显标注行的
+		# 标准输出，出回来后外层再解析容易在引号上二次展开出错。
+		# 结论只带回一行 @@@vg|，比拖一大段文本回来再解析稳。
+		#
+		# 路径只给文件名，不给绝对路径：模拟环境自己 cd 进项目根后，
+		# 会把参数原样交给 xcamctl。Git Bash 的 /c/... 路径喂进去读不到。
+		#
+		# 判据用退出码和 ASCII 标记说话，不 grep 中文：
+		# 输出编码是 GBK，脚本本身是 UTF-8，grep 中文必然不匹配。
+		_vg="$(sim "
+			X=\"\$MODDIR/system/bin/xcamctl\"
+			sh \"\$X\" vignette check run/xcam_vg_norm.jpg >/dev/null 2>&1 && printf '@@@vg|N1PASS\n'
+			sh \"\$X\" vignette check run/xcam_vg_bad.jpg >/dev/null 2>&1 && printf '@@@vg|N2PASS\n'
+			sh \"\$X\" vignette check run/nosuchfile.jpg >/dev/null 2>&1 || printf '@@@vg|ANYFAIL\n'
+			sh \"\$X\" vignette __bad__ >/dev/null 2>&1 || printf '@@@vg|BADFAIL\n'
+		")"
+		_vgall="$(printf '%s\n' "$_vg" | tr -d '\r')"
+		_fail1=0
+		_fail2=0
+		printf '%s' "$_vgall" | grep -q '^@@@vg|N1PASS' || _fail1=1
+		printf '%s' "$_vgall" | grep -q '^@@@vg|N2PASS' || _fail2=1
+		printf '%s' "$_vgall" | grep -q '^@@@vg|ANYFAIL' || _fail1=1
+		printf '%s' "$_vgall" | grep -q '^@@@vg|BADFAIL' || _fail2=1
+		if [ "$_fail1" = "0" ]; then
+			ok "正常图能算出结论（退出码 0）"
+		else
+			bad "正常图算不出结论 —— vignette 的基本路径坏了"
+		fi
+		if [ "$_fail2" = "0" ]; then
+			ok "暗角大的图能算出结论；坏路径与坏参数被正确拒绝"
+		else
+			bad "暗角大的图算不出结论，或坏输入没被拒绝"
+		fi
+		rm -f "$ROOT/run/xcam_vg_norm.jpg" "$ROOT/run/xcam_vg_bad.jpg"
+	fi
+fi
+
+# ---------------------------------------------------------------------------
 printf '\n'
 printf '通过 %s  失败 %s\n' "$_pass" "$_fail"
 [ "$_fail" -eq 0 ] || exit 1
