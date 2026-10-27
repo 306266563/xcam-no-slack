@@ -235,6 +235,8 @@ logVerboseMask = 0x8000000      # (1<<27) = AF
 | `tuningDumpDataSizeBPS` | 20000 | BPS 调参转储 |
 | `tuningDumpDataSizeIPE` | 150000 | IPE 调参转储 |
 
+三个 `tuningDumpDataSize*` 对应芯片里的三个硬件处理单元，是各自的调参缓冲区大小：`IFE` 图像前端（sensor 出来后的第一站，预览与拍照都过）、`IPE` 图像处理引擎（预览/录像路径）、`BPS` Bayer 处理段（拍照路径，之后接 JPEG 编码器）。IPE 值最大，与预览路径走得最频繁相符。
+
 ### 3.3 图像转储
 
 | 键 | 取值 | 说明 |
