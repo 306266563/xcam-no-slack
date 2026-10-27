@@ -5,7 +5,9 @@
 #   identity, camera config lists + contents, HAL libs, storage usage,
 #   module state, full getprop, dumpsys media.camera.
 #
-# Output: /sdcard/xcam-probe.txt  and  /sdcard/xcam-probe-<device>.zip
+# Output: /sdcard/xcam-probe.txt  and  /sdcard/xcam-probe-<device>-<noMod|withMod>.zip
+# The suffix records whether the module was installed, so a before/after pair
+# never overwrites itself.
 #
 # Run as root:
 #   su
@@ -152,6 +154,23 @@ else
   echo "NOT_INSTALLED"
 fi
 
+# ------------------------------------------------- 6.5 two override files
+sec CAMX_OVERRIDE_COMPARE
+_V=/vendor/etc/camera/camxoverridesettings.txt
+_M=/odm/etc/camera/camxoverridesettings.txt
+if [ -f "$_V" ] && [ -f "$_M" ]; then
+  echo "BOTH_PRESENT"
+  echo "vendor: $(wc -c < "$_V" | tr -d ' ') bytes   odm: $(wc -c < "$_M" | tr -d ' ') bytes"
+  echo "--- diff odm(factory) vs vendor(what module wrote) ---"
+  diff "$_M" "$_V" 2>&1
+elif [ -f "$_V" ]; then
+  echo "ONLY_VENDOR (module wrote vendor, factory odm copy absent)"
+elif [ -f "$_M" ]; then
+  echo "ONLY_ODM (factory only, module did NOT write vendor)"
+else
+  echo "NEITHER"
+fi
+
 # ------------------------------------------------------------ 7 props (full)
 sec PROPS
 getprop 2>&1
@@ -173,7 +192,8 @@ exec 1>&3 2>&1
 
 D=$(getprop ro.product.device 2>/dev/null)
 [ -z "$D" ] && D=unknown
-Z="/sdcard/xcam-probe-$D.zip"
+if [ -d /data/adb/modules/xcam_no_slack ]; then ST=withMod; else ST=noMod; fi
+Z="/sdcard/xcam-probe-$D-$ST.zip"
 
 ZIPBIN=""
 if command -v zip >/dev/null 2>&1; then
@@ -197,7 +217,7 @@ fi
 if [ -f "$Z" ]; then
   echo "ZIP: $Z ($(wc -c < "$Z" | tr -d ' ') bytes)"
 else
-  T="/sdcard/xcam-probe-$D.tar.gz"
+  T="/sdcard/xcam-probe-$D-$ST.tar.gz"
   rm -f "$T"
   tar -czf "$T" xcam-probe.txt 2>/dev/null
   if [ -f "$T" ]; then
