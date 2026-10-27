@@ -378,3 +378,453 @@ superVideoFilterVersion=1
 
 > 注：`overrideFlashlightCurrent` 出现两次（75 与 200），原文件如此，取值以最后一行生效。
 > 这本身就是「同名键重复写」的实例，与 `xc_patch_override` 的幂等保护要防的是同一类问题。
+
+## 五、跨机型实测：小米 15（dada，SM8750，HyperOS 2）
+
+来源：真机采集（2026-10-28）。机型 24129PN74C、代号 dada、平台 sun、SoC SM8750，KernelSU 环境。
+整套采集输出 187186 字节 / 4311 行，原件不入库（`local/` 在 `.gitignore` 里）。
+采集脚本为 `tools/grab-camx.sh`，真机上 `su` 后执行 `sh /sdcard/grab-camx.sh`。
+
+### 5.1 文件位置：不在 /vendor，在 /odm
+
+`/vendor/etc/camera/` 在这台机上只有两个 JSON：
+
+```
+-rw-r--r-- 1 root root 7928 cameraopt_perf.json
+-rw-r--r-- 1 root root 8032 cameraopt_vendor.json
+```
+
+**没有 camxoverridesettings.txt。** 正文在 `/odm/etc/camera/camxoverridesettings.txt`：
+624 行 / 16368 字节 / 287 个键（289 行 key=value，两个键各写了两遍）。
+首行 `# xiaomi dada setting file`，其下 `multiCameraLogicalXMLFile=dada.xml`。
+
+固件层核对（2026-10-28，从完整 OTA 拆出的 `vendor.img` 1,480,765,440 字节与
+`odm.img` 2,611,531,776 字节，均为 EROFS + LZ4，超块 `blocks×4096` 与实际文件大小吻合）：
+全盘扫描 `camxoverridesettings` 这个字符串，vendor.img **0 处**，odm.img **1 处**，
+位置在 `/odm/etc/camera/` 的目录项里。原厂只给了 odm 一份，vendor 分区从头到尾没有这个文件。
+`/odm/etc/camera/` 的目录项（明文可见，275 项）包含 `camdfx_config.json`、`cameracustomize.json`、
+`cameraopt.json`、`cameraopt_perf.json`、`camerascene.json`、`camxoverridesettings.txt`、
+`colorsensorfactor.xml`、`com.xiaomi.dcal.*` 等。
+
+`multiCameraLogicalXMLFile=dada.xml` 指向的 XML 本体在两个分区里都没找到；vendor.img 里
+`dada.xml` 出现 3 次，两次是 ELF 内的字符串（`Cam` 与 `dada.xml` 之间隔一个 NUL 字节），一次是无关文件
+`hal_uuid_map_dada.xml`。
+
+### 5.2 三个世代的原厂键数
+
+| 机型 | 代号 | 平台 | 原厂键数 |
+|---|---|---|---|
+| MIX 2S | polaris | sdm845 | 28 |
+| 小米 10S | thyme | sm8250 | 53 |
+| 小米 15 | dada | sm8750 | 287 |
+
+dada 独有 263 个键。polaris 有而 dada 没有的 18 个：
+`disableAECconvergeDependency`、`dualCamLtmEnable`、`enableDualIFE`、`enableIPEDependencies`、
+`fovcEnable`、`getAccelInfoUsingVendorTag`、`gravityDataReportRate`、`gyroDataReportRate`、
+`ignoreChromatixRGammaFlag`、`logPerfInfoMask`、`logWarningMask`、`multiCamera3ASync`、
+`overrideLogLevels`、`singleIFESupportedHeight`、`singleIFESupportedWidth`、`tintlessEnable`、
+`useDeviceOrientationInFD`、`useHardcodedGamma`。
+
+其中 `overrideLogLevels` 值得单独记一笔：polaris 上是 `0x1`，dada 上整个键都不存在。
+
+### 5.3 模块档位的 15 个键在 dada 上的命中情况
+
+| 键 | dada 原厂 |
+|---|---|
+| `debugDataSizeAEC` | 110000 |
+| `debugDataSizeAF` | 110000 |
+| `debugDataSizeAWB` | 250000 |
+| `numPCRsBeforeStreamOn` | 1 |
+| `afFullsweep` | 无 |
+| `disableAECconvergeDependency` | 无 |
+| `overrideDisableZSL` | 无 |
+| `overrideEnableMFNR` | 无 |
+| `overrideForceUsecaseId` | 无 |
+| `overrideLogLevels` | 无 |
+| `overrideUseAdvancedUsecase` | 无 |
+| `statsProcessingSkipFactor` | 无 |
+| `tuningDumpDataSizeBPS` | 无 |
+| `tuningDumpDataSizeIFE` | 无 |
+| `tuningDumpDataSizeIPE` | 无 |
+
+4 个原厂已有、11 个原厂没有。按 3.6 节的规则，`xc_patch_override` 对 key=value 文件是
+「键不存在就追加」，所以「原厂没有」不构成障碍——前提是 CamX 确实读这个文件，见 5.5。
+
+### 5.4 日志类键：dada 原厂基本全开
+
+这是 P1 想找的东西。dada 文件里与日志、转储、统计相关的键共 27 个，原厂取值如下：
+
+| 键 | 原厂值 |
+|---|---|
+| `chiLogInfoMask` | `0xF03FFF` |
+| `chiLogTraceMask` | `0x3FFF` |
+| `chiLogWarningMask` | `0x1` |
+| `logInfoMask` | `0x6C5029A` |
+| `logVerboseMask` | `0x2` |
+| `logConfigMask` | `0x2000002` |
+| `CamxLogCoreCfg` | `0x80` |
+| `traceGroupsEnable` | `0x10000000000104C2` |
+| `enableTxtLogging` | 1 |
+| `enableCustomLogging` | 1 |
+| `enableBinaryLogging` | 0 |
+| `enableXiaomiBinLogging` | 1 |
+| `customLogNumber` | 10 |
+| `offlineLogNumber` | 15 |
+| `xiaomiBinLogNumber` | 10 |
+| `offlineLoggerEnableBackupLog` | FALSE |
+| `enableDRQTrace` | FALSE |
+| `enable3ADebugData` | TRUE |
+| `enable3ADebugDataCustomFilter` | TRUE |
+| `enablePostCustomized3ADebugData` | TRUE |
+| `isDump3ADebuginfoEnabled` | FALSE |
+| `dumpSOTLibImageData` | `0x0` |
+| `debugDataSizeAEC` | 110000 |
+| `debugDataSizeAF` | 110000 |
+| `debugDataSizeAFC` | 0 |
+| `debugDataSizeAFD` | 1000 |
+| `debugDataSizeAWB` | 250000 |
+
+三个掩码都开得很宽：`chiLogInfoMask=0xF03FFF`、`chiLogTraceMask=0x3FFF`、
+`logInfoMask=0x6C5029A`。三个日志通道全开：`enableTxtLogging` / `enableCustomLogging` /
+`enableXiaomiBinLogging`。3A 调试数据一族全 TRUE。转储缓冲 `debugDataSizeAWB` 给到 250000。
+
+早先「新平台上日志键大面积消失、收益要下调」的判断不成立——那是 Redmi K100 Pro Max 的
+getprop 取样偏差（见 TODO.md 的 2026-10-27 补正）。dada 这批键不但存在，而且开着。
+
+可减的纯开销候选（不碰成像行为）：`chiLogInfoMask`、`chiLogTraceMask`、`chiLogWarningMask`、
+`logInfoMask`、`logVerboseMask`、`logConfigMask`、`CamxLogCoreCfg`、`traceGroupsEnable`、
+`enableTxtLogging`、`enableCustomLogging`、`enableXiaomiBinLogging`、`customLogNumber`、
+`offlineLogNumber`、`xiaomiBinLogNumber`、`enable3ADebugData`、
+`enable3ADebugDataCustomFilter`、`enablePostCustomized3ADebugData`、
+`debugDataSizeAEC` / `AF` / `AFC` / `AFD` / `AWB`。
+
+不必动的：`enableDRQTrace`（原厂已 FALSE）、`isDump3ADebuginfoEnabled`（已 FALSE）、
+`dumpSOTLibImageData`（已 `0x0`）、`offlineLoggerEnableBackupLog`（已 FALSE）。
+
+### 5.5 隐患：模块写入路径与 dada 原厂路径不一致
+
+档位里 `file|` 共 53 处，38 处指向 `/vendor/etc/camera/camxoverridesettings.txt`，
+15 处指向 `/odm/etc/camera/camxoverridesettings.txt`。
+
+固件层证据（见 5.1 末段）：dada 的 vendor 分区没有这个文件，原厂只在 odm 放了一份。
+由此可以确定两件事：
+
+1. CamX 在 dada 上必然能读 `/odm/etc/camera/camxoverridesettings.txt`。否则原厂那 287 个
+   键全部无效，不可能。写 odm 的 15 处档位，生效路径成立。
+2. 写 `/vendor/etc/camera/` 的那 38 处，在 dada 上等于新建一个原厂从未提供过的文件。
+   CamX 会不会也读它，没有证据。
+
+三种可能的后果里两种是空转：CamX 只读 odm 时空转；两份都读但 odm 优先时空转；
+只有「vendor 也读、且后者覆盖前者」时这 38 处才有效。
+
+待验证（真机）：装上模块，设一个纯开销档位，看 HAL 日志有没有捡到 override、
+dump 目录是否真的变小。
+
+未决：是否把「odm 有、vendor 无」这一类新机型的写入路径改成 odm。这属于行为变更，
+要先定运行时判据（怎么判断该写哪份）再动代码。
+
+### 5.6 镜像提取方法与局限
+
+`tools/erofs.py` 读这两个镜像时目录解析不完整：vendor.img 的 `/etc` 只列出 41 项，
+`camera` 之类 a~r 开头的名字整段缺失，名字区末尾还拼接进了相邻 inode 的原始字节。
+`/vendor/etc/camera/cameraopt_perf.json`（7928 字节）与 `cameraopt_vendor.json`（8032 字节）
+因此没提出来。装 `lz4`（pip）后压缩数据能解，目录边界仍然算错。
+需要这两个 JSON 的内容时，直接在真机上 `cat` 比修工具快。
+
+### 5.7 原文照录（289 行 key=value）
+
+```
+multiCameraLogicalXMLFile=dada.xml
+enableNCSService=TRUE
+enableNCSQSEE2=TRUE
+enableAONUsecase=TRUE
+isActuatorNCSServiceEnable=TRUE
+isEarlysettingsEnable=TRUE
+isActuatorEarlyInitEnable=FALSE
+pdafHWEnable=TRUE
+disablePDAF=FALSE
+disableFocusIndication=TRUE
+MetaBufferPreAllocMask=0x0a0701
+enable3ADebugData=TRUE
+enable3ADebugDataCustomFilter=TRUE
+enablePostCustomized3ADebugData=TRUE
+debugDataSizeAWB=250000
+debugDataSizeAEC=110000
+debugDataSizeAFC=0
+debugDataSizeAFD=1000
+debugDataSizeAF=110000
+enableTxtLogging=1
+enableBinaryLogging=0
+enableXiaomiBinLogging=1
+xiaomiBinLogNumber=10
+offlineLogNumber=15
+offlineLoggerEnableBackupLog=FALSE
+raiserecoverysigabrt=TRUE
+numConsecutiveRecovery=3
+logInfoMask=0x6C5029A
+logVerboseMask=0x2
+logConfigMask=0x2000002
+CamxLogCoreCfg=0x80
+chiLogInfoMask=0xF03FFF
+chiLogWarningMask=0x1
+enableCustomLogging=1
+customLogNumber=10
+enableSignal35Tombstone=FALSE
+chiLogTraceMask=0x3FFF
+traceGroupsEnable=0x10000000000104C2
+enableDRQTrace=FALSE
+overrideFlashTorchCurrent=85
+overrideFlashVideoLightCurrent=85
+overrideFlashSnapshotLightCurrent=85
+overrideFlashPreviewLightCurrent=85
+overrideTorchScanCurrent=85
+FlashTorchCurrentSwitch=TRUE
+FlashTorchTemperatureLevels=1@25|2@50
+overrideFlashSnapshotLightDuration=5000
+SelectTuningDataByRegion=TRUE
+NeedCNTuningDataRegion=hk|tw|mo|jp|mm|th|kh|la|vn|ph|my|sg|bn|id|tl|in
+NeedCNAndGLTuningDataBuildRegion=global
+DisplayLeicaStyle=TRUE
+enableMallopt=1
+enableSensorBitSwitch=FALSE
+wideBinningModeSwitchThre=0:0:9999:9999:9999:9999|0:9999:9999:9999:9999|1:1:9999:9999
+wideBinningModeSwitchThre3Part=1:1:9999:9999:9999:9999|0:9999:9999:9999:9999|0:0:9999:9999
+isVideoLogformatSupported=1
+isVideoLogBitformatSupported=10
+videologformatConfigurations=8@24|8@30|8@60
+isVideoLogformatForEncodecSupported=FALSE
+isFrontVideoBokehSupported=TRUE
+isVideoFilterSupported=TRUE
+superVideoFilterVersion=1
+isVideoMimovieSupported=TRUE
+minReprocessInputWidth=0x1FFF
+minReprocessInputHeight=0x1FFF
+overrideVideoDataspace=2
+enableAIHighLight=TRUE
+isCinelookSupported=TRUE
+CinelookConfigurations=5@30|6@24|6@30|8@24|8@30
+EnableSeamlessStgCapture=8
+EnableSeamlessStgCam=0x1
+enableAutoHDRCapability=1
+VideoHDRPreferredMode=1
+isDolbyHDREISSupported=TRUE
+VideoHdrConfigurations=1@8@24|1@5@30|1@6@30|1@8@30|2@5@30|2@6@30|2@8@30
+VideoHdrAvailableConfigurations=100:1080P@30|100:1080P@60|100:4K@24|100:4K@30|100:4K@60
+VideoHdrAvailableConfigurationsForFontCamera=100:1080P@30|100:4K@30
+allLensDolbySupport=TRUE;
+allLensDolbyConfig=7:1080P@30|6:1080P@60|7:4K@24|7:4K@30|6:4K@60
+VideoNightConfigurations=6@24|8@24
+enableDCG14bitOfflinePreview=TRUE
+whichCamSupportedSlowMotion=0xF
+satSensorPolicyMask=17
+multiCameraEnable=TRUE
+isPhyicalMultiCameraSupported=TRUE
+enableMFLOEMCustomization=TRUE
+enablePostZoomFOV=1
+maxDigitalZoom=60.0
+videoSATSupportedRange=0x8F9F
+satFallbackSwitch=0x02
+disFbZoomRatio=0:0:0:0:0:0|0:0:0:0:0:0
+luxFbZoomRatio=0:0:2.6:20:0:0|0:0:2.6:15.1:0:0
+satFallbackT2W=0:0:410:370|0:0:370:330
+satFallbackDelta=5:0:0:0:0|-5:0:0:0:0
+SATWrapperType=2
+enablePreviewFusion=TRUE
+enableEarlyPipelineActivate=TRUE
+enableSatZoomingButton=TRUE
+satEnableNonCameraParameters=TRUE
+satDisableOisCenteringOn=TRUE
+isSatDistinguishVideoMode=TRUE
+enableOverrideOFEOutputROI=0x3
+validateOverrideOFEOutputROIUsingOEMConfig=0x1
+enableQPDR=TRUE
+EnableMultiPassISPRemosaic=FALSE
+disableSATFusion=TRUE
+xiaomiMaxRAWSizes=6
+VideoHDRSupportFeature=0x10
+enableInSensorZoom=TRUE
+enableVideoInSensorZoom=FALSE
+ISZEnableCameraRole=0x6
+enableSnapshotOnlyInSensorZoom=FALSE
+ISZThresholdInterval=1:360:420|1:360:420
+ISZ3PartEnableCameraRole=0x02
+ISZ3PartThresholdInterval=1:360:420|1:360:420
+extendISZRangMax=19.9999
+ISZSupportedCase=0xF
+enableMFLSensorModeSelection=TRUE
+enableInSensorZoomForOnlyPhysicalStream=TRUE
+isSwitchAnimationSupported=TRUE
+minDigitalZoomVideo=0.6
+maxDigitalZoomVideo=15.0
+satZoomButton=0.6:1:2:4:5:10:70|0.6:1:2:4:5:10:15
+satZoomTime=950|590|2000|1000
+satStreetFeatureMask=0x1F
+minAuxFPS=10
+enableSATWideAlwaysOn=TRUE
+enableAuxAFAssist=TRUE
+isSatPipSupported=TRUE
+satPipCameraRoleId=3
+satPipZoomRatioStarted=20.0
+satPipOFECropFactor=0:0|408:306|1064:798|0:0
+sat3PartFallbackSwitch=0x03
+sat3PartFallbackEnbale=TRUE
+sat3PartFallbackW2UW=0:0:9999:9999|0:0:9999:9999
+fb3PartZoomRatio=1:10.1:100:100
+halBufferCacheMax=8
+enableMCXPipelineFlushMask=0x0
+enableSOTTracker=TRUE
+enableSOT=TRUE
+dumpSOTLibImageData=0x0    // debug control flag
+enableAI=1
+overrideAIStrengthControlFactor=2
+enableNCSOFD=1
+enableBackPropagateLowerAISegCatMap=1
+isBeautyVersion=72
+isGLBeautyVersion=71
+enableEGLCache=TRUE
+isBeautyOptionConfigSupported=1
+isBeautyRemoveNevusSupported=1
+isBeautyMakeupGenderSupported=1
+isBeautyManufactorAlgo=1
+isAIBeautySupported=1
+isAIBeautyGLSupported=0
+isVideoBeautifierSupported=TRUE
+isVideoBeautyEISSupported=TRUE
+isVideoBeautyScreenshotSupported=TRUE
+enableFaceAnimationFront=TRUE
+MIVISuperNightSupportMask=0x3C1F0F3F
+SupernightSEManualEVMask=0x0300FBF1
+SupernightManualEVMask=0x0300FBF1
+SupernightSEManualEVMaskForTele=0x03011DF1
+SupernightManualEVMaskForTele=0x03011DF1
+SupernightSEManualEVMaskForUW=0x030122F1
+SupernightManualEVMaskForUW=0x030122F1
+SupernightSEManualEVMaskForFront=0x020122F1
+SupernightManualEVMaskForFront=0x020122F1
+UIRelatedMetas=xiaomi.supernight.checker|xiaomi.ai.asd.DepthExtend|xiaomi.ai.misd.NonSemanticScene|xiaomi.ai.asd.asdExifInfo|xiaomi.ai.asd.SmartAE
+EnableLowFpsForSATnNight=TRUE
+isFrontBokehHDRsupported=1
+offsetForNewStyleTuningParam=100
+dualStyleOperationMode=9002|9000|9008|800A|9005|900B|900C|900D|900E|8032|8034
+videoSizeCameraId=0xF
+VideoSizeOpMode=8004|8019|8032|8033|8034|f010|8024
+enableOisGyroSwitch=TRUE
+is30fpsDynamicSupported=TRUE
+is60fpsDynamicSupported=TRUE
+dynamicFpsSupported=0@30|0@60|1@30|1@60|2@30|2@60|3@30|3@60|4@30|4@60|5@30|5@60
+isVideoHDRSupportSetFreq=0
+iseispreviewSupported=TRUE
+vsquality=5@30|6@30|6@60|8@30|8@60|3001@24
+isFrontVHdrSupported=TRUE
+EISv2DisableAccel=1
+EISv3DisableAccel=1
+EISv2DisableOIS=0
+EISv3DisableOIS=0
+enableDMEbasedMCTF=1
+enableVIULLProcessing=TRUE
+isMiMotionSupported=TRUE
+iseispreviewSupported=TRUE
+EISOISMode=2
+is3rdEISV2Enabled=TRUE
+isDump3ADebuginfoEnabled=FALSE
+isPreviewZoomEISSupported=1
+isZoomEISPipSupported=1
+isFront4K60fpsSupport=TRUE
+isUW4K60fpsSupport=TRUE
+availableFrontMaxResolutions=5@30|6@30|6@60|8@30|8@60
+isLivePhotoEISSupported=0
+extraBufferAlloc=0
+multiCameraFPSMatchMask=0x1
+XiaomiTrackAFSupportedMask=3
+XiaomiTrackAFUseNewCoordinate=TRUE
+XiaomiVideoTrackAFQuality=5@30|6@30|8@24|8@30
+isLivePhotoEISSupported=1
+enableMotionCapture=0x1919
+isUltraRawSupported=true
+isHdRawSupported=true
+UltraRawFeatureMask=0x1367
+isPortraitRepairSupportMask=0x26
+isLargeRamPortraitRepairSupportMask=0x2e
+enableTOFInterface=TRUE
+isTofIntfTypeQSEE=TRUE
+tofModeSupported=1
+isstableDiffusionSRSupported=16847873
+enableBackFlicker=TRUE
+enableSpectralSensor=TRUE
+MiBackSpectralSensorName=ColorSensor
+enableALSLightSensor=TRUE
+xiaomi3AFeaturesMask=0x7
+luxIndexThreasholdForFlicker=400
+enablePixelStatsNode=TRUE
+AEExposureAdjustRatio=2
+numPCRsBeforeStreamOn=1
+is3rdPCREnabled=TRUE
+AESyncRatiosVersion1=2850@4.40,3.55|4000@4.60,3.73|5000@4.65,3.75|6500@4.00,3.95
+enableXiaomiMLAWBSnapshot=FALSE
+isCustomQualitySupported=TRUE
+XiaomiCIQLutConfigMask=0x3
+customColortemperatureGainRatio = 1.1658:0.8346|1.1583:0.7424|1.1350:0.7806|1.1749:0.7238|0.8633:1.2862|0.8189:1.4421|0.7849:1.4663|0.8044:1.4977
+customColortuneGainRatio = 1.1212:1.1997|1.1503:1.2415|1.1622:1.2363|1.1784:1.2370|0.8825:0.8658|0.8898:0.8535|0.8819:0.8389|0.9093:0.8199
+customEntryCount = 800
+enableECinMCTFProcessing=FALSE
+enableOISHwSyncMode=TRUE
+enableApoisQSEE2=TRUE
+enableOISExposureSyncMode=TRUE
+enableOISOptimization=TRUE
+enableOISModeByFocus=TRUE
+triggerSyncoffDistance=1.26
+EnableWideFixedMaster=TRUE
+oisSyncMode = 1
+reconnectCountOfHeartBeatMgr=50
+AIEnhancementVersion=2
+EnableSNPECONFIG=FALSE
+enableDynamicModeSwitchVCUpdate=TRUE
+enableDRV=FALSE
+enableHwBinary=TRUE
+isdepthExpandSupported=TRUE
+enableGPURotation=TRUE
+isEdgeWideLDCSupported=TRUE
+stylizationType=6
+bokehPreviewInputBufferAlignment=0
+bokehPreviewOutputBufferAlignment=0
+disableSR=TRUE
+reduceFrontFPS=FALSE
+xiaomiAFParklensAsync=TRUE
+xiaomiAFParklensSync=TRUE
+ActuatorPowersavingThreadTime=2000
+OISPowersavingThreadTime=3000
+sensorModuleNumber=4
+EnableSensorProbeOptimization=TRUE
+SensorModuleRetryTimes=3
+overrideMinIPEHeight = 960
+lowResHeightThreshold = 600
+enableDoCaptureDumpMoveExif=TRUE
+enableFDResultsFilter=TRUE
+enableFDFullStreamDimension=FALSE
+mlshortGain=128.0
+nofacemlEnable=1
+drcThreshold=2.0
+disable3PartLowLight=TRUE
+enableFDManagerThreading=FALSE
+enableApoisParklens=TRUE
+powerSaveCodeForOis=200|3900|200|3900|1
+panshotSupported=1
+panshotMaxZoomRatio=3.0
+isEnable3rdMFNR=1
+videoDurationMask=0x3C
+enableCmdBufferOptimization=FALSE
+crcErrorDivisor=65535
+enableInternalKMDRecovery=TRUE
+enableForceFullRecoveryForCRC=FALSE
+enableAutoEQ=TRUE
+enableXiaomiCalibrationUpdate=TRUE
+cameraIdForCalibration=2|3
+enableMiCamSchedCaseMask=0x7
+oisPixelPerHallLSB=0.035959|0.037967
+MIGMESupport=1
+supportISZFor3rd=FALSE
+```
+
+> 注：`isLivePhotoEISSupported` 与 `iseispreviewSupported` 在原文各出现两次，原文件如此，
+> 未去重，取值以最后一行生效。文件里另有 `//MMFNR` 注释行和一张
+> `1 << 0  Unlimited recording time of 8K` 的位说明表，不属于 key=value 格式，未收录。
