@@ -544,10 +544,19 @@ getprop 取样偏差（见 TODO.md 的 2026-10-27 补正）。dada 这批键不�
 **位置由厂商决定，不是 CamX 写死的。** 同一条高通 CamX 链路，sdm845 与 sm8250 放 vendor，
 sm8750 挪到 odm，联发科整个不用。所以「CamX 规定读哪个路径」这种说法不成立。
 
-关于「有没有公开的权威说明」：没有。CamX 闭源，`camxoverridesettings.txt` 的解析写在
-`libcamx*.so` 与 `com.qti.chi.override.so` 里（见 `FIRMWARE.md` 2.x 的 so 清单），加载路径
-编译进二进制，高通文档要合作账号。网上流传的「odm 优先于 vendor」都是互相转述，
-查不到一手依据，不能当判据用。
+**代码层证据（2024 年的公开拆解，比此前所有转述都硬）：** `OverrideSettingsFile::Initialize()` 是
+一个 `for` 循环套目录数组 `OverrideSettingsTextFileDirectories`：逐个拼出
+`<目录>/camxoverridesettings.txt` 去 `FOpen`，打不开就试下一个，打得开就逐行解析进哈希表。
+**循环里没有 break**，所以多个目录下都有这个文件时每一个都会被解析，后读到的值覆盖先读到的同名键。
+该文给出的这版代码里，`camxosutils.h` 另有 `static const CHAR OverrideSettingsPath[] = "/vendor/etc/camera";`，
+说明 **odm 那条是厂商往数组里加的，不是 CamX 自带**。
+
+这把 5.5 的结论钉死了：读哪份不是「二选一」，而是**按数组顺序全部读、后者覆盖前者**。数组里 odm
+排 vendor 之后时，odm 那份说了算；排之前时 vendor 那份覆盖 odm。两种排法对模块都无害，因为两份同值。
+
+来源：CSDN《深入理解Android Camera架构四-高通CamX-CHI》（2024-04-20）的
+`camxoverridesettingsfile.cpp` 与 `camxsettingsmanager.cpp` 片段。这是某厂商版本的片段，未经高通
+确认，但函数名、变量名与循环结构不像编的，可信度高于此前所有二手转述；具体数组内容仍未公开。
 
 唯一可靠的判定方式是真机读日志：CamX 拉起相机会打印它加载了哪个配置文件。
 `tools/probe-camera.sh` 的 `CAMX_LOAD_TRACE` 段就是干这个的——清空 logcat 缓冲，
@@ -978,3 +987,42 @@ file|/odm/etc/camera|camxoverridesettings.txt|overrideLogLevels|1
 - **未覆盖**：`chiLogInfoMask`、`chiLogTraceMask` 这两个 dada 独有的键，档位里没写。
   补 `0x0` 是新的候选优化点，但 chi 层日志关太狠是否会让厂商逻辑走进异常分支，
   没有证据，需真机试。
+
+### 6.6 属性也能覆盖同一套 settings，且可能不用重启
+
+`SettingsManager::Initialize()` 里连着调了两个加载函数：
+
+```c
+result = LoadOverrideSettings(m_pOverrideSettingsStore);            // 读 camxoverridesettings.txt
+if (CamxResultSuccess == result) {
+    result = LoadOverrideProperties(m_pOverrideSettingsStore, TRUE); // 读属性
+}
+```
+
+即 `persist.vendor.camera.*` 那套属性与文件是**同一个 settings 结构体的两个入口**，属性后加载、
+覆盖同名键。这解释了为什么档位里 `prop-if-exists` 那三行能生效。
+
+更能用的一点在 `Session::ProcessRequest()`：
+
+```c
+const SettingsManager* pSettingManager = HwEnvironment::GetInstance()->GetSettingsManager();
+if (TRUE == pSettingManager->GetStaticSettings()->dynamicPropertiesEnabled) {
+    const_cast<SettingsManager*>(pSettingManager)->UpdateOverrideProperties();
+}
+```
+
+**每个 request 都重读一次属性**——只要 `dynamicPropertiesEnabled` 为真，改属性就是下一帧生效、
+不必重启相机。另一处同理：`process_capture_request` 里 `enableLiveTuning == 1` 时每 5 帧调一次
+`GetSensorInfo(cameraID)`，那是 live tuning 的刷新口。
+
+对模块的意义（**尚未验证，是待办不是结论**）：
+
+- 档位现在全靠文件，改完要重启一次相机。若原厂 `dynamicPropertiesEnabled` 为真，走 setprop
+  改日志类键可以做到热生效。
+- 前提两条：该键在 `camxsettings.xml` 里有 `SetpropKey`（见 6.2，键名与属性名不是一回事）；
+  `dynamicPropertiesEnabled` 本身是否为 TRUE 未知，它也是 settings 的一个键，能用文件或属性改。
+- 验证办法：装模块后 `setprop persist.vendor.camera.logInfoMask 0x0`，不重启，直接开一次相机，
+  看 logcat 里 CamX 的日志量有没有变化。
+
+来源同上（CSDN 2024-04-20 的 `camxsettingsmanager.cpp`、`camxsession.cpp`、
+`camxhal3.cpp` 片段），同样未经高通确认。
