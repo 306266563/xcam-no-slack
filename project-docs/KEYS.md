@@ -501,27 +501,34 @@ getprop 取样偏差（见 TODO.md 的 2026-10-27 补正）。dada 这批键不�
 不必动的：`enableDRQTrace`（原厂已 FALSE）、`isDump3ADebuginfoEnabled`（已 FALSE）、
 `dumpSOTLibImageData`（已 `0x0`）、`offlineLoggerEnableBackupLog`（已 FALSE）。
 
-### 5.5 隐患：模块写入路径与 dada 原厂路径不一致
+### 5.5 写入路径：两份都写，与「CamX 读哪份」无关
 
-档位里 `file|` 共 53 处，38 处指向 `/vendor/etc/camera/camxoverridesettings.txt`，
-15 处指向 `/odm/etc/camera/camxoverridesettings.txt`。
+先修一处自己数错的数：档位里以 `file|` 开头的有效行只有 **24 条**，覆盖 **10 个键**；
+另有 33 条 `# file|` 开头的行是文档注释里的示例，不是生效配置。此前记的
+「53 处 / 38 处写 vendor」是两种格式混在一起数的，作废。
 
-固件层证据（见 5.1 末段）：dada 的 vendor 分区没有这个文件，原厂只在 odm 放了一份。
-由此可以确定两件事：
+按 `(文件名, 键)` 聚合，这 10 个键**每一个都在两个目录各写一份**：
 
-1. CamX 在 dada 上必然能读 `/odm/etc/camera/camxoverridesettings.txt`。否则原厂那 287 个
-   键全部无效，不可能。写 odm 的 15 处档位，生效路径成立。
-2. 写 `/vendor/etc/camera/` 的那 38 处，在 dada 上等于新建一个原厂从未提供过的文件。
-   CamX 会不会也读它，没有证据。
+| 档位 | 生效 file\| 行数 | 覆盖键数 |
+|---|---|---|
+| fast-camera | 16 | 8 |
+| platform-qcom | 4 | 2 |
+| _base-qcom（模板） | 4 | 2 |
 
-三种可能的后果里两种是空转：CamX 只读 odm 时空转；两份都读但 odm 优先时空转；
-只有「vendor 也读、且后者覆盖前者」时这 38 处才有效。
+十个键：`debugDataSizeAEC`、`debugDataSizeAF`、`debugDataSizeAWB`、`numPCRsBeforeStreamOn`、
+`overrideDisableZSL`、`overrideLogLevels`、`statsProcessingSkipFactor`、
+`tuningDumpDataSizeBPS`、`tuningDumpDataSizeIFE`、`tuningDumpDataSizeIPE`。
 
-待验证（真机）：装上模块，设一个纯开销档位，看 HAL 日志有没有捡到 override、
-dump 目录是否真的变小。
+**结论：模块本来就规避了这个不确定性。** `overrides.list` 对每个键同时写
+`/vendor/etc/camera/` 与 `/odm/etc/camera/` 两份，值是同一个，CamX 读哪份都读到模块要的值；
+只读 odm 时，新建的 vendor 那份是死文件，无害。
 
-未决：是否把「odm 有、vendor 无」这一类新机型的写入路径改成 odm。这属于行为变更，
-要先定运行时判据（怎么判断该写哪份）再动代码。
+固件层证据（见 5.1 末段）：dada 的 vendor 分区没有这个文件，原厂只在 odm 放了一份，
+说明 odm 那份一定被读。vendor 那份读不读，不影响最终值。
+
+残余风险只剩一条，与「读哪份」无关：**odm 分区能不能写下去**。vendor 是 A/B 只读分区、
+模块的挂载接管已在 polaris 上验证过；odm 在 dada 上是不是同一套机制，还没有真机证据。
+验证方法：装模块后 `ls -l /odm/etc/camera/camxoverridesettings.txt`，看内容是不是模块写的值。
 
 四台真机的实际位置（全部来自固件镜像或真机采集，非传闻）：
 
@@ -849,3 +856,111 @@ supportISZFor3rd=FALSE
 > 注：`isLivePhotoEISSupported` 与 `iseispreviewSupported` 在原文各出现两次，原文件如此，
 > 未去重，取值以最后一行生效。文件里另有 `//MMFNR` 注释行和一张
 > `1 << 0  Unlimited recording time of 8K` 的位说明表，不属于 key=value 格式，未收录。
+
+## 六、CamX 日志开关的公开机制
+
+来源：[guoben/LearnCamera · CamX-log系统详解.md](https://github.com/guoben/LearnCamera/blob/main/CamX-log%E7%B3%BB%E7%BB%9F%E8%AF%A6%E8%A7%A3.md)
+（2026-10-28 取得全文，本地副本 `local/refs/log2.md`）。这是目前找到的唯一一份讲清了
+`camxoverridesettings.txt` 键名与取值语义的公开文档，与 polaris/thyme/dada 三台真机
+采到的键名逐条对得上，可信。
+
+### 6.1 四种开关方式，只有一种对本模块有用
+
+| 方式 | 做法 | 适用 |
+|---|---|---|
+| 1 | 改 `camx/src/settings/common/camxsettings.xml` 的 `DefaultValue`，重编 `camera.qcom.so` | 代码提交 |
+| 2 | `setprop <SetpropKey> <值>` | 临时验证；`Dynamic` 为 FALSE 的节点失效 |
+| 3 | 把 `键=值` 写进 `camxoverridesettings.txt` | **与 xml 配置无关，一直生效** |
+| 4 | 改 `sys/module/cam_debug_util/parameters/debug_mdl` | 只对 kernel 模块 |
+
+方式 3 是模块唯一能用的。文档原话「与 xml 配置无关，一直可以生效」——包括 `Dynamic`
+为 FALSE、连 setprop 都改不动的节点（`overrideLogLevels` 正是 FALSE）。
+
+### 6.2 键名取 `VariableName`，不是 `SetpropKey`
+
+`camxsettings.xml` 里一个设置项长这样：
+
+```xml
+<setting>
+    <Name>Info log mask</Name>
+    <VariableName>logInfoMask</VariableName>
+    <SetpropKey>persist.vendor.camera.logInfoMask</SetpropKey>
+    <DefaultValue>0</DefaultValue> <!--0x1C080-->
+    <Dynamic>TRUE</Dynamic>
+</setting>
+```
+
+写进 `camxoverridesettings.txt` 的是 **`logInfoMask=0x2`**，不是
+`persist.vendor.camera.logInfoMask=0x2`。模块档位用的正是前者，格式正确；
+`persist.*` 那套是 setprop 入口的名字，两个入口两套键名。
+
+### 6.3 两套键的取值语义完全不同
+
+**CamX 侧（`logInfoMask` / `logVerboseMask` / `logConfigMask` / `logWarningMask`）：
+32 位，每一位 = 一个模块。**
+
+| bit | 模块 | bit | 模块 | bit | 模块 | bit | 模块 |
+|---|---|---|---|---|---|---|---|
+| 0 | AFD | 8 | JPEG | 16 | Core | 24 | Meta |
+| 1 | Sensor | 9 | Stats | 17 | HWL | 25 | AEC |
+| 2 | Tracker | 10 | CSL | 18 | Chi | 26 | AWB |
+| 3 | ISP | 11 | App | 19 | DRQ | 27 | AF |
+| 4 | PProc | 12 | Utils | 20 | FD | 28 | SWP |
+| 5 | MemMgr | 13 | Sync | 21 | IQMod | 29 | Hist |
+| 6 | Power | 14 | MemSpy | 22 | LRME / CVP | 30 | BPS |
+| 7 | HAL | 15 | Format | 23 | NCS | 31 | DebugData |
+
+原文把 LRME 与 CVP 都写成 `1 << 22`，属文档笔误，照抄并标注，实际以 bit22 为准。
+
+**chi-cdk 侧（`overrideLogLevels`）：32 位，每一位 = 一个日志等级。**
+
+bit0 error / bit1 warning / bit2 config / bit3 info / bit4 dump / bit5 verbose / bit6 log。
+文档原话「Bits 0,1,2,3,4 are enabled by default」，`DefaultValue` 注释 `0x1F`。
+
+所以「关日志」是两种不同操作：CamX 侧清模块位，chi-cdk 侧清等级位（`0x1F` → `0x1`）。
+
+### 6.4 三台机型原厂的日志设置
+
+| 键 | polaris（MIX 2S） | thyme（小米 10S） | dada（小米 15） |
+|---|---|---|---|
+| `logInfoMask` | `0x0` | `0x0` | **`0x6C5029A`** |
+| `logVerboseMask` | 无 | 无 | **`0x2`** |
+| `logConfigMask` | 无 | 无 | **`0x2000002`** |
+| `overrideLogLevels` | `0x1` | `0x1` | 无（用默认 `0x1F`） |
+| `chiLogInfoMask` | 无 | 无 | **`0xF03FFF`** |
+| `chiLogTraceMask` | 无 | 无 | **`0x3FFF`** |
+
+按 6.3 的位表解码 dada 的三个 CamX 掩码：
+
+- `logInfoMask=0x6C5029A` → 11 个模块的 info 日志全开：
+  Sensor、ISP、PProc、HAL、Stats、Core、Chi、LRME/CVP、NCS、AEC、AWB
+- `logVerboseMask=0x2` → Sensor 的 verbose 开着
+- `logConfigMask=0x2000002` → Sensor + AEC 的 config 开着
+
+`chiLogInfoMask` / `chiLogTraceMask` 是小米在 chi 层自加的键，不在公开文档体系内，
+置位分别是 bit0–13 加 bit20–23 与 bit0–13 全置，语义未知，只能当定性证据。
+
+**这是 dada 与老机型最大的差别**：polaris 与 thyme 出厂就把 CamX info 日志全关了
+（`logInfoMask=0x0`），dada 反着来，11 个模块全开、chi 层再叠一套。开关一次相机的日志
+写盘量不是一个量级，模块在这里的收益比在 polaris 上大得多。
+
+### 6.5 对档位的具体含义
+
+`fast-camera` 档位现在的写法：
+
+```
+prop-if-exists|persist.vendor.camera.logVerboseMask|0x0
+prop-if-exists|persist.vendor.camera.logInfoMask|0x0
+prop-if-exists|persist.vendor.camera.logWarningMask|0x0
+file|/vendor/etc/camera|camxoverridesettings.txt|overrideLogLevels|1
+file|/odm/etc/camera|camxoverridesettings.txt|overrideLogLevels|1
+```
+
+- 前三行走 setprop，键名用 `SetpropKey` 形式，正确。
+- 后两行走文件，键名用 `VariableName` 形式，也正确。
+- dada 的 PROPS 里确实有 `persist.vendor.camera.logInfoMask`，`prop-if-exists` 能设上，
+  `0x6C5029A` → `0x0`，11 个模块的 info 日志直接关掉。
+- `overrideLogLevels=1` 把 chi-cdk 从默认 `0x1F` 压到只剩 error。
+- **未覆盖**：`chiLogInfoMask`、`chiLogTraceMask` 这两个 dada 独有的键，档位里没写。
+  补 `0x0` 是新的候选优化点，但 chi 层日志关太狠是否会让厂商逻辑走进异常分支，
+  没有证据，需真机试。
