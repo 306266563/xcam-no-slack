@@ -1,26 +1,107 @@
 # device-dada —— Xiaomi 15（dada，sm8750，主摄 OV50H 光影猎人900 1/1.3"）
-# 四台测试机里提升空间最小，只留零风险项与留痕诊断，不做调参。
-# 生效方式：xcamd 开流前写属性与 camxoverridesettings.txt（叠加挂载，不碰原分区），rollback 还原。
+# 依据：2026-10-28 真机采集（local/probe-1028），/odm/etc/camera/camxoverridesettings.txt 原厂 287 键。
+# 生效方式：xcamd 开流前写 camxoverridesettings.txt（叠加挂载，不碰原分区），xcamctl rollback 还原。
+# 前提：file| 条目在 RISK_LEVEL=safe 时整段跳过，使用本档前先 xcamctl set RISK_LEVEL file。
 
-# ---------- 属性 ----------
-# 本档无独有属性，日志与 FPS 统计清零由 soc-qcom-8elite → _base-qcom 技术① 提供。
+# ---------- 为什么不靠父档 ----------
+# 父档 _base-qcom 的日志项全是属性形式（prop-if-exists|persist.vendor.camera.logInfoMask 等），
+# 但 dada 的 4100 余条属性里这些键一条都不存在；polaris 上有这些键，且原厂值就是 0x0。
+# prop-if-exists 的语义是「本机没有就跳过」，所以在 dada 上父档的日志项逐条失效。
+# dada 实际把日志开关全写在文件里，且原厂几乎全开 —— logInfoMask=0x6C5029A 按 KEYS.md 6.3
+# 位表可解出 11 个模块 info 全开。本档改用 file| 直接压文件。
+#
+# 两个目录都写：本机原厂配置在 /odm，父档 24 条 file| 的惯例是 vendor 与 odm 各写一份，
+# 两份同值，CamX 无论读哪份结果一致（读哪份的机制见 KEYS.md 5.5）。
+
+# ---------- ① 日志掩码: 原厂全开，压到 0 ----------
+# logInfoMask 0x6C5029A -> 0x0: 关掉 Sensor/ISP/PProc/HAL/Stats/Core/Chi/LRME-CVP/NCS/AEC/AWB 十一路 info
+file|/vendor/etc/camera|camxoverridesettings.txt|logInfoMask|0x0
+file|/odm/etc/camera|camxoverridesettings.txt|logInfoMask|0x0
+# logVerboseMask 0x2 -> 0x0: Sensor verbose 是逐帧最啰嗦的一档
+file|/vendor/etc/camera|camxoverridesettings.txt|logVerboseMask|0x0
+file|/odm/etc/camera|camxoverridesettings.txt|logVerboseMask|0x0
+# logConfigMask 0x2000002 -> 0x0: Sensor + AEC 的 config 级日志
+file|/vendor/etc/camera|camxoverridesettings.txt|logConfigMask|0x0
+file|/odm/etc/camera|camxoverridesettings.txt|logConfigMask|0x0
+# CamxLogCoreCfg 0x80 -> 0x0: Core 层自己的一路日志开关
+file|/vendor/etc/camera|camxoverridesettings.txt|CamxLogCoreCfg|0x0
+file|/odm/etc/camera|camxoverridesettings.txt|CamxLogCoreCfg|0x0
+
+# ---------- ① 日志落地方式: 原厂三种全开，只留必要 ----------
+# enableTxtLogging 1 -> 0: 文本日志，格式化 + 写盘的持续开销
+file|/vendor/etc/camera|camxoverridesettings.txt|enableTxtLogging|0
+file|/odm/etc/camera|camxoverridesettings.txt|enableTxtLogging|0
+# enableCustomLogging 1 -> 0: 自定义日志通道
+file|/vendor/etc/camera|camxoverridesettings.txt|enableCustomLogging|0
+file|/odm/etc/camera|camxoverridesettings.txt|enableCustomLogging|0
+# 三个轮转上限 10/15/10 -> 1: 只影响 /data/vendor/camera 下日志文件的份数，减的是写盘总量
+file|/vendor/etc/camera|camxoverridesettings.txt|customLogNumber|1
+file|/odm/etc/camera|camxoverridesettings.txt|customLogNumber|1
+file|/vendor/etc/camera|camxoverridesettings.txt|offlineLogNumber|1
+file|/odm/etc/camera|camxoverridesettings.txt|offlineLogNumber|1
+file|/vendor/etc/camera|camxoverridesettings.txt|xiaomiBinLogNumber|1
+file|/odm/etc/camera|camxoverridesettings.txt|xiaomiBinLogNumber|1
+
+# ---------- ① 3A 调试数据: 原厂三个开关全 TRUE ----------
+# 关掉只是不再把 3A 中间数据落盘，不改任何成像参数
+file|/vendor/etc/camera|camxoverridesettings.txt|enable3ADebugData|FALSE
+file|/odm/etc/camera|camxoverridesettings.txt|enable3ADebugData|FALSE
+file|/vendor/etc/camera|camxoverridesettings.txt|enable3ADebugDataCustomFilter|FALSE
+file|/odm/etc/camera|camxoverridesettings.txt|enable3ADebugDataCustomFilter|FALSE
+file|/vendor/etc/camera|camxoverridesettings.txt|enablePostCustomized3ADebugData|FALSE
+file|/odm/etc/camera|camxoverridesettings.txt|enablePostCustomized3ADebugData|FALSE
+# debugDataSizeAFD 1000 -> 0: AFD（闪烁检测）的调试缓冲，关掉不影响 AE 防闪烁本身
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAFD|0
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAFD|0
+
+# ---------- ① 调试缓冲: 原厂 AEC 110000 / AF 110000 / AWB 250000 ----------
+# 三个一起降，漏一个没有意义；降幅比 polaris 大得多（AEC 110000 -> 2048）
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|2048
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|2048
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAF|16384
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAF|16384
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|65536
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|65536
+
+# ---------- ② 中风险，默认关闭 ----------
+# 以下四个键语义无公开依据，只有 dada 原厂值可依（小米自加键，高通文档里没有）。
+# 想试就先单独取消一组的注释，跑 xcamctl boot 3 前后对比，有改善再全开。
+#
+# chiLogInfoMask 0xF03FFF（bit0-13 + bit20-23）: chi 层 info 日志，量比 CamX 侧更大；
+# 风险是厂商私有 feature 的日志逻辑若依赖它，关掉可能走进异常分支（无证据，也无反证）。
+# file|/vendor/etc/camera|camxoverridesettings.txt|chiLogInfoMask|0x0
+# file|/odm/etc/camera|camxoverridesettings.txt|chiLogInfoMask|0x0
+# chiLogTraceMask 0x3FFF（bit0-13 全置）: chi 层 trace，同上。
+# file|/vendor/etc/camera|camxoverridesettings.txt|chiLogTraceMask|0x0
+# file|/odm/etc/camera|camxoverridesettings.txt|chiLogTraceMask|0x0
+# traceGroupsEnable 0x10000000000104C2: 大掩码，每组含义未公开。
+# file|/vendor/etc/camera|camxoverridesettings.txt|traceGroupsEnable|0x0
+# file|/odm/etc/camera|camxoverridesettings.txt|traceGroupsEnable|0x0
+# enableXiaomiBinLogging 1 -> 0: 小米自己的二进制日志。省 IO 明显，但关掉后该机上报问题
+# 给小米时缺这份数据，出问题不好定位，所以留作手动项。
+# file|/vendor/etc/camera|camxoverridesettings.txt|enableXiaomiBinLogging|0
+# file|/odm/etc/camera|camxoverridesettings.txt|enableXiaomiBinLogging|0
 
 # ---------- 逐条验证区（默认全部关闭） ----------
-# 厂商大多已开，再开容易冲突；一次只试一条，用 xcam-iso 做前后对比。
+# 一次只试一条，用 xcam-iso 做前后对比。
 
-# 多帧降噪 关→开: 厂商默认已开，这条大概率无变化；怀疑夜景被负优化时先用 xcam-iso 对比、再用 xcamctl fw 比固件差异，有证据再动
-# file|/vendor/etc/camera/camxoverridesettings.txt|overrideEnableMFNR|1
+# 多帧降噪 关→开: 厂商默认已开，这条大概率无变化；怀疑夜景被负优化时先用 xcam-iso 对比、
+# 再用 xcamctl fw 比固件差异，有证据再动
+# file|/vendor/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
+# file|/odm/etc/camera|camxoverridesettings.txt|overrideEnableMFNR|1
 
 # 3A 跳过因子 →1: 不跳帧；已确认本机存在跳帧导致的曝光迟滞时才值得开
 # file|/vendor/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
+# file|/odm/etc/camera|camxoverridesettings.txt|statsProcessingSkipFactor|1
 
 # EIS 边距 →0.4: 只影响视角与防抖取舍，与成像质量无关
 # prop|persist.vendor.camera.eisv2margin|0.4
 
-# ---------- 调参验证（自己深挖时打开） ----------
-# tuning dump 缓冲区大小: IFE / IPE 各自独立存放
+# tuning dump 缓冲区大小: IFE / IPE 各自独立存放，原厂未设这两个键
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
+# file|/odm/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIFE|5000
 # file|/vendor/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
+# file|/odm/etc/camera|camxoverridesettings.txt|tuningDumpDataSizeIPE|150000
 
 # ---------- 本机最值得做的事 ----------
 # 留证而非调参: xcamctl sig 记相机 App、HAL、vendor 配置指纹，xcamctl fw 比对固件前后差异；

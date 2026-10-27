@@ -503,6 +503,23 @@ getprop 取样偏差（见 TODO.md 的 2026-10-27 补正）。dada 这批键不�
 不必动的：`enableDRQTrace`（原厂已 FALSE）、`isDump3ADebuginfoEnabled`（已 FALSE）、
 `dumpSOTLibImageData`（已 `0x0`）、`offlineLoggerEnableBackupLog`（已 FALSE）。
 
+**档位落地（2026-10-28）**：`profiles/device-dada/overrides.list` 已按上表补齐 —— 13 条低风险
+文件键默认生效（`logInfoMask` / `logVerboseMask` / `logConfigMask` / `CamxLogCoreCfg` /
+`enableTxtLogging` / `enableCustomLogging` / `customLogNumber` / `offlineLogNumber` /
+`xiaomiBinLogNumber` / `enable3ADebugData` / `enable3ADebugDataCustomFilter` /
+`enablePostCustomized3ADebugData` / `debugDataSizeAFD`），连同三个 `debugDataSize` 共 16 个键、
+32 条 `file|` 行（vendor 与 odm 各一份）。四个语义未公开的（`chiLogInfoMask` /
+`chiLogTraceMask` / `traceGroupsEnable` / `enableXiaomiBinLogging`）写成注释，需要时手动开一个试。
+
+补在机型档而不是父档的原因：父档 `_base-qcom` 的日志项全是属性形式
+（`prop-if-exists|persist.vendor.camera.logInfoMask` 等），而 dada 的 4100 余条属性里这些键
+一条都没有 —— 同名的 `persist.vendor.camera.logInfoMask` / `logVerboseMask` / `logPerfInfoMask`
+在 polaris 上存在，且原厂值本来就是 `0x0`。`prop-if-exists` 遇到本机没有的键直接跳过，
+所以父档的日志项在 dada 上逐条失效；dada 把日志开关全写在文件里，只能走 `file|`。
+
+两代平台以两种不同方式让原有档位在日志项上无收益：老机型属性在、但原厂已关到 0（写了是同值
+重复）；新机型属性根本不存在（写了整条跳过）。
+
 ### 5.5 写入路径：两份都写，与「CamX 读哪份」无关
 
 先修一处自己数错的数：档位里以 `file|` 开头的有效行只有 **24 条**，覆盖 **10 个键**；

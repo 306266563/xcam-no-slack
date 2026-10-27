@@ -271,15 +271,16 @@ xcam-iso start|shoot|finish
 
 **高优先级**
 
-1. P1 新机型键名未验证（PRD-v1.1 阶段一唯一剩下的增量方向）。需要在小米 15
-   （`dada`）上读一次 `camxoverridesettings.txt`，看有没有 polaris 上没有的键。
-   模拟器造不出来。取法二选一：真机 cat，或用 `tools/lpunpack.py` + `tools/erofs.py`
-   拆固件包的 vendor 分区，键名层面两者等价。2026-10-27 已用 K100 Pro Max 的
-   dumpstate 做过属性层差集，结论是收益预期下调。随后又在 Redmi K60 至尊版
-   （corot，天玑 9200+）上抓到反证：那批 CamX 日志与转储键在 MTK 机上全都在，
-   「新平台砍掉」不成立，只是 K100 那台没设置过。下调的判断保留，依据换了
-   （明细见 TODO.md 与 SUPPORTED.md 4.1）。没有这一步，
-   键名表只能停在"已验证 polaris 加推断其余"。
+1. P1 键名验证的数据已经拿到（2026-10-28），剩最后一步真机量化。小米 15（`dada`）的
+   `/odm/etc/camera/camxoverridesettings.txt` 原厂 287 键已入库（KEYS.md 五、5.7 原文照录），
+   `profiles/device-dada/overrides.list` 已按实测补齐 13 条日志文件键。缺的是「关日志到底省
+   多少毫秒」——需要机主跑 `xcamctl boot 3` 记基线、`xcamctl apply device-dada`、再测一次。
+   对照组：dada 原厂 `logInfoMask=0x6C5029A`（按 6.3 位表解出 11 个模块 info 全开），
+   polaris 与 thyme 原厂都是 `0x0`。父档 `_base-qcom` 的日志项全走属性形式，而 dada 的
+   4100 余条属性里那些键一条都没有，`prop-if-exists` 逐条跳过——所以只能补在机型档的文件层。
+   历史经过：2026-10-27 先用 K100 Pro Max 的 dumpstate 做过属性层差集、判断收益下调；
+   随后 corot（天玑 9200+）抓到的反证推翻了「新平台砍掉那批键」的说法（明细见 TODO.md 与
+   SUPPORTED.md 4.1）；最终 dada 真机数据显示原厂把日志全开着，收益反而比老的测试机大。
 
 **中优先级**
 

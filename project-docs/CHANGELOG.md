@@ -6,6 +6,18 @@
 
 ---
 
+## v1.1.5
+
+改进
+
+小米 15（`dada`）档位补上日志开销项。真机采集到的原厂配置显示，这台机器的日志开关全写在 `/odm/etc/camera/camxoverridesettings.txt` 里且基本全开：`logInfoMask=0x6C5029A` 按位表解出 11 个模块 info 全开，`chiLogInfoMask=0xF03FFF`、`chiLogTraceMask=0x3FFF`、`traceGroupsEnable=0x10000000000104C2`，三种日志通道（文本／自定义／小米二进制）全开，3A 调试数据一族全 TRUE，`debugDataSizeAWB` 给到 250000。此前父档的日志项全走属性形式，而这台机器的 4100 余条属性里那些键一条都不存在，`prop-if-exists` 逐条跳过，等于没有生效。`profiles/device-dada/overrides.list` 改为直接压文件，新增 13 条默认生效的文件键，连同三个调试缓冲共 16 个键、32 条 `file|` 行（vendor 与 odm 各写一份）。四个语义没有公开依据的键（`chiLogInfoMask`、`chiLogTraceMask`、`traceGroupsEnable`、`enableXiaomiBinLogging`）留作注释，需要时逐个手动开。
+
+修掉一条格式错误的注释。该档原有的 `# file|/vendor/etc/camera/camxoverridesettings.txt|overrideEnableMFNR|1` 只有 3 段，而生效行必须是 4 段（目录、文件名、键、值），按原样启用会被 `xcam_apply.sh` 判为字段数不符而跳过。
+
+档位头注释里「四台测试机里提升空间最小、不做调参」的判断作废。依据是实测：这台机器的日志开销是四台里最大的，而原有档位对它的日志项覆盖为零。
+
+---
+
 ## v1.1.4
 
 改进
