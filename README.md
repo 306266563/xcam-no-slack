@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.1.4 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.1.5 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ---
 
