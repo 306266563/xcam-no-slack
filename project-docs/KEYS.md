@@ -924,12 +924,12 @@ bit0 error / bit1 warning / bit2 config / bit3 info / bit4 dump / bit5 verbose /
 
 所以「关日志」是两种不同操作：CamX 侧清模块位，chi-cdk 侧清等级位（`0x1F` → `0x1`）。
 
-位表交叉验证：《Qcom-Camx-架构（二）》独立给出两组例子，与上表逐位吻合——
+位表交叉验证：三个独立来源给出的例子与上表逐位吻合——
 
-- `logWarningMask=0x82` = bit1 + bit7，原文自注「Sensor 和 HAL 的 group」；
-- `logInfoMask=0x50080` = bit7 + bit16 + bit18，原文自注「hal/core/chi」。
+- 《Qcom-Camx-架构（二）》：`logWarningMask=0x82` = bit1 + bit7，原文自注「Sensor 和 HAL 的 group」；`logInfoMask=0x50080` = bit7 + bit16 + bit18，原文自注「hal/core/chi」。
+- 《高通 Camera Camx 架构》（程序员 Android，titan17x 世代）：推荐「开启全部日志」用 `overrideLogLevels=0x1F`、`logInfoMask=0x40080`、`logVerboseMask=0x40000`。按上表 `0x40080` = bit7 + bit18（HAL + Chi）、`0x40000` = bit18（Chi verbose）、`0x1F` = chi-cdk 侧 bit0–4 全开，与上表吻合。该文 pipeline 名带 `Miui` 前缀（`MiuiZSLSnapshotJpeg`、`MiuiZSLPreviewRaw`），说明其源码树为小米定制。
 
-两个来源对同一套位定义给出相同结论，位表可用。
+三个来源对同一套位定义给出相同结论，位表可用。
 
 ### 6.4 三台机型原厂的日志设置
 
