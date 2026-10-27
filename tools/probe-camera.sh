@@ -3,7 +3,11 @@
 #
 # Collects everything needed for one model in a single run:
 #   identity, camera config lists + contents, HAL libs, storage usage,
-#   module state, full getprop, dumpsys media.camera.
+#   module state, override-file comparison, logcat trace of the file CamX
+#   actually loaded, full getprop, dumpsys media.camera.
+#
+# The logcat section asks you to open the camera while it waits 25s, so the
+# screen prompt matters -- everything else goes to the report file.
 #
 # Output: /sdcard/xcam-probe.txt  and  /sdcard/xcam-probe-<device>-<noMod|withMod>.zip
 # The suffix records whether the module was installed, so a before/after pair
@@ -169,6 +173,29 @@ elif [ -f "$_M" ]; then
   echo "ONLY_ODM (factory only, module did NOT write vendor)"
 else
   echo "NEITHER"
+fi
+
+# ------------------------------------ 6.6 which override CamX actually reads
+# CamX prints the settings file it loaded when the camera starts up. The ring
+# buffer has to be cleared right before, otherwise the lines from boot are gone.
+sec CAMX_LOAD_TRACE
+echo "Waits 25s while the camera starts, then greps logcat for the loaded file."
+echo ""
+echo ">>> NOW OPEN THE CAMERA APP AND TAKE ONE PHOTO (25s) <<<" >&3
+logcat -c 2>/dev/null
+sleep 25
+echo ">>> resuming collection <<<" >&3
+_L=/data/local/tmp/xcam-probe-log.txt
+logcat -d -v brief > "$_L" 2>/dev/null
+if [ -s "$_L" ]; then
+  echo "logcat lines: $(wc -l < "$_L" | tr -d ' ')"
+  echo "--- override / settings-file hits ---"
+  grep -i -E 'camxoverride|override.?setting|/etc/camera/.*\.(txt|xml|json)|LoadOverride|OverrideXml' "$_L" 2>/dev/null | head -n 400
+  echo "--- camx config / tuning hits ---"
+  grep -i -E 'camx.*(config|override|setting|tuning)' "$_L" 2>/dev/null | head -n 200
+  rm -f "$_L"
+else
+  echo "LOGCAT_EMPTY_OR_UNREADABLE"
 fi
 
 # ------------------------------------------------------------ 7 props (full)
