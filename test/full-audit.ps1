@@ -233,8 +233,26 @@ Head '10. 包内容'
 $include = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
 	'docs','config','profiles','system','tools')
 foreach ($it in $include) { if (-not (Test-Path $it)) { Fail "打包清单里的 $it 不存在" } }
-$md = ModuleFiles @('.md')
-if ($md) { $md | ForEach-Object { Fail "模块内有 .md: $($_.FullName.Replace($root+'\',''))" } } else { Ok '模块内无 .md' }
+$md = @()
+# 只有 build.ps1 的 $Include 会被打进 zip。仓库根的 README.md / LICENSE 是给代码托管首页
+# 看的，不在这份清单里、不会进包，也不算模块文件 —— 所以 .md 按真打包清单查。
+$packList = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
+	'config','profiles','system')
+foreach ($p in $packList) {
+	if (-not (Test-Path $p)) { continue }
+	if ((Get-Item $p).PSIsContainer) {
+		$md += Get-ChildItem $p -Recurse -File -Filter '*.md' -ErrorAction SilentlyContinue
+	} elseif ([IO.Path]::GetExtension($p) -eq '.md') { $md += Get-Item $p }
+}
+if ($md) { $md | ForEach-Object { Fail "包内有 .md: $($_.FullName.Replace($root+'\',''))" } } else { Ok '包内无 .md' }
+# 两份清单不能各写各的：上面 $packList 必须与 build.ps1 的 $Include 一致，否则判据会漂
+$buildText = Get-Content (Join-Path $root 'build.ps1') -Raw
+$mInc = [regex]::Match($buildText, '(?s)\$Include\s*=\s*@\((.*?)\)')
+if ($mInc.Success) {
+	$fromBuild = @([regex]::Matches($mInc.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+	$here = @($packList | Sort-Object)
+	if (Compare-Object $fromBuild $here) { Fail '第 10 项的打包清单与 build.ps1 的 $Include 不一致' } else { Ok '打包清单与 build.ps1 一致' }
+} else { Fail '没能从 build.ps1 里解析出 $Include' }
 
 # 第 11 节（角色/平台/审计的行为回归）**刻意不在这里跑**：
 #   它们是 build.ps1 里的独立门禁，已经各跑一遍。

@@ -23,6 +23,40 @@ v1.0.2 待办（v1.0.1 收尾时留）
    这是 v1.0.1 之后唯一还能挖出新东西的方向，因为它是从真机数据出发，
    而不是继续在网上推测。
 
+   2026-10-27 部分实证：K100 Pro Max（sm8850）差集结果
+
+   材料：`local/probe-1026/k100_full.txt`（REDMI K100 Pro Max 的 dumpstate，
+   `ro.board.platform=canoe`、`ro.soc.model=SM8850`，比小米 15 的 sm8750 新半代）
+   与 `local/probe-1026/props.txt`（polaris 真机属性）。
+
+   相机相关属性：polaris 47 条，K100 112 条。差集只有三类：
+
+   ① polaris 那批 CamX 日志与转储键在 sm8850 上全部消失：`logInfoMask`、
+      `logPerfInfoMask`、`logVerboseMask`、`imageDumpMask`、`autoImageDump`、
+      `reprocessDump`、`offlineImageDumpOnly`、`enableFPSLog`、`operationMask`、
+      `performance.mode` / `perf.mode`、`disablePDAF`、`af.depthfocus`、
+      `overrideEnableMFNR`。
+   ② 新增的基本是厂商私有功能开关，属行为类而非纯开销：`gesture.emoji.*`、
+      `skynet.*`、`cameramind`、`dsac`、`mivi`、`mialgoengine.openlifo`、
+      `cloud.camerabpf.enable`、`enableDymicDecreaseRFPower`、`3rd*.scenes`。
+   ③ 看着像日志/调试的只剩 6 条：`persist.vendor.camera.logstate`、
+      `persist.vendor.camera.mawlog.main`、`persist.vendor.cameraopt.loglevel`、
+      `persist.sys.miui.cameraopt.debug`、`vendor.debug.camera.perframeDebug`、
+      `vendor.camera.sensor.logsystem`。
+
+   结论：原来指望的「新世代藏着一批零风险开销键」基本不成立，收益预期要下调。
+   这 6 条也只是候选，能否设置、设了能减多少日志都还没验证。
+
+   局限（结论别用过头）：getprop 只反映本机设置过的属性，没出现不等于键不存在，
+   更不等于键无效。`camxoverridesettings.txt` 本体（最权威的键名来源）不在 dumpstate
+   里，还得从真机或固件包读。
+
+   还差的一步：拿 Xiaomi 15 的 `camxoverridesettings.txt`，与 polaris 那份做键名
+   差集。取法二选一，键名层面等价：
+     · 真机：`adb shell "su -c cat /vendor/etc/camera/camxoverridesettings.txt"`
+     · 固件：`tools/lpunpack.py` 拆 `super.img` → `tools/erofs.py` 读 vendor 分区
+   「改了有没有效果」只能真机验证，与键名存在性是两件事。
+
 2. qcom-3a-dump 档位（可选，优先级低）
 
    用 CamX 的 3A 调试数据组把每帧 3A 数据落盘：

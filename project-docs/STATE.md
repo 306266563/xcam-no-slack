@@ -272,8 +272,11 @@ xcam-iso start|shoot|finish
 **高优先级**
 
 1. P1 新机型键名未验证（PRD-v1.1 阶段一唯一剩下的增量方向）。需要在小米 15
-   （`dada`）真机上跑一次，看 `camxoverridesettings.txt` 有没有 polaris 上没有的键。
-   模拟器造不出来，只能真机。没有这一步，键名表只能停在"已验证 polaris 加推断其余"。
+   （`dada`）上读一次 `camxoverridesettings.txt`，看有没有 polaris 上没有的键。
+   模拟器造不出来。取法二选一：真机 cat，或用 `tools/lpunpack.py` + `tools/erofs.py`
+   拆固件包的 vendor 分区，键名层面两者等价。2026-10-27 已用 K100 Pro Max 的
+   dumpstate 做过属性层差集，收益预期下调（明细见 TODO.md）。没有这一步，
+   键名表只能停在"已验证 polaris 加推断其余"。
 
 **中优先级**
 
