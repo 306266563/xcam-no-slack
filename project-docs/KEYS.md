@@ -286,4 +286,95 @@ xcamctl scan keys        # 扫厂商配置文件里的键
 xcamctl dump             # 打印相机属性与配置文件
 ```
 
-`file|` 指令写在档位里时，目录不存在会自动跳过；`prop-if-exists|` 在键不存在时自动跳过。档位可以跨机型共用，但只有本机真有的键才会生效，不会静默假装成功。
+`file|` 指令写在档位里时，目录不存在会自动跳过；`prop-if-exists|` 在键不存在时自动跳过。
+目录存在但键不存在时的处理分两种：XML / JSON 形式不追加（跳过），`key=value` 形式会追加到
+文件末尾（`xc_patch_override`，带幂等保护）。追加进去的键能不能被 HAL 认下来取决于该世代的
+libcamx，所以「文件里没有」不能证明键无效，只能说明厂商自己没用过。
+
+## 四、跨机型实测：小米 10S（thyme，sm8250，MIUI 12）
+
+来源：卡刷包 `miui_THYME_V12.0.7.0.RGACNXM` 里的 `vendor.img`（ext4，2,113,855,488 字节，
+用 7-Zip 直接解，不需要 payload dumper），取出 `/etc/camera/camxoverridesettings.txt`
+（1527 字节，54 行，53 个键）。原件不入库（`local/` 在 `.gitignore` 里），要复现按同路径重拆。
+
+与 MIX 2S 只差两个世代，键名重合度已经很低：
+
+- 档位里 `file|` 用到的 10 个 camx 键，thyme 上只有 `overrideLogLevels` 是厂商预设的（`0x1`）。
+  其余 9 个文件里没有：`debugDataSizeAEC` / `debugDataSizeAF` / `debugDataSizeAWB`、
+  `tuningDumpDataSizeBPS` / `tuningDumpDataSizeIFE` / `tuningDumpDataSizeIPE`、
+  `statsProcessingSkipFactor`、`numPCRsBeforeStreamOn`、`overrideDisableZSL`。
+- 第三章列的 44 个键，thyme 上只存在 5 个：`enableNCSService`、`fovcEnable`、
+  `logInfoMask`、`overrideFlashTorchCurrent`、`overrideLogLevels`。
+
+键名册里没有、10S 独有的几类：
+
+- `miIfe*` 三个带宽键：`miIfeCamnocBandwidthMBytes=4317`、`miIfeExternalBandwidthMBytes=3746`、
+  `miIfeBandwidthBoostCount=1`。带 `mi` 前缀，属于小米自己加的键。
+- `algo*SupportedValue` 四个，按摄像头 id 给上限，格式 `0:99|21:99|1:39|G:33`（Normal / HQ /
+  SuperNight / EIS 各一组）。
+- 一长串 `isXxxSupported`（`ismfnrbokehsupported`、`isVideoBeautifierSupported`、
+  `isSuperPortraitSupported` 等）：能力声明，改了等于向 App 虚报硬件能力。
+- 与 MIX 2S 同名但值不同的开关：`enableRawHDR=0`、`enableICAInGrid=1`、
+  `iseispreviewSupported=TRUE`、`fovcEnable=1`、`enableNCSService=1`。
+
+原文照录（54 行）：
+
+```
+multiCameraEnable=TRUE
+logInfoMask=0x0
+overrideLogLevels=0x1
+MPMSizeThresToDisableDelayedUnmap=0
+MPMForceDisableDelayedUnmap=TRUE
+pdafHWEnable=TRUE
+enableResourceManager=TRUE
+enableRawHDR=0
+enableICAInGrid=1
+enableNCSService=1
+iseispreviewSupported=TRUE
+ismfnrbokehsupported=TRUE
+isBeautyMakeupSupported=TRUE
+isVideoBeautifierSupported=TRUE
+isSuperPortraitSupported=TRUE
+is3rdLightWeightSupported=TRUE
+overrideFlashlightCurrent=75
+raiserecoverysigabrt=FALSE
+minReprocessInputWidth=8000
+minReprocessInputHeight=6000
+gyroSensitivityLLS=0.04
+gyroSensitivityLLSEnable=FALSE
+disableFocusIndication=TRUE
+overrideFlashTorchCurrent=550
+overrideFlashlightCurrent=200
+enableSensorHWSync=TRUE
+enableSensorFpsMatch=TRUE
+isSatNearRangeMode=FALSE
+isVideoBokehSupported=TRUE
+isVideoMimovieSupported=TRUE
+isVideoLogformatSupported=TRUE
+isFrontVideoBokehSupported=TRUE
+isColorRetentionSupported=TRUE
+isVideoFilterSupported=TRUE
+AIEnhancementVersion=2
+multiCameraFrameSync=TRUE
+isParallelCameraDeviceSupported=TRUE
+FDFilterEngine=FD_Standard_ARM
+isVideoColorRetentionBackSupported=TRUE
+fovcEnable=1
+FDPreprocessing=GTM
+miIfeCamnocBandwidthMBytes=4317
+miIfeExternalBandwidthMBytes=3746
+miIfeBandwidthBoostCount=1
+algoNormalSupportedValue=0:99|21:99|1:39|G:33
+algoHQSupportedValue=0:66|21:66|1:6|G:0
+algoSuperNightSupportedValue=0:8|1:0|21:0|G:0
+algoEISSupportedValue=0:16|1:0|21:0|G:0
+enableGPURotation=TRUE
+enableCHIPartialData=1
+quickviewsupport=TRUE
+sessionMaxFlushWaitTime=2000
+isVideoBeautyScreenshotSupported=TRUE
+superVideoFilterVersion=1
+```
+
+> 注：`overrideFlashlightCurrent` 出现两次（75 与 200），原文件如此，取值以最后一行生效。
+> 这本身就是「同名键重复写」的实例，与 `xc_patch_override` 的幂等保护要防的是同一类问题。
