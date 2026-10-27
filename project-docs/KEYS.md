@@ -523,6 +523,27 @@ dump 目录是否真的变小。
 未决：是否把「odm 有、vendor 无」这一类新机型的写入路径改成 odm。这属于行为变更，
 要先定运行时判据（怎么判断该写哪份）再动代码。
 
+四台真机的实际位置（全部来自固件镜像或真机采集，非传闻）：
+
+| 机型 | 平台 | 原厂位置 | 字节 | 键数 |
+|---|---|---|---|---|
+| polaris（MIX 2S） | sdm845 | `/vendor/etc/camera/camxoverridesettings.txt` | 680 | 27 |
+| thyme（小米 10S） | sm8250 | `/vendor/etc/camera/camxoverridesettings.txt` | 1527 | 53 |
+| dada（小米 15） | sm8750 | `/odm/etc/camera/camxoverridesettings.txt` | 16368 | 287 |
+| corot（K60 至尊版） | mt6985 | 无（联发科，不走 CamX） | — | 0 |
+
+**位置由厂商决定，不是 CamX 写死的。** 同一条高通 CamX 链路，sdm845 与 sm8250 放 vendor，
+sm8750 挪到 odm，联发科整个不用。所以「CamX 规定读哪个路径」这种说法不成立。
+
+关于「有没有公开的权威说明」：没有。CamX 闭源，`camxoverridesettings.txt` 的解析写在
+`libcamx*.so` 与 `com.qti.chi.override.so` 里（见 `FIRMWARE.md` 2.x 的 so 清单），加载路径
+编译进二进制，高通文档要合作账号。网上流传的「odm 优先于 vendor」都是互相转述，
+查不到一手依据，不能当判据用。
+
+唯一可靠的判定方式是真机读日志：CamX 拉起相机会打印它加载了哪个配置文件。
+`tools/probe-camera.sh` 的 `CAMX_LOAD_TRACE` 段就是干这个的——清空 logcat 缓冲，
+等机主开一次相机，再按文件名与 override 关键字过一遍。
+
 ### 5.6 镜像提取方法与局限
 
 `tools/erofs.py` 读这两个镜像时目录解析不完整：vendor.img 的 `/etc` 只列出 41 项，
