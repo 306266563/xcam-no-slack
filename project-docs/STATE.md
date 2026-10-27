@@ -275,7 +275,10 @@ xcam-iso start|shoot|finish
    （`dada`）上读一次 `camxoverridesettings.txt`，看有没有 polaris 上没有的键。
    模拟器造不出来。取法二选一：真机 cat，或用 `tools/lpunpack.py` + `tools/erofs.py`
    拆固件包的 vendor 分区，键名层面两者等价。2026-10-27 已用 K100 Pro Max 的
-   dumpstate 做过属性层差集，收益预期下调（明细见 TODO.md）。没有这一步，
+   dumpstate 做过属性层差集，结论是收益预期下调。随后又在 Redmi K60 至尊版
+   （corot，天玑 9200+）上抓到反证：那批 CamX 日志与转储键在 MTK 机上全都在，
+   「新平台砍掉」不成立，只是 K100 那台没设置过。下调的判断保留，依据换了
+   （明细见 TODO.md 与 SUPPORTED.md 4.1）。没有这一步，
    键名表只能停在"已验证 polaris 加推断其余"。
 
 **中优先级**

@@ -83,15 +83,15 @@ getprop ro.product.device
 
 ## 四、联发科机型的限制
 
-天玑机型的 tuning 参数表由 MTK 闭源控制，属性层与文件层都碰不到。
+天玑机型的 tuning 参数表由 MTK 闭源控制，改不了。属性层虽然有同名键（见 4.1 实测），文件层没有 CamX 的文本调参入口。
 
 | | 高通 CamX | 联发科 mtkcam |
 |---|---|---|
 | 文本调参文件 | `camxoverridesettings.txt` 有 | 没有 |
-| 运行时属性 | `persist.vendor.camera.*` | `persist.vendor.mtk.camera.*`（另一套） |
+| 运行时属性 | `persist.vendor.camera.*` | 同名同前缀，见 4.1 |
 | 决定画质的参数 | tuning 参数表 | dwp 二进制，只能用 MTK 私有工具解 |
 
-降噪强度、影调映射、多帧合成这些参数改不了，原因是 MTK 没有开放接口。本模块在 MTK 机型上的价值是诊断留证、相机版本监控、降低 HAL 日志开销。
+降噪强度、影调映射、多帧合成这些参数改不了，原因是 MTK 没有开放接口。本模块在 MTK 机型上的价值是诊断留证与相机版本监控；「降低 HAL 日志开销」这条在 MTK 上还没有验证过。
 
 可能改善出片的做法（模块无法代劳）：
 
@@ -99,6 +99,35 @@ getprop ro.product.device
 2. 专业模式手动压 ISO 并延长快门。这是物理上唯一有效的降噪手段。
 3. 九合一机型不要开全像素模式。单像素进光量降到 1/9，暗光噪点反而变差。
 4. `xcamctl gcam` 查看 Camera2 / RAW 能力，判断 GCam 是否值得试。
+
+### 4.1 实测：Redmi K60 至尊版（corot，天玑 9200+，MT6985）
+
+材料：2026-10-27 采集的整机 dump，20,289 行，原厂未解锁系统。判据是
+`ro.boot.product.hardware.sku=corot`、`ro.board.platform=mt6985`、
+`persist.sys.miui.camera.version=mtk`，传感器为 imx800 主摄、imx355 超广、
+imx596 前摄、gc02m1 微距。
+
+属性层与 polaris（高通 sdm845）对照，相机相关属性 polaris 47 条、corot 89 条：
+
+| 类别 | 内容 |
+|---|---|
+| 两边都有 | `persist.vendor.camera.logInfoMask`、`logPerfInfoMask`、`logVerboseMask`、`imageDumpMask`、`autoImageDump`、`reprocessDump`、`offlineImageDumpOnly`、`enableFPSLog`、`performance.mode`、`perf.mode`、`disablePDAF`、`af.depthfocus`、`overrideEnableMFNR` |
+| corot 独有 | `persist.vendor.camera3.pipeline.bufnum.{base,min.high_ram,min.low_ram}.*`、`oisAlgoParam` / `oisSensitivity` / `oisHvXyMatch`、`facetracker.*`、`mi.oiscal.state`、`mi.dualcal.state`、`madridMode`、`sensor.probe`、`st_repair.debug.log` |
+| corot 没有 | `persist.vendor.camera.operationMask`、`gesture.emoji.support` / `.active`、`ro.leica.camera`、`vendor.camera.support.mivi`；模块信息键改名为 `persist.vendor.camera.mi.module.info` |
+
+这批 CamX 日志与转储键在 MTK 机上照样存在，说明它们是小米相机 HAL 统一挂的属性，
+与 SoC 无关。此前用 K100 Pro Max（sm8850）做差集得出「新平台全部消失」，那是取样偏差：
+getprop 只反映本机设置过的属性。
+
+文件层：`/vendor/etc/camera/` 实列没有 `camxoverridesettings.txt`，只有
+`arcsoft_dynamicEV_config.ini`、`dualcam_*_params_*.json`、`monocam_bokeh_params.json`、
+`libarcsoft_*.bin`、`ldc/*.bin`、`xiaomi/MiCamCPUControl.xml` 与 `VideoNight4K/` 目录。
+
+对模块的直接后果：所有 `file|` 档位在 MTK 机型上等于空转（目标文件不存在，脚本按设计
+静默跳过，不报错也不生效）；`prop-if-exists|` 按键是否存在决定是否生效。
+
+局限：采集时该机 bootloader 仍锁着（`ro.boot.flash.locked=1`、`vbmeta` 为 `locked`），
+没有装过本模块，所以只证明这些键存在，没验证设置之后有没有效果。
 
 ## 五、刷入即生效
 
