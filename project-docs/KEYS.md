@@ -873,6 +873,11 @@ supportISZFor3rd=FALSE
 | 3 | 把 `键=值` 写进 `camxoverridesettings.txt` | **与 xml 配置无关，一直生效** |
 | 4 | 改 `sys/module/cam_debug_util/parameters/debug_mdl` | 只对 kernel 模块 |
 
+另有一处值得记下：本机收集的 14 篇中英文资料（含高通官方架构走读、CSDN/简书转载、
+本文档的原始出处）在写到这个文件时**无一例外都只写 `/vendor/etc/camera/`**，
+没有一篇提到 `odm`。说明「放到 odm」是厂商在 sm8750 一类的平台上自己改的，
+不是 CamX 的通用行为。
+
 方式 3 是模块唯一能用的。文档原话「与 xml 配置无关，一直可以生效」——包括 `Dynamic`
 为 FALSE、连 setprop 都改不动的节点（`overrideLogLevels` 正是 FALSE）。
 
@@ -918,6 +923,13 @@ bit0 error / bit1 warning / bit2 config / bit3 info / bit4 dump / bit5 verbose /
 文档原话「Bits 0,1,2,3,4 are enabled by default」，`DefaultValue` 注释 `0x1F`。
 
 所以「关日志」是两种不同操作：CamX 侧清模块位，chi-cdk 侧清等级位（`0x1F` → `0x1`）。
+
+位表交叉验证：《Qcom-Camx-架构（二）》独立给出两组例子，与上表逐位吻合——
+
+- `logWarningMask=0x82` = bit1 + bit7，原文自注「Sensor 和 HAL 的 group」；
+- `logInfoMask=0x50080` = bit7 + bit16 + bit18，原文自注「hal/core/chi」。
+
+两个来源对同一套位定义给出相同结论，位表可用。
 
 ### 6.4 三台机型原厂的日志设置
 
