@@ -6,6 +6,22 @@
 
 ---
 
+## v1.1.6
+
+新增
+
+`xcamctl check` 增加第 3.4 步「CamX 日志键来源」。逐个核对 `config/camx-log-keys.list` 里 13 个日志类键在本机 `camxoverridesettings.txt` 中写了什么，报出「已写」（附原厂值）或「走默认」，末尾统计两类各多少个并列出走默认的键名。做这一步是因为档位原来是按「原厂文件里写了哪些键」挑的，天然漏掉原厂压根没写的键——没写不等于不存在，CamX 会给它内置默认值，而默认值往往是最啰嗦的那一档。小米 15 就是例子：287 个原厂键里没有 `overrideLogLevels`，chi-cdk 于是走默认 `0x1F`，即 error / warn / config / info / dump 五级全开。MTK 等不走 CamX 的平台没有这个文件，直接说明后跳过，不计入问题数。
+
+小米 15 档位补 `overrideLogLevels=0x1`（vendor 与 odm 各一行）。依据是同为高通平台的小米 MIX 2S 原厂文件里写的就是这个值——厂商自己在老机型上把 chi-cdk 日志等级压到只留 error，说明它是安全档位。这一条此前遗漏，因为筛选只看原厂写了的键。
+
+改进
+
+日志键清单单独成表（`config/camx-log-keys.list`），以后按机型扩充不用改代码。默认值没有依据的键一律标「未知」，不填数字。
+
+`test/run-tests.sh` 增加第 10 节，检查该清单的格式：每行四段、键名是裸 `<VariableName>` 不带属性前缀、类别取值限于 `mask` / `switch` / `level`、键名不重复。
+
+---
+
 ## v1.1.5
 
 改进
