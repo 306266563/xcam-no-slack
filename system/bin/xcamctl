@@ -939,6 +939,38 @@ xc_cmd_check() {
 				printf '    本机走默认，只说明厂商没管这个键。\n'
 			fi
 		fi
+		# 反向核对：本机文件里有、但清单没收录的日志类键。
+		# 清单是静态维护的，厂商在不同机型上会换名字（dada 用 CamxLogCoreCfg，
+		# haotian 换成 dumpNodeProcessingInfo），按命名模式捞一遍才不会漏。
+		_lk_known=" $(awk -F'|' '!/^#/ && NF>=1 {print $1}' "${MODDIR:-.}/config/camx-log-keys.list" 2>/dev/null | tr '
+' ' ') "
+		_lk_xl=""
+		_lk_xn=0
+		while IFS= read -r _lk_line; do
+			case "$_lk_line" in ''|'#'*) continue ;; esac
+			_lk_nk="${_lk_line%%=*}"
+			[ -n "$_lk_nk" ] || continue
+			case "$_lk_nk" in
+				*Logical*) continue ;;
+				*[Ll]og*|*[Dd]ump*|*[Tt]race*) ;;
+				*) continue ;;
+			esac
+			case "$_lk_known" in
+				*" $_lk_nk "*) continue ;;
+			esac
+			_lk_xn=$((_lk_xn + 1))
+			_lk_xl="${_lk_xl}${_lk_nk}=${_lk_line#*=} "
+		done < "$_lk_f"
+		unset _lk_line _lk_nk
+		if [ "$_lk_xn" -gt 0 ]; then
+			printf '  → 另有 %s 个日志类键本机有、清单没收录：
+' "$_lk_xn"
+			printf '    %s
+' "$_lk_xl"
+			printf '    厂商在不同机型上会换键名，这些可用于扩充 config/camx-log-keys.list。
+'
+		fi
+		unset _lk_known _lk_xl _lk_xn
 		unset _lk_row _lk_k _lk_x _lk_dl _lk_w _lk_b _lk_d
 	fi
 	unset _lk_f

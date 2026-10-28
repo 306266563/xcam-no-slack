@@ -20,6 +20,7 @@
 #   类别 mask   = 位图，值每一位对应一个模块或一个日志等级
 #        switch = 布尔开关，1/0 或 TRUE/FALSE
 #        level  = 等级位图，位越小越严重
+#        number = 数量，日志缓冲的个数上限
 
 overrideLogLevels|level|chi-cdk 侧日志等级位图: bit0 error / bit1 warn / bit2 config / bit3 info / bit4 dump|三份独立来源的位表一致指向默认 0x1F（五级全开）
 logInfoMask|mask|CamX 各模块 info 级日志位图: bit1 Sensor / bit3 ISP / bit4 PProc / bit7 HAL / bit9 Stats / bit16 Core / bit18 Chi / bit22 LRME-CVP / bit23 NCS / bit25 AEC / bit26 AWB|未知，取 CamX 内置值
@@ -30,7 +31,11 @@ logWarningMask|mask|warning 级日志位图|未知；polaris 原厂有关闭记�
 CamxLogCoreCfg|mask|Core 层自身的一路日志开关位|未知
 chiLogInfoMask|mask|chi 层 info 位图，小米自加键|未知，语义未公开
 chiLogTraceMask|mask|chi 层 trace 位图，小米自加键|未知，语义未公开
+chiLogWarningMask|mask|chi 层 warning 位图，小米自加键|未知；dada 原厂 0x1，haotian 无此键
 traceGroupsEnable|mask|trace 分组开关，小米自加键|未知，语义未公开
 enableTxtLogging|switch|文本日志落盘开关，格式化 + 写盘的持续开销|未知；dada 原厂为 1
 enableCustomLogging|switch|自定义日志通道开关|未知；dada 原厂为 1
 enableXiaomiBinLogging|switch|小米二进制日志开关|未知；dada 原厂为 1
+customLogNumber|number|客户日志通道保留的缓冲个数|dada 10 / haotian 10
+offlineLogNumber|number|离线日志保留的缓冲个数，离线复现用|dada 15 / haotian 15
+xiaomiBinLogNumber|number|小米二进制日志保留的缓冲个数|dada 10 / haotian 10

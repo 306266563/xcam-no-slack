@@ -6,6 +6,32 @@
 
 ---
 
+## v1.1.8
+
+新增
+
+`xcamctl check` 第 3.4 步加反向核对：按命名模式（含 `log` / `dump` / `trace`，排除 `Logical`）扫一遍本机配置，报出清单没收录的日志类键。厂商在不同机型上会换键名，静态清单收不全。
+
+`config/camx-log-keys.list` 从 13 个键补到 17 个（`chiLogWarningMask`、`customLogNumber`、`offlineLogNumber`、`xiaomiBinLogNumber`），并新增 `number` 类别。
+
+`KEYS.md` 补 6.7，列出两台真机原厂文件里未收录的日志类键及取值。
+
+---
+
+## v1.1.7
+
+改进
+
+17 个 CamX 日志键从 `profiles/device-dada/` 移到 `profiles/soc-qcom-8elite/`。该世代档覆盖小米 15（dada）、小米 15 Pro（haotian）、K80 Pro（miro），一份配置三台生效；此前只有小米 15 吃得到。依据是两台真机采集的日志类键取值一致。
+
+`profiles/device-dada/overrides.list` 不再放配置，只留机型说明、迁移原因与三代继承关系。
+
+新增
+
+`KEYS.md` 第五章补小米 15 Pro 实测数据（5.8 节）：与小米 15 同平台（sun / SM8750），原厂 `/odm/etc/camera/camxoverridesettings.txt` 有 293 个键，比小米 15 多 24 个、少 18 个；日志类键只有六处不同，其余 11 个取值完全一致。
+
+---
+
 ## v1.1.6
 
 新增

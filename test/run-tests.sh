@@ -417,7 +417,7 @@ else
 		{ n++
 		  if (NF != 4) b = b " 第" NR "行只有" NF "段;"
 		  if ($1 ~ /\./) d = d " " $1 ";"
-		  if ($2 != "mask" && $2 != "switch" && $2 != "level") c = c " " $1 ":" $2 ";"
+		  if ($2 != "mask" && $2 != "switch" && $2 != "level" && $2 != "number") c = c " " $1 ":" $2 ";"
 		  if (seen[$1]++) u = u " " $1 ";" }
 		END { printf "%d\t%s\t%s\t%s\t%s", n, b, d, c, u }' "$_lk")"
 	_ln="$(printf '%s' "$_lr" | cut -f1)"

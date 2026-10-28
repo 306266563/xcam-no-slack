@@ -381,7 +381,7 @@ superVideoFilterVersion=1
 > 注：`overrideFlashlightCurrent` 出现两次（75 与 200），原文件如此，取值以最后一行生效。
 > 这本身就是「同名键重复写」的实例，与 `xc_patch_override` 的幂等保护要防的是同一类问题。
 
-## 五、跨机型实测：小米 15（dada，SM8750，HyperOS 2）
+## 五、跨机型实测：小米 15 系列（dada / haotian，SM8750，HyperOS 2）
 
 来源：真机采集（2026-10-28）。机型 24129PN74C、代号 dada、平台 sun、SoC SM8750，KernelSU 环境。
 整套采集输出 187186 字节 / 4311 行，原件不入库（`local/` 在 `.gitignore` 里）。
@@ -412,15 +412,16 @@ superVideoFilterVersion=1
 `dada.xml` 出现 3 次，两次是 ELF 内的字符串（`Cam` 与 `dada.xml` 之间隔一个 NUL 字节），一次是无关文件
 `hal_uuid_map_dada.xml`。
 
-### 5.2 三个世代的原厂键数
+### 5.2 各代的原厂键数
 
 | 机型 | 代号 | 平台 | 原厂键数 |
 |---|---|---|---|
 | MIX 2S | polaris | sdm845 | 28 |
 | 小米 10S | thyme | sm8250 | 53 |
 | 小米 15 | dada | sm8750 | 287 |
+| 小米 15 Pro | haotian | sm8750 | 293 |
 
-dada 独有 263 个键。polaris 有而 dada 没有的 18 个：
+dada 独有 263 个键（同代 haotian 的对照见 5.8）。polaris 有而 dada 没有的 18 个：
 `disableAECconvergeDependency`、`dualCamLtmEnable`、`enableDualIFE`、`enableIPEDependencies`、
 `fovcEnable`、`getAccelInfoUsingVendorTag`、`gravityDataReportRate`、`gyroDataReportRate`、
 `ignoreChromatixRGammaFlag`、`logPerfInfoMask`、`logWarningMask`、`multiCamera3ASync`、
@@ -893,6 +894,74 @@ supportISZFor3rd=FALSE
 > 未去重，取值以最后一行生效。文件里另有 `//MMFNR` 注释行和一张
 > `1 << 0  Unlimited recording time of 8K` 的位说明表，不属于 key=value 格式，未收录。
 
+### 5.8 同代对照：小米 15 Pro（haotian）
+
+第二份真机采集（`dada-camx(2).txt`，4369 行）来自同平台另一台机器：
+
+```
+device=haotian
+model=2410DPN6CC
+platform=sun
+soc=SM8750
+```
+
+文件位置与 dada 完全相同：`/vendor/etc/camera/` 只有 `cameraopt_perf.json`（7928 字节）与
+`cameraopt_vendor.json`（8032 字节），**没有 camxoverridesettings.txt**，`cat` 直接报
+`No such file or directory`。正文在 `/odm/etc/camera/camxoverridesettings.txt`，首行
+`# xiaomi haotian setting file`，其下 `multiCameraLogicalXMLFile=haotian.xml`，293 个键
+（dada 287 个）。
+
+两台各写各的文件，不是共用平台配置——`# xiaomi dada setting file` 与
+`# xiaomi haotian setting file` 这两行就是证据。
+
+haotian 独有 24 个键：
+
+```
+BinaryConfigFileSize        OISZoomModeSwitch           QuickCameraSupported
+disableLightSensorInTorch   dumpNodeProcessingInfo      enableBinaryConfigLogging
+enableResortSensorData      enableVideoExif             isSatFollowFingersOpt
+isSatNearRangeSupported     isTofIntfTypeQSEE2          isfusionSupported
+miReduceHalRequests         multiTofMode                nodeResponseTime
+oisSyncMode                 overrideOFECaptureClockBoostFactor
+overrideOFEDefaultClockBoostFactor
+overrideOFEPreviewClockBoostFactor
+satFallbackW2UW             sessionMaxFlushWaitTime     sessionResponseTimePadding
+shakingOptimization         thresholdsthresholds        xiaomiBinConfigLogNumber
+```
+
+dada 独有 18 个键：
+
+```
+CamxLogCoreCfg              EISOISMode                  EISv2DisableOIS
+EISv3DisableAccel           EISv3DisableOIS             NeedCNAndGLTuningDataBuildRegion
+NeedCNTuningDataRegion      SelectTuningDataByRegion    chiLogWarningMask
+enableOISExposureSyncMode   enableOisGyroSwitch         isAIBeautyGLSupported
+isActuatorEarlyInitEnable   isFrontBokehHDRsupported    isTofIntfTypeQSEE
+logVerboseMask              numConsecutiveRecovery      triggerSyncoffDistance
+```
+
+日志类键上两台只有六处不同：
+
+| 键 | dada | haotian |
+|---|---|---|
+| `logInfoMask` | `0x6C5029A` | `0x100000000685029A` |
+| `logConfigMask` | `0x2000002` | `0x2000000` |
+| `logVerboseMask` | `0x2` | 无此键 |
+| `CamxLogCoreCfg` | `0x80` | 无此键 |
+| `chiLogWarningMask` | `0x1` | 无此键 |
+| `dumpNodeProcessingInfo` | 无此键 | `TRUE` |
+
+其余 11 个日志键取值完全一致：`chiLogInfoMask=0xF03FFF`、`chiLogTraceMask=0x3FFF`、
+`traceGroupsEnable=0x10000000000104C2`、`enableTxtLogging=1`、`enableCustomLogging=1`、
+`enableXiaomiBinLogging=1`、`enable3ADebugData=TRUE`、`enable3ADebugDataCustomFilter=TRUE`、
+`enablePostCustomized3ADebugData=TRUE`、`debugDataSizeAEC=110000`、`debugDataSizeAF=110000`、
+`debugDataSizeAFD=1000`、`debugDataSizeAWB=250000`。
+
+结论：同代同平台的日志开销结构一致。v1.1.7 因此把 17 个 CamX 日志键从
+`profiles/device-dada/` 上移到 `profiles/soc-qcom-8elite/`——该档头注释写明覆盖
+dada（小米 15）、haotian（15 Pro）、miro（K80 Pro），一份配置三台都能吃到；
+`device-dada` 现在不放配置，只留机型说明。
+
 ## 六、CamX 日志开关的公开机制
 
 来源：[guoben/LearnCamera · CamX-log系统详解.md](https://github.com/guoben/LearnCamera/blob/main/CamX-log%E7%B3%BB%E7%BB%9F%E8%AF%A6%E8%A7%A3.md)
@@ -1051,3 +1120,42 @@ if (TRUE == pSettingManager->GetStaticSettings()->dynamicPropertiesEnabled) {
 
 来源同上（CSDN 2024-04-20 的 `camxsettingsmanager.cpp`、`camxsession.cpp`、
 `camxhal3.cpp` 片段），同样未经高通确认。
+
+### 6.7 清单之外还有这些日志类键
+
+`config/camx-log-keys.list` 是手工维护的，只收了最常用的一批。两台真机的原厂文件里还有一批命名
+同样指向日志与调试的键没被收进来。`xcamctl check` 第 3.4 步现在会按命名模式（含 `log` / `dump` /
+`trace`，排除 `Logical`）扫一遍本机文件，把清单没收录的报出来。
+
+小米 15（dada）原厂文件里未收录的 10 个：
+
+| 键 | 原厂值 | 说明 |
+|---|---|---|
+| `enableBinaryLogging` | `0` | 二进制日志总开关，已关 |
+| `offlineLoggerEnableBackupLog` | `FALSE` | 离线日志备份，已关 |
+| `enableDRQTrace` | `FALSE` | DRQ 依赖调度的 trace，已关 |
+| `dumpSOTLibImageData` | `0x0` | SOT 库图像 dump，已关 |
+| `isDump3ADebuginfoEnabled` | `FALSE` | 3A 调试信息 dump，已关 |
+| `enableDoCaptureDumpMoveExif` | `TRUE` | 拍照 dump 时搬运 exif |
+| `isVideoLogformatSupported` | `1` | 视频日志格式支持 |
+| `isVideoLogBitformatSupported` | `10` | 视频日志位格式支持 |
+| `videologformatConfigurations` | `8@24\|8@30\|8@60` | 视频日志的帧率配置 |
+| `isVideoLogformatForEncodecSupported` | `FALSE` | 编解码侧视频日志，已关 |
+
+小米 15 Pro（haotian）多出 3 个、少 1 个：
+
+| 键 | 原厂值 | 说明 |
+|---|---|---|
+| `dumpNodeProcessingInfo` | `TRUE` | 节点处理信息 dump，原厂开着 |
+| `enableBinaryConfigLogging` | `0` | 配置二进制日志，已关 |
+| `xiaomiBinConfigLogNumber` | `5` | 配置二进制日志缓冲个数 |
+
+（haotian 没有 `enableDoCaptureDumpMoveExif`。）
+
+这些目前都不进档位。它们大多原厂已经关着，改了没有收益；剩下几个（`dumpNodeProcessingInfo`、
+`enableDoCaptureDumpMoveExif`、视频日志格式那四条）语义没有公开依据，`isVideoLogformatSupported`
+这类改成 0 有可能连视频 EIS 的数据通道一起关掉，属于改对了没好处、改错了很麻烦。等真机有量化手段
+再逐个验。
+
+第 3.4 步把它们报出来，是为了让人知道清单不是全集，换机型时能看见厂商又换了什么名字。
+

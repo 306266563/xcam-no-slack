@@ -1,6 +1,6 @@
 # 支持机型清单
 
-> 模块 v1.1.6 ｜ 作者 SakuraTears
+> 模块 v1.1.8 ｜ 作者 SakuraTears
 
 档位按相机链世代划分，不按市场型号。tuning 参数随 SoC 世代整体换代：同世代机型的可用键高度相似，跨世代经常完全不通用。因此查到芯片就等于查到档位。
 
@@ -43,6 +43,10 @@ getprop ro.board.platform
 | `xaga` / `xagapro` | Redmi Note 11T Pro / K50i | 天玑8100 | S5KHM6 | `device-xaga` |
 | `dada` | Xiaomi 15 | 骁龙8至尊版 | OV50H | `device-dada` |
 | `songyuan` | REDMI K100 Pro Max | 骁龙8至尊版Gen5 | 代号 0x9B | `device-songyuan` |
+
+`dada` 与 `haotian` 两台都有真机采集的配置原文（`/odm/etc/camera/camxoverridesettings.txt`，
+287 / 293 个键），日志类键取值一致，所以 17 个 CamX 日志键放在 `soc-qcom-8elite` 世代档，
+两台共用一份。详见 `KEYS.md` 第五章。
 
 其余收录机型走对应世代档，功能相同，只少了机型专属条目：
 

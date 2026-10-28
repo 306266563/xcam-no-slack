@@ -71,11 +71,20 @@ class Erofs:
         #   inode 偏移会越界。这里给出明确异常，由调用方跳过 ——
         #   而不是让 struct.unpack 抛一个看不出原因的错。
         if len(raw) < 32:
-            raise ValueError('inode 越界（镜像可能被截断）: nid=%d off=%d' % (nid, off))
+            total = os.fstat(self.f.fileno()).st_size
+            want = self.blocks * self.blk
+            raise ValueError(
+                'inode 越界: nid=%d 要读到第 %d 字节，镜像只有 %d 字节'
+                '（超块声明 %d 字节，缺 %.1f%%）'
+                % (nid, off + 32, total, want,
+                   100.0 - total * 100.0 / want if want else 0.0))
         fmt, xattr, mode, nlink = struct.unpack('<HHHH', raw[:8])
-        size = struct.unpack('<I', raw[8:12])[0]
-        i_u = struct.unpack('<I', raw[16:20])[0]
         version = fmt & 1
+        # v1（32 字节 inode）: i_size 是 __le32 @8
+        # v2（64 字节 inode）: i_size 是 __le64 @8；只读低 32 位会把大文件截断
+        size = (struct.unpack('<Q', raw[8:16])[0] if version
+                else struct.unpack('<I', raw[8:12])[0])
+        i_u = struct.unpack('<I', raw[16:20])[0]
         layout = (fmt >> 1) & 7
         isize = 32 if version == 0 else 64
         xcnt = xattr & 0xff
@@ -91,12 +100,13 @@ class Erofs:
             return []          # 读不到就当空目录，不中断整棵树
         if (mode & S_IFMT) != S_IFDIR:
             return []
-        if layout == 2:                       # FLAT_INLINE
-            data = self.read_at(data_off, size)
-        elif layout == 0:                     # FLAT_PLAIN
-            data = self.read_at(i_u * self.blk, size)
-        else:
-            data = self.read_file(nid, size)
+        # ⚠ 不能直接 read_at(data_off, size)：
+        #   layout 2（FLAT_INLINE）的内联部分只到 inode 所在块的末尾为止，
+        #   超出部分在 i_u 指向的块里。大目录（/vendor/etc、/odm/etc 这类）必然
+        #   超出一个块，直读会把相邻 inode 的原始字节当成目录数据，
+        #   表现为「名字整段丢失、目录项算少」——这正是之前 /vendor/etc 只
+        #   列出 41 项的原因。统一交给 read_file 走「内联 + 剩余块」两段拼接。
+        data = self.read_file(nid, size)
         if len(data) < 12:
             return []
         nameoff0 = struct.unpack('<H', data[8:10])[0]
@@ -106,7 +116,7 @@ class Erofs:
             o = i * 12
             enid, noff, ftype, _ = struct.unpack('<QHBB', data[o:o + 12])
             nxt = (struct.unpack('<H', data[o + 20:o + 22])[0]
-                   if (i + 1) < cnt else len(data))
+                   if (i + 1) < cnt else size)
             # ⚠ noff 是**目录数据里的绝对偏移**，不要再加 nameoff0。
             #   实测：/odm 根目录 89 字节，dirent 的 nameoff 依次是
             #   72,73,75,78,81,84，正好对应名字 ".", "..", "bin", "etc",
@@ -196,13 +206,13 @@ class Erofs:
                 continue
             # HEAD：压缩段起点，往后扫 NONHEAD 找段尾
             j = i + 1
-            while j < nclusters:
+            while j < nclusters and j * 8 + 8 <= len(idx):
                 a2 = struct.unpack('<H', idx[j * 8:j * 8 + 2])[0]
                 if (a2 & 3) != 2:
                     break
                 j += 1
             src = val * self.blk + clusofs
-            if j < nclusters:
+            if j < nclusters and j * 8 + 8 <= len(idx):
                 nxt = struct.unpack('<I', idx[j * 8 + 4:j * 8 + 8])[0] * self.blk
                 clen = nxt - src
             else:
@@ -274,8 +284,12 @@ def main():
         target = sys.argv[3]
         for kind, p, nid in fs.walk():
             if p == target and kind == 'f':
-                mode, size, layout, i_u, doff, tail, ioff, isize, xsz = fs.inode(nid)
-                data = fs.read_file(nid, size)
+                try:
+                    mode, size, layout, i_u, doff, tail, ioff, isize, xsz = fs.inode(nid)
+                    data = fs.read_file(nid, size)
+                except Exception as e:
+                    print('读取失败: %s' % e)
+                    return
                 sys.stdout.write(data.decode('utf-8', 'replace'))
                 return
         print('找不到: %s' % target)
