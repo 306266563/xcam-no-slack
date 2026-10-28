@@ -1,0 +1,36 @@
+# CamX 日志类键清单
+#
+# 用途: 给 `xcamctl check` 的第 3.4 步用。逐个到本机的 camxoverridesettings.txt 里找，
+#       报出「原厂写了什么值」或「原厂没写，走 CamX 内置默认值」。
+#
+# 为什么需要这张表: 模块档位是按「原厂文件里写了什么键」挑的，天然漏掉一整类——
+#   原厂压根没写的键。没写不等于不存在，CamX 会给它一个内置默认值，而默认值往往是
+#   最啰嗦的那一档。dada 就是活例子: 287 个原厂键里没有 overrideLogLevels，
+#   chi-cdk 于是走默认 0x1F（error/warn/config/info/dump 五级全开），
+#   而 polaris 原厂明确写着 overrideLogLevels=0x1（只留 error）。
+#
+# 口径:
+#   - 这张表只做「报告」，不做任何修改，也不进任何档位。
+#   - 键名是 CamX 的 <VariableName>（logInfoMask），不是属性名（persist.vendor.camera.logInfoMask）。
+#   - 「本机没写」只说明厂商没用这个键，不说明键无效 —— 模块写进文件后依然生效
+#     （xc_patch_override 对 key=value 文件是键不存在就追加）。
+#   - 默认值未知就写「未知」，不猜数字。
+#
+# 格式: key|类别|说明|默认值依据
+#   类别 mask   = 位图，值每一位对应一个模块或一个日志等级
+#        switch = 布尔开关，1/0 或 TRUE/FALSE
+#        level  = 等级位图，位越小越严重
+
+overrideLogLevels|level|chi-cdk 侧日志等级位图: bit0 error / bit1 warn / bit2 config / bit3 info / bit4 dump|三份独立来源的位表一致指向默认 0x1F（五级全开）
+logInfoMask|mask|CamX 各模块 info 级日志位图: bit1 Sensor / bit3 ISP / bit4 PProc / bit7 HAL / bit9 Stats / bit16 Core / bit18 Chi / bit22 LRME-CVP / bit23 NCS / bit25 AEC / bit26 AWB|未知，取 CamX 内置值
+logVerboseMask|mask|verbose 级日志位图，同 logInfoMask 的位定义，比 info 更啰嗦|未知
+logConfigMask|mask|config 级日志位图，配置变更时打印|未知
+logPerfInfoMask|mask|性能信息日志位图|未知；polaris 原厂值为 0x0
+logWarningMask|mask|warning 级日志位图|未知；polaris 原厂有关闭记录
+CamxLogCoreCfg|mask|Core 层自身的一路日志开关位|未知
+chiLogInfoMask|mask|chi 层 info 位图，小米自加键|未知，语义未公开
+chiLogTraceMask|mask|chi 层 trace 位图，小米自加键|未知，语义未公开
+traceGroupsEnable|mask|trace 分组开关，小米自加键|未知，语义未公开
+enableTxtLogging|switch|文本日志落盘开关，格式化 + 写盘的持续开销|未知；dada 原厂为 1
+enableCustomLogging|switch|自定义日志通道开关|未知；dada 原厂为 1
+enableXiaomiBinLogging|switch|小米二进制日志开关|未知；dada 原厂为 1

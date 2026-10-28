@@ -406,6 +406,35 @@ EOF
 fi
 
 # ---------------------------------------------------------------------------
+head1 "10. CamX 日志键清单格式"
+_lk="$SRC/config/camx-log-keys.list"
+if [ ! -f "$_lk" ]; then
+	bad "config/camx-log-keys.list 不存在"
+else
+	_lr="$(awk -F'|' '
+		/^[[:space:]]*#/ {next}
+		/^[[:space:]]*$/ {next}
+		{ n++
+		  if (NF != 4) b = b " 第" NR "行只有" NF "段;"
+		  if ($1 ~ /\./) d = d " " $1 ";"
+		  if ($2 != "mask" && $2 != "switch" && $2 != "level") c = c " " $1 ":" $2 ";"
+		  if (seen[$1]++) u = u " " $1 ";" }
+		END { printf "%d\t%s\t%s\t%s\t%s", n, b, d, c, u }' "$_lk")"
+	_ln="$(printf '%s' "$_lr" | cut -f1)"
+	_lb="$(printf '%s' "$_lr" | cut -f2)"
+	_ld="$(printf '%s' "$_lr" | cut -f3)"
+	_lc="$(printf '%s' "$_lr" | cut -f4)"
+	_lu="$(printf '%s' "$_lr" | cut -f5)"
+	[ "${_ln:-0}" -ge 1 ] && ok "清单有 $_ln 个键" || bad "清单里没有任何键"
+	[ -z "$_lb" ] && ok "每行都是 4 段" || bad "段数不对:$_lb"
+	[ -z "$_ld" ] && ok "键名都是裸 VariableName" || bad "键名带了点号:$_ld"
+	[ -z "$_lc" ] && ok "类别取值合法" || bad "类别非法:$_lc"
+	[ -z "$_lu" ] && ok "键名无重复" || bad "键名重复:$_lu"
+	unset _lr _ln _lb _ld _lc _lu
+fi
+unset _lk
+
+# ---------------------------------------------------------------------------
 printf '\n\033[36m== 结果 ==\033[0m\n'
 printf '  通过: %s\n  失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && { printf '\n\033[32m全部通过\033[0m\n'; exit 0; }

@@ -14,6 +14,12 @@
 # 两份同值，CamX 无论读哪份结果一致（读哪份的机制见 KEYS.md 5.5）。
 
 # ---------- ① 日志掩码: 原厂全开，压到 0 ----------
+# overrideLogLevels 本机没写 -> 0x1: 这是 chi-cdk 侧的日志等级位图
+#   (bit0 error / bit1 warn / bit2 config / bit3 info / bit4 dump)。
+#   不写就是 CamX 的内置默认 0x1F —— 五级全开。dada 的 287 个原厂键里没有它，
+#   而 polaris 原厂写的就是 0x1（只留 error）。补这一行有依据，不是猜的。
+file|/vendor/etc/camera|camxoverridesettings.txt|overrideLogLevels|0x1
+file|/odm/etc/camera|camxoverridesettings.txt|overrideLogLevels|0x1
 # logInfoMask 0x6C5029A -> 0x0: 关掉 Sensor/ISP/PProc/HAL/Stats/Core/Chi/LRME-CVP/NCS/AEC/AWB 十一路 info
 file|/vendor/etc/camera|camxoverridesettings.txt|logInfoMask|0x0
 file|/odm/etc/camera|camxoverridesettings.txt|logInfoMask|0x0

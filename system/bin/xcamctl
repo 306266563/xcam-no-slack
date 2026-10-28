@@ -894,6 +894,55 @@ xc_cmd_check() {
 	printf '  ℹ 与 GCam 的关系：GCam 绕开厂商链，本模块参数对它无效，\n'
 	printf '    但两者互不冲突（各走各的链），可以共存。\n'
 
+	# --- CamX 日志键来源（默认值盲区）-------------------------------------
+	printf '\n第 3.4 步：CamX 日志键来源\n'
+	_lk_f=""
+	for _lk_d in /odm/etc/camera /vendor/etc/camera; do
+		if [ -f "$_lk_d/camxoverridesettings.txt" ]; then
+			_lk_f="$_lk_d/camxoverridesettings.txt"
+			break
+		fi
+	done
+	if [ -z "$_lk_f" ]; then
+		printf '  本机没有 camxoverridesettings.txt\n'
+		printf '  → 不走 CamX 的平台（如 MTK）属正常，跳过。\n'
+	elif [ ! -f "${MODDIR:-.}/config/camx-log-keys.list" ]; then
+		printf '  ⚠ 缺 config/camx-log-keys.list，跳过比对。\n'
+	else
+		printf '  配置文件: %s\n' "$_lk_f"
+		_lk_w=0
+		_lk_b=0
+		_lk_dl=""
+		while IFS= read -r _lk_row; do
+			case "$_lk_row" in ''|'#'*) continue ;; esac
+			_lk_k="${_lk_row%%|*}"
+			[ -n "$_lk_k" ] || continue
+			_lk_x="$(grep "^${_lk_k}=" "$_lk_f" 2>/dev/null | head -n 1)"
+			_lk_x="${_lk_x#*=}"
+			if [ -n "$_lk_x" ]; then
+				printf '  ✓ %-28s %-14s 已写\n' "$_lk_k" "$_lk_x"
+				_lk_w=$((_lk_w + 1))
+			else
+				printf '  · %-28s %-14s 默认\n' "$_lk_k" '-'
+				_lk_b=$((_lk_b + 1))
+				_lk_dl="$_lk_dl $_lk_k"
+			fi
+		done < "${MODDIR:-.}/config/camx-log-keys.list"
+		if [ "$_lk_w" -eq 0 ] && [ "$_lk_b" -eq 0 ]; then
+			printf '  ⚠ 清单没读到任何键，检查 config/camx-log-keys.list 是否被清空。\n'
+		else
+			printf '  → 已写 %s 个，走默认 %s 个。\n' "$_lk_w" "$_lk_b"
+			if [ "$_lk_b" -gt 0 ]; then
+				printf '  ⚠ 走默认的键不受本机文件控制，CamX 用内置值：%s\n' "$_lk_dl"
+				printf '    这不等于"没开"：overrideLogLevels 的内置默认是 0x1F，\n'
+				printf '    五级日志全开；厂商在部分机型上会显式写成 0x1。\n'
+				printf '    本机走默认，只说明厂商没管这个键。\n'
+			fi
+		fi
+		unset _lk_row _lk_k _lk_x _lk_dl _lk_w _lk_b _lk_d
+	fi
+	unset _lk_f
+
 	# --- 能力上限（提前说清，避免在后半段白折腾）-------------------------
 	printf '\n第 3.5 步：本机画质可调性上限（先看这个再往下做）\n'
 	_iq="$(xc_iq_capability "$(xc_platform)")"
