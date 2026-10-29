@@ -233,9 +233,10 @@ import /odm/etc/${ro.boot.product.hardware.sku}_build.prop   ← 解释了几个
 
 | 项 | 状态 |
 |---|---|
-| `tools/erofs.py` 的 LZ4 解压 | ⚠ 压缩文件（如 `camerabooster.json`）还读不出，目录树与非压缩文件已可用 |
+| `tools/erofs.py` 的目录树 | ✓ 2026-10-29 修好跨块 dirent 解析（vili `/vendor/etc` 86→272 项；xaga 30 项、根 19 项全对）；**vili 第 2/3 块仍有名字粘连噪声**，跨块目录只信首块与可交叉验证项，见 `PRD-erofs-fix.md` 第七节 |
+| `tools/erofs.py` 的 LZ4 解压 | ⚠ 压缩文件（如 `camerabooster.json`）还读不出；非压缩文件与目录树已可用 |
+| MTK 的相机属性名 | ✓ 2026-10-29 查完（拆 xaga / MT6895 的 `vendor.img`）：真机读的是 `persist.vendor.mtk.camera.log_level`、`vendor.debug.camera.log`（9 处）、`debug.camera.log`（12 处）、`vendor.debug.aaa.perframe_prop.enable`；而 `persist.vendor.camera.logVerboseMask` / `logPerfInfoMask` / `enableFPSLog` / `disablePDAF` / `vendor.debug.camera.ulog.mode` / `olog.mode` 在 xaga 与 vili 固件里 **0 命中**（结论：保留不动，它们多由 `prop-if-exists` 包装） |
 | `super.img` 里的 `product_a` 是否还有相机配置 | 未查（4.2 GB） |
-| MTK 的相机属性名（`persist.vendor.mtk.camera.*`） | 未查；需从 vendor 的 `build.prop` / init rc 里找 |
 | MIX 2S 的 `product.img` / `system.img` 相机配置 | 未查 |
 | 三个 morpho XML 的完整差异（`adrc_high` vs `adrc_high_1`） | 已看 polaris 主摄，未逐项比对全部机型 |
 

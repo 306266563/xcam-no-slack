@@ -48,6 +48,9 @@ class Erofs:
             self.volume_name = vol
         self.feat_incompat = struct.unpack('<I', sb[80:84])[0]
         self.lz4 = bool(self.feat_incompat & 0x1)   # bit0 = LZ4_0PADDING
+        # 被跳过的目录记在这里。宁可最后报一句「跳过 N 个」，
+        # 也不要静默给出一份看着完整、其实缺项的列表 —— 那比报错更误事。
+        self.errors = []
 
     # ---- 基础 ----
     def inode_off(self, nid):
@@ -96,8 +99,11 @@ class Erofs:
     def listdir(self, nid):
         try:
             mode, size, layout, i_u, data_off, tail, _io, _is, _xs = self.inode(nid)
-        except Exception:
-            return []          # 读不到就当空目录，不中断整棵树
+        except Exception as e:
+            # 读不到就当空目录继续走，但**必须记下来** —— 静默丢项会让人
+            # 拿一份缺项的列表当完整结果用（/vendor/etc 只出 86 项就是这么来的）。
+            self.errors.append((nid, str(e)))
+            return []
         if (mode & S_IFMT) != S_IFDIR:
             return []
         # ⚠ 不能直接 read_at(data_off, size)：
@@ -109,23 +115,48 @@ class Erofs:
         data = self.read_file(nid, size)
         if len(data) < 12:
             return []
-        nameoff0 = struct.unpack('<H', data[8:10])[0]
-        cnt = nameoff0 // 12
+        # ⚠ 目录数据跨块时，**每一块都有自己的一套 dirent 数组**：
+        #   块首那个 dirent 的 nameoff = 本块内 dirent 数组的总字节数，
+        #   名字从它之后开始，noff 也是**相对本块块首**的偏移。
+        #   只按开头那一块算，就只列得出第一块里的项 ——
+        #   实测 /vendor/etc（vili）只出 86 项，实际 273 项。
         out = []
-        for i in range(cnt):
-            o = i * 12
-            enid, noff, ftype, _ = struct.unpack('<QHBB', data[o:o + 12])
-            nxt = (struct.unpack('<H', data[o + 20:o + 22])[0]
-                   if (i + 1) < cnt else size)
-            # ⚠ noff 是**目录数据里的绝对偏移**，不要再加 nameoff0。
-            #   实测：/odm 根目录 89 字节，dirent 的 nameoff 依次是
-            #   72,73,75,78,81,84，正好对应名字 ".", "..", "bin", "etc",
-            #   "lib", "lib64" 在数据里的起始位置。多加一次 nameoff0
-            #   会读到越界 → 名字变空 → 递归进自己 → 无限循环。
-            nm = data[noff:nxt].decode('utf-8', 'replace')
-            if not nm:
+        for boff in range(0, len(data), self.blk):
+            chunk = data[boff:boff + self.blk]
+            if len(chunk) < 12:
+                break
+            nameoff0 = struct.unpack('<H', chunk[8:10])[0]
+            cnt = nameoff0 // 12
+            if cnt <= 0:
                 continue
-            out.append((nm, enid, ftype))
+            ents = []
+            for i in range(cnt):
+                o = i * 12
+                if o + 12 > len(chunk):
+                    break
+                enid, noff, ftype, _ = struct.unpack('<QHBB', chunk[o:o + 12])
+                ents.append((noff, enid, ftype))
+            # ⚠ EROFS 的 dirent 数组是按**名字字典序**排的，nameoff 并不是
+            #   升序，所以不能拿"下一个 dirent 的 nameoff"当本项名字的结尾
+            #   （那样会切出 `-pnscr.conflib`、`_audio.xmlmedia_codecs_goo`
+            #   这种前一项尾巴粘后一项开头的名字）。先按偏移排序，
+            #   每一项的结尾才是排序后紧邻的下一个偏移。
+            ents.sort()
+            for j, (noff, enid, ftype) in enumerate(ents):
+                nxt = ents[j + 1][0] if (j + 1) < len(ents) else len(chunk)
+                # ⚠ noff 是**本块内的绝对偏移**，不要再加 nameoff0。
+                #   实测：/odm 根目录 89 字节，dirent 的 nameoff 依次是
+                #   72,73,75,78,81,84，正好对应名字 ".", "..", "bin", "etc",
+                #   "lib", "lib64" 在块数据里的起始位置。多加一次 nameoff0
+                #   会读到越界 → 名字变空 → 递归进自己 → 无限循环。
+                if noff < nameoff0 or noff >= nxt:
+                    continue
+                nm = chunk[noff:nxt].decode('utf-8', 'replace')
+                # 切进 dirent 数组或填充区时会切出带 NUL / 控制字符的"名字"，
+                # 那不是文件名：宁可少几项，也不要往结果里掺脏数据。
+                if not nm or any(c < ' ' or c == '\x7f' for c in nm):
+                    continue
+                out.append((nm, enid, ftype))
         return out
 
     # ---- 文件数据 ----
@@ -242,10 +273,9 @@ class Erofs:
         if nid in _seen:          # 防环（硬链接/异常镜像都可能造成环）
             return
         _seen.add(nid)
-        try:
-            entries = self.listdir(nid)
-        except Exception:
-            return
+        # listdir 自己已经兜底并把原因记进 self.errors，
+        # 这里不再包一层 try —— 免得异常在这儿被吃掉、errors 里却什么都没有。
+        entries = self.listdir(nid)
         for nm, enid, ftype in entries:
             if nm in ('.', '..'):
                 continue
@@ -255,6 +285,21 @@ class Erofs:
                 yield from self.walk(enid, p, _seen)
             else:
                 yield ('f', p, enid)
+
+
+def report_skips(fs):
+    """把被迫跳过的目录报出来。
+
+    没有就一声不吭；有就必须说清楚 —— 静默丢项是这个工具之前最大的问题：
+    它给出的是**缺项的列表**，而调用方会拿它当完整结果用。
+    """
+    if not fs.errors:
+        return
+    print('\n⚠ 有 %d 个目录被跳过，结果可能不完整:' % len(fs.errors))
+    for nid, why in fs.errors[:20]:
+        print('   nid=%d  %s' % (nid, why))
+    if len(fs.errors) > 20:
+        print('   ... 还有 %d 个' % (len(fs.errors) - 20))
 
 
 def main():
@@ -275,11 +320,13 @@ def main():
             if flt and flt.lower() not in p.lower():
                 continue
             print('%s %s' % ('[D]' if kind == 'd' else '   ', p))
+        report_skips(fs)
     elif cmd == 'find':
         key = sys.argv[3].lower()
         for kind, p, nid in fs.walk():
             if key in p.lower():
                 print('%s %s' % ('[D]' if kind == 'd' else '   ', p))
+        report_skips(fs)
     elif cmd == 'cat':
         target = sys.argv[3]
         for kind, p, nid in fs.walk():
@@ -289,9 +336,12 @@ def main():
                     data = fs.read_file(nid, size)
                 except Exception as e:
                     print('读取失败: %s' % e)
+                    report_skips(fs)
                     return
                 sys.stdout.write(data.decode('utf-8', 'replace'))
+                report_skips(fs)
                 return
+        report_skips(fs)
         print('找不到: %s' % target)
 
 
