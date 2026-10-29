@@ -1037,17 +1037,39 @@ xc_sensor_coverage() {
 xc_sensor_strip_prefix() {
 	_v="$1"
 	[ -n "$_v" ] || return 0
-	# 去掉模组厂前缀：只在"下划线前那截明显是厂牌"时才切
-	case "$_v" in
-		semco_*|primax_*|sunny_*|ofilm_*|liteon_*|qtech_*|truly_*|camera_*|sensor_*)
-			_v="${_v#*_}"
-			;;
-	esac
-	# 去掉厂牌前缀（Sony_imx363_I / Samsung_s5k3m3_I / OV_ov5675_I），末尾 _I/_M 是批次或封装后缀。
-	case "$_v" in
-		[Ss]ony_*|[Ss]amsung_*|[Oo][Vv]_*|[Oo]mnivision_*|[Gg]alaxycore_*|[Ss]mart[Ss]ens_*|[Hh]ynix_*|[Aa]ptina_*|[Tt]oshiba_*|[Ss]tl_*)
-			_v="${_v#*_}"
-			;;
+	# 去掉模组厂前缀：只在"下划线前那截明显是厂牌"时才切。
+	# 循环剥是因为名字可能叠了好几层（vili_sunny_s5khm2_wide），一轮只剥一层。
+	_round=0
+	while [ "$_round" -lt 4 ]; do
+		_round=$((_round + 1))
+		_before="$_v"
+		case "$_v" in
+			semco_*|primax_*|sunny_*|ofilm_*|liteon_*|qtech_*|truly_*|camera_*|sensor_*)
+				_v="${_v#*_}"
+				;;
+		esac
+		# 厂牌前缀（Sony_imx363_I / Samsung_s5k3m3_I / OV_ov5675_I）
+		case "$_v" in
+			[Ss]ony_*|[Ss]amsung_*|[Oo][Vv]_*|[Oo]mnivision_*|[Gg]alaxycore_*|[Ss]mart[Ss]ens_*|[Hh]ynix_*|[Aa]ptina_*|[Tt]oshiba_*|[Ss]tl_*)
+				_v="${_v#*_}"
+				;;
+		esac
+		[ "$_v" = "$_before" ] && break
+	done
+	# 机型代号前缀（vili_sunny_s5khm2_wide → sunny_s5khm2_wide）。
+	# 代号动态取，写死只对一台机器有效；取不到就跳过这一层。
+	_dev="$(xc_device_code 2>/dev/null)"
+	if [ -n "$_dev" ]; then
+		case "$_v" in
+			"$_dev"_*) _v="${_v#"$_dev"_}" ;;
+		esac
+	fi
+	# 末尾角色词（_wide/_ultra/_macro/_front…）是这颗 sensor 在本机上的用途，不属于型号；
+	# 同一颗 sensor 在不同机型角色还可能不同，留着会让查表全空。
+	_sfx="$(printf '%s' "${_v##*_}" | tr 'A-Z' 'a-z')"
+	case "$_sfx" in
+		wide|ultra|macro|front|rear|tele|main|depth|mono|aux|wideangle|telephoto|superwide)
+			_v="${_v%_*}" ;;
 	esac
 	# 末尾的 _I / _M 之类是批次或封装后缀，同样不属于型号。
 	# 只剥「下划线 + 单个字母」这种形态，避免把 s5k3m3sn03 这类正常型号砍掉。
@@ -1701,13 +1723,38 @@ xc_morpho_cam_ids() {
 }
 xc_sensor_lookup() {
 	# 输出整行（型号|规格|角色），查不到则输出空
+	#
+	# 查表前先逐层剥前缀试一遍：tuning 表名可能带机型代号与模组厂
+	# （vili_sunny_s5khm2_wide → vili_sunny_s5khm2 → sunny_s5khm2 → s5khm2），
+	# 段数由厂商定，写死剥几层只对一台机器有效。
+	# 每层先精确匹配，再退一步做「表里型号是查询串前缀」的匹配
+	# （s5k5e9yx04 → S5K5E9，取最长命中，避免 ov16a1 抢在 ov16a1q 前）。
 	_f="${MODDIR:-.}/config/sensors.list"
 	[ -f "$_f" ] || return 1
-	awk -F'|' -v m="$1" '
-		/^[[:space:]]*#/ { next }
-		NF < 2 { next }
-		tolower($1) == tolower(m) { print; exit }
-	' "$_f" 2>/dev/null
+	_try="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+	_i=0
+	while [ -n "$_try" ]; do
+		_r="$(awk -F'|' -v m="$_try" '
+			/^[[:space:]]*#/ { next }
+			NF < 2 { next }
+			tolower($1) == m { print; exit }
+		' "$_f" 2>/dev/null)"
+		[ -n "$_r" ] && { printf '%s' "$_r"; return 0; }
+		_r="$(awk -F'|' -v m="$_try" '
+			/^[[:space:]]*#/ { next }
+			NF < 2 { next }
+			{ k = tolower($1); if (length(k) >= 5 && index(m, k) == 1 && length(k) > bl) { bl = length(k); out = $0 } }
+			END { if (out != "") print out }
+		' "$_f" 2>/dev/null)"
+		[ -n "$_r" ] && { printf '%s' "$_r"; return 0; }
+		_i=$((_i + 1))
+		[ "$_i" -ge 4 ] && break
+		case "$_try" in
+			*_*) _try="${_try#*_}" ;;
+			*) break ;;
+		esac
+	done
+	return 0
 }
 
 # sensor 型号 -> 规格说明（查不到输出空）

@@ -11,6 +11,13 @@
 # 相机场景 thermal 配置，4000 = +4 度，55000 = 上限 55 度，没有就自动跳过
 thermal-raise|/vendor/etc|thermal-engine-*camera*.conf|4000|55000
 thermal-raise|/odm/etc|thermal-engine-*camera*.conf|4000|55000
+# HyperOS 机型把相机专用配置直接叫 thermal-camera.conf / thermal-india-camera.conf，
+# 前缀是 thermal- 而不是 thermal-engine-，上面两条匹配不到，得单独来一次。
+# 实测 vili（小米 11T Pro，HyperOS OS1.0.20.0，2026-10-29 拆固件）就是这套命名，
+# 且它没有 thermal-engine-*camera*.conf，所以不加这两行就只能退回改全局那份。
+# 与上面重复命中同一文件不会叠加：xc_thermal_plan 按文件记账，一轮只按最大抬高量改一次。
+thermal-raise|/vendor/etc|thermal-*camera*.conf|4000|55000
+thermal-raise|/odm/etc|thermal-*camera*.conf|4000|55000
 # 没拆出相机专属配置的机型退回全局那套，影响面更大
 thermal-raise|/vendor/etc|thermal-engine*.conf|4000|55000
 thermal-raise|/odm/etc|thermal-engine*.conf|4000|55000

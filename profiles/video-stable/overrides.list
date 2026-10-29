@@ -11,6 +11,13 @@
 # 相机场景专属配置优先，6000 = +6 度，上限 55 度
 thermal-raise|/vendor/etc|thermal-engine-*camera*.conf|6000|55000
 thermal-raise|/odm/etc|thermal-engine-*camera*.conf|6000|55000
+# HyperOS 机型叫 thermal-camera.conf / thermal-india-camera.conf，不带 engine- 前缀，
+# 上面两条匹配不到（实测 vili 就是这套命名），单独补一次；重复命中同一文件不叠加。
+thermal-raise|/vendor/etc|thermal-*camera*.conf|6000|55000
+thermal-raise|/odm/etc|thermal-*camera*.conf|6000|55000
+# 录像场景单独的配置（vili 上是 thermal-video.conf，不含 camera 字样，上面两条匹配不到）
+thermal-raise|/vendor/etc|thermal-video*.conf|6000|55000
+thermal-raise|/odm/etc|thermal-video*.conf|6000|55000
 # 没拆出相机专属配置的机型退回全局那套，影响面更大
 thermal-raise|/vendor/etc|thermal-engine*.conf|6000|55000
 thermal-raise|/odm/etc|thermal-engine*.conf|6000|55000
