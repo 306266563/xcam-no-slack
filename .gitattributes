@@ -1,0 +1,6 @@
+# 行尾统一为 LF。
+#
+# 本模块的 shell 脚本要在 Android 上执行，CRLF 会让 sh 报语法错误；
+# PowerShell 读 LF 脚本没有问题（本机门禁一直这么跑）。
+# 这条规则优先级高于 core.autocrlf，检出时不再把 LF 换成 CRLF。
+* text=auto eol=lf
