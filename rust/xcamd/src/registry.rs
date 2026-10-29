@@ -398,7 +398,7 @@ mod tests {
     /// shell 与 Rust 两个注册表必须一致。
     ///
     /// 为什么需要这条：模块有两份机型注册表 ——
-    ///   · Rust：本文件（默认 USE_RUST_CORE=false，不生效）
+    ///   · Rust：本文件（未接进调用链，模块运行不依赖）
     ///   · shell：system/bin/xcam_common.sh 的 xc_device_registry()
     /// 两者曾经漂移过（shell 缺 12S 系列、Rust 缺 davinciin），
     /// 导致同一台机器在两个实现下识别结果不同。这条测试防止再次发生。

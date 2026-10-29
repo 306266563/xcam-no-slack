@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.1.8 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.2.2 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ---
 
@@ -509,6 +509,8 @@ HAL 自读的运行时配置，系统里本来不存在，用 `prop-if-exists` �
 ### 三个档位怎么选
 
 完整说明写在 `run/applied.conf` 顶部，打开文件就能看到。
+下表只列三个主档；另有 6 个专用档位（快门提速 / 夜景多帧 / 录像稳定 /
+线程优先级 / 降频阈值 / 联发科取景参数），见下面「内置档位」。
 
 | 档位 | 定位 | 风险 |
 |---|---|---|
@@ -531,6 +533,12 @@ xcamctl apply soc-qcom-845      # 换成本机世代
 | `perf-camera` | 进取档：相机管线性能与多帧组合 |
 | `platform-qcom` / `platform-mtk` | 按相机厂商分层 |
 | `soc-qcom-*` / `soc-mtk-*` | 按芯片世代分层（10 个高通世代 + 6 个 MTK 世代） |
+| `fast-camera` | 快门就绪提速：关 HAL 启动期日志与调试缓冲，缩短快门键变灰的等待 |
+| `night-multiframe` | 实验档：改厂商低光算法的多帧帧数与降噪，效果以实拍 A/B 为准 |
+| `video-stable` | 录像档：相机场景降频点抬到 +6 度，长视频不撞温控 |
+| `perf-thread` | 抬高相机 HAL 合成线程优先级，减小帧间隔抖动 |
+| `perf-thermal` | 抬高相机场景 CPU 降频阈值（+4 度），多帧合成不掉帧 |
+| `mtk-liveview` | 联发科诊断档：取景框叠加 ISO/曝光/增益实时数值 |
 | `device-*` | 机型专属（MIX 2S / K40 / Note 11T Pro / 小米 15 等） |
 | `_base-qcom` / `safe-defaults` | 基底与最小安全集 |
 
@@ -625,7 +633,6 @@ xcam_no_slack/
 │   ├── bin/                    xcamctl / xcam-iso / xcam-night / xcam-libs
 │   │                           / xcam-fw / xcam-scan / xcam-overlay / xcamweb
 │   │                           / xcam_common.sh（公共函数）/ xcam_apply.sh（配置应用器）
-│   │                           / webui/（网页界面）/ xcamd（Rust 核心，可选，需自编译）
 │   └── etc/profile.d/xcam.sh   把命令加入 PATH
 ├── local/                      放自己的文件（换库源文件等）
 ├── run/                        运行时状态、备份、日志
@@ -649,6 +656,10 @@ xcam_no_slack/
 | `LEICA.md` | 徕卡模式与影像技术拆解 |
 | `CHANGELOG.md` | 完整更新日志 |
 | `CODE-STYLE.txt` | 代码风格约定 |
+| `STATE.md` | 项目当前进度与交接说明 |
+| `TODO.md` | 还没做的事 |
+| `ANALYSIS.md` | 库文件与竞品相机分析 |
+| `PRD-*.md` | 各版本的问题清单与开发计划 |
 
 三个配置文件的分工：
 
@@ -718,7 +729,7 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 逐条明细与原
 .\test\verify-zip.ps1       # 包结构与默认安全性断言
 ```
 
-`build.ps1` 在打包前自动跑 22 道门禁（并行执行，本机实测约 640 秒），任何一道
+`build.ps1` 在打包前自动跑 22 道门禁（并行执行，本机实测 640~870 秒，机器负载影响大），任何一道
 不过就中止打包。每道门禁的由来写在 `test/run-gates.ps1` 里，逐条对着真实事故。
 日常改完想快一点可以用 `pwsh -File test/run-gates.ps1 -Fast`，只跑核心门约 15 秒；
 出包一律走完整模式。
@@ -728,8 +739,10 @@ cat /data/adb/modules/xcam_no_slack/run/applied_props.txt   # 逐条明细与原
 
 验证包（`dist/诊断包/统一验证.zip`）是门禁内部产物，不发给用户刷。
 
-Rust 核心（`rust/xcamd/`，可选加速层，默认 `USE_RUST_CORE=false`）负责机型识别、
-指纹、档位解析、备份索引，零第三方依赖，只用 `std`。
+Rust 核心（`rust/xcamd/`）是并行的参考实现，负责机型识别、指纹、档位解析、备份
+索引，零第三方依赖，只用 `std`。**模块运行不依赖它**：没有开关、代码里也没有调用
+点，所以从 v1.2.2 起不再把二进制打进包里——源码留在 `rust/`，想自己编用
+`rust/build-android.ps1`。
 
 ---
 
@@ -746,6 +759,25 @@ Rust 核心（`rust/xcamd/`，可选加速层，默认 `USE_RUST_CORE=false`）�
 ## 十六、更新日志
 
 完整更新日志见 [`CHANGELOG.md`](project-docs/CHANGELOG.md)。
+
+### v1.2.2
+
+- `system/bin/xcamd`（384,200 字节）不再打包：它是 Rust 并行参考实现，从未接进模块
+  调用链，包体因此从 411 KB 降到 215 KB
+- `run/applied.conf` 的注释重写：四个专用档位按用途分组，每个键配中文名与白话说明
+
+### v1.2.1
+
+- 修复 `action.sh` 在真机上报 `sh: bad number`，以及 `xcamctl status` 的冲突检测误报
+- 新增 `xcamctl morpho`（看本机低光帧数与降噪）、`xcamctl diff`（对比模块到底改了什么）
+
+### v1.2.0
+
+- 清掉三样被误当成功能的东西：`system/bin/webui/`、`xcamweb` 的五个 CGI 接口、
+  `USE_RUST_CORE` 空开关
+- `ENABLE_AUTO_CHECK` 从空开关改成真生效；`config/xcam.conf` 重写，每个开关写明
+  好处、代价、什么时候生效
+- 两份 README 合并成一份
 
 ### v1.1.3
 

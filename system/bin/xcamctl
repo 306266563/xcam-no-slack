@@ -58,6 +58,8 @@ cat <<'EOF'
     xcamctl sensor [list|set|clear]
                                    手工指定 sensor 型号（平台不暴露型号时用）
     xcamctl tuning                MTK tuning 参数表体检：在不在、多大、OTA 动过没有
+    xcamctl morpho                本机 Morpho 低光配置的真实参数（每个 camera/ISO 的帧数与降噪）
+    xcamctl diff [时间戳]   对比模块改动前后的实际差异
     xcamctl boot [次数]           相机冷启动耗时测量（建议 3 次取中位数，优化前后对比用）
     xcamctl pipeline [功能]       相机处理管线算法清单（多帧/降噪/夜景/解析力…，只读）
     xcamctl vignette [check <图>]
@@ -101,7 +103,7 @@ xc_cmd_status() {
 	if [ -n "$_camv" ]; then
 		printf '相机App    : %s  版本 %s\n' "${_camv%%|*}" "$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
 	else
-		printf '相机App    : ❌ 未找到系统相机（这本身是个问题，先跑 xcamctl check）\n'
+		printf '相机App    : 未找到（装了第三方相机属正常，不影响属性注入）\n'
 	fi
 	printf 'sensor     : %s\n' "$(xc_sensor_guess)"
 	# Camera2 能力：对 MTK 机型尤其关键 —— 它决定 GCam 这条路走不走得通
@@ -150,7 +152,9 @@ xc_cmd_status() {
 		printf '分区可写性 : 未找到相机配置目录\n'
 	fi
 	# 冲突检测：只统计需要用户注意的（其他相机模块 / 被第三方改动的属性）
-	_cfn="$(xc_detect_conflicts | grep -cE '^(module|prop)\|' 2>/dev/null)"
+	# 用 awk 按字段判类型：POSIX ERE 里 `\|` 是未定义行为，
+	# toybox grep 与 GNU grep 解释不同，实测会把 pkg 行也算进去。
+	_cfn="$(xc_detect_conflicts | awk -F'|' '$1=="module"||$1=="prop"{n++} END{print n+0}' 2>/dev/null)"
 	# 叠加层状态：只读分区机型上这是唯一能改配置文件的方式
 	_ovs="$(xc_overlay_state)"
 	case "$_ovs" in
@@ -247,7 +251,7 @@ xc_cmd_sig() {
 		printf '  版本号 : %s\n' "${_cr#*|}"
 		printf '  （版本来自 dumpsys package；dumpsys 不可用时显示"未知"而不是编一个）\n'
 	else
-		printf '\n相机 App\n  ❌ 未找到系统相机包 —— 这本身是一个需要先解决的问题\n'
+		printf '\n相机 App\n  未找到系统相机包 —— 用 GCam 等第三方相机属正常；属性注入不依赖它\n'
 	fi
 
 	printf '\n与上次记录对比\n'
@@ -861,13 +865,10 @@ xc_cmd_check() {
 
 	# --- 冲突检测：与其他相机模块/组件是否打架 ----------------------------
 	printf '\n第 3.3 步：冲突检测\n'
+	# 用 while read 而非 for $(...)：for 会按空格分词，
+	# 描述里带空格的行会被拆断，导致 _type 判错。
 	_cf=0
-	set -f
-	for _row in $(xc_detect_conflicts); do
-		_type="${_row%%|*}"
-		_rest="${_row#*|}"
-		_obj="${_rest%%|*}"
-		_desc="${_rest#*|}"
+	while IFS='|' read -r _type _obj _desc; do
 		case "$_type" in
 			module)
 				printf '  ⚠ 其他相机相关模块: %s\n' "$_obj"
@@ -884,8 +885,9 @@ xc_cmd_check() {
 				_cf=$((_cf + 1))
 				;;
 		esac
-	done
-	set +f
+	done <<XEOCF
+$(xc_detect_conflicts)
+XEOCF
 	if [ "$_cf" -eq 0 ]; then
 		printf '  ✅ 未发现会与本模块争抢相机链的模块\n'
 	else
@@ -996,6 +998,13 @@ xc_cmd_check() {
 			printf '      c) 高像素模式慎用：九合一机型开全像素会因单像素进光量下降\n'
 			printf '         而让暗光噪点明显变差（这是物理规律，不是算法能补的）\n'
 			printf '      d) 跑 `xcamctl gcam` 看 Camera2/RAW 能力，决定 GCam 值不值得试\n'
+			printf '    · 那该开哪个档（模块能帮你的部分）：\n'
+			if [ "$(xc_platform)" = mtk ]; then
+				printf '      - mtk-liveview：取景框上叠 ISO/曝光/增益，肉眼确认参数\n'
+				printf '        （代价是取景会变卡）\n'
+			fi
+			printf '      - night-multiframe / fast-camera / video-stable 别开：\n'
+			printf '        它们改 CamX 参数表，本机改不了，开了纯空转\n'
 			;;
 		*)
 			printf '  → 平台未识别：模块只会应用通用安全项，不做任何针对性改动。\n'
@@ -1844,6 +1853,188 @@ xc_tuning_info() {
 	printf '      大小 %s 字节（%s KB）  修改时间 %s  %s\n' "$_tsz" "$_tkb" "${_tmt:-未知}" "$_tfmt"
 }
 
+# morpho —— 只读打印本机 Morpho 低光配置的真实参数。
+# 为什么要有这条：night-multiframe 档位里的数值来自机型表，注释里也写着
+# 「所有数值都没在真机上验证过」。用户看不到原厂长什么样，就没法判断改得对不对。
+# 本命令不写任何文件，只把每个 camera id、每个 ISO 档的帧数/降噪/锐化摊开。
+xc_cmd_diff() {
+	# xc_cmd_diff [时间戳] —— 对比模块改动前后的实际差异
+	#   文件：run/backup/<时间戳>/root/<原路径>（xc_backup_file 的镜像树）
+	#   属性：run/applied_props.txt 记的是"改动前的原值"（空值表示原本不存在）
+	# 不给时间戳就用最新一份备份。只读，不改任何东西。
+	_broot="${MODDIR:-.}/run/backup"
+	_dts="$1"
+	if [ -z "$_dts" ]; then
+		_dts="$(ls -1dt "$_broot"/*/ 2>/dev/null | head -n 1)"
+		_dts="${_dts%/}"
+		_dts="${_dts##*/}"
+	fi
+	if [ -z "$_dts" ]; then
+		printf '  还没有备份记录 —— 先跑一次 xcamctl apply 才会生成。\n'
+		return 1
+	fi
+	_bdir="$_broot/$_dts"
+	if [ ! -d "$_bdir" ]; then
+		printf '  找不到这份备份: %s\n' "$_dts"
+		printf '  现有的: '
+		ls -1dt "$_broot"/*/ 2>/dev/null | while IFS= read -r _d; do
+			_d="${_d%/}"; printf '%s ' "${_d##*/}"
+		done
+		printf '\n'
+		return 1
+	fi
+
+	printf '\n=== 模块改动对比 ===\n'
+	printf '备份时间 : %s\n' "$_dts"
+
+	# ---- 属性 ----
+	_ap=""
+	if [ -f "$MODDIR/run/applied_props.txt" ]; then _ap="$MODDIR/run/applied_props.txt"
+	elif [ -f "${MODDIR:-.}/run/applied_props.txt" ]; then _ap="${MODDIR:-.}/run/applied_props.txt"
+	fi
+	_pn=0
+	if [ -n "$_ap" ]; then
+		_ptmp="${MODDIR:-.}/run/.diffprops.$$"
+		grep -v '^[[:space:]]*$' "$_ap" > "$_ptmp" 2>/dev/null
+		printf '\n属性（记录的原值 → 现在的值）\n'
+		while IFS= read -r _ln; do
+			case "$_ln" in
+				'#'*) continue ;;
+			esac
+			_pk="${_ln%%=*}"
+			_pold="${_ln#*=}"
+			[ -n "$_pk" ] || continue
+			_pnow="$(getprop "$_pk" 2>/dev/null)"
+			[ -n "$_pold" ] || _pold="（原本不存在）"
+			[ -n "$_pnow" ] || _pnow="（现在不存在）"
+			if [ "$_pold" = "$_pnow" ]; then
+				printf '  · %s = %s（未变）\n' "$_pk" "$_pnow"
+			else
+				printf '  × %s\n      %s  →  %s\n' "$_pk" "$_pold" "$_pnow"
+				_pn=$((_pn + 1))
+			fi
+		done < "$_ptmp"
+		rm -f "$_ptmp" 2>/dev/null
+		if [ "$_pn" -eq 0 ]; then
+			printf '  （没有变化）\n'
+		fi
+	else
+		printf '\n属性：没有记录（run/applied_props.txt 不存在）\n'
+	fi
+
+	# ---- 文件 ----
+	printf '\n文件（备份 vs 现在）\n'
+	if [ ! -d "$_bdir/root" ]; then
+		printf '  这份备份里没有文件记录。\n'
+		printf '\n共 0 个文件有差异\n'
+		return 0
+	fi
+	_flist="${MODDIR:-.}/run/.difffiles.$$"
+	find "$_bdir/root" -type f > "$_flist" 2>/dev/null
+	_fn=0
+	_fc=0
+	while IFS= read -r _bk; do
+		[ -n "$_bk" ] || continue
+		_fn=$((_fn + 1))
+		_cur="${_bk#$_bdir/root}"
+		printf '\n  %s\n' "$_cur"
+		if [ ! -f "$_cur" ]; then
+			printf '    （原文件已不存在）\n'
+			_fc=$((_fc + 1))
+			continue
+		fi
+		_dl="${MODDIR:-.}/run/.diff.$$"
+		diff "$_bk" "$_cur" > "$_dl" 2>/dev/null
+		_dn=0
+		while IFS= read -r _ln; do
+			case "$_ln" in
+				'<'*) printf '    - %s\n' "${_ln#< }"; _dn=$((_dn + 1)) ;;
+				'>'*) printf '    + %s\n' "${_ln#> }"; _dn=$((_dn + 1)) ;;
+			esac
+		done < "$_dl"
+		rm -f "$_dl" 2>/dev/null
+		if [ "$_dn" -eq 0 ]; then
+			printf '    （未变）\n'
+		else
+			_fc=$((_fc + 1))
+		fi
+	done < "$_flist"
+	rm -f "$_flist" 2>/dev/null
+
+	printf '\n共 %s 个文件有差异（备份里记了 %s 个）\n' "$_fc" "$_fn"
+	printf '要还原全部改动：xcamctl rollback\n'
+}
+
+xc_cmd_morpho() {
+	printf '\nMorpho 低光配置（只读，不改任何东西）\n\n'
+	_files="$(xc_morpho_find_all 2>/dev/null)"
+	if [ -z "$_files" ]; then
+		printf '  本机没有 Morpho 低光配置（morpho_lowlight*.xml）。\n'
+		printf '  · 联发科机型走 mtkcam / Imagiq，不用 Morpho —— 这是正常的\n'
+		printf '  · 或厂商换了别的低光方案\n'
+		printf '  → 本命令对本机没有适用对象，不需要也不应该做任何改动。\n\n'
+		return 0
+	fi
+	_dev="$(xc_device_code 2>/dev/null)"
+	printf '  本机机型段: %s\n' "${_dev:-未识别（xc_device_code 读不到，下面显示全部机型段）}"
+	printf '\n'
+	printf '  帧 = 多帧合成张数（原厂 1 就是单帧直出）\n'
+	printf '  亮/彩降噪 = 等级，越大越狠；锐化 = 0 表示 morpho 不做锐化，全靠 ISP 默认\n'
+	printf '  亮噪点 = spike_noise_level\n\n'
+	printf '%s\n' "$_files" | while IFS= read -r _f; do
+		[ -f "$_f" ] || continue
+		printf '  %s\n' "$_f"
+		awk -v want="$_dev" '
+function attr(s, re,   v) {
+    if (!match(s, re)) return ""
+    v = substr(s, RSTART, RLENGTH)
+    sub(/^[^"]*"/, "", v)
+    sub(/".*$/, "", v)
+    return v
+}
+BEGIN {
+    n = split("mergenumber y_nr_level c_nr_level y_nr_times c_nr_times sharpness spike_noise_level", tags, " ")
+    cam = ""; skip = 0
+}
+match($0, /<device name=/) {
+    dev = attr($0, "name=\"[^\"]*\"")
+    if (want != "" && dev != want) {
+        skip = 1
+    } else {
+        skip = 0
+        printf "    device %s\n", dev
+    }
+    next
+}
+skip { next }
+match($0, /<camera id=/) { cam = attr($0, "id=\"[^\"]*\""); next }
+match($0, /<iso value=/) { iso = attr($0, "value=\"[^\"]*\""); next }
+{
+    for (i = 1; i <= n; i++) {
+        t = tags[i]
+        if (match($0, "<" t ">[^<]*</" t ">")) {
+            v = substr($0, RSTART, RLENGTH)
+            gsub("</?" t ">", "", v)
+            val[t] = v
+        }
+    }
+    if (match($0, /<\/iso>/)) {
+        printf "    camera %-2s  ISO %-6s  帧=%-2s 亮降噪=%-2s 彩降噪=%-2s 锐化=%-4s 亮噪点=%s\n", \
+            cam, iso, val["mergenumber"], val["y_nr_level"], val["c_nr_level"], val["sharpness"], val["spike_noise_level"]
+        split("", val)
+    }
+}
+' "$_f"
+		printf '\n'
+	done
+	printf '  对照 night-multiframe 档位要做的事：\n'
+	printf '    主摄/超广角 帧→2、亮降噪→3、锐化→40、亮噪点→8\n'
+	printf '    长焦        帧→2、亮降噪→3、锐化→25、亮噪点→8\n'
+	printf '    前置        帧→2、亮噪点→8（不动降噪与锐化）\n'
+	printf '  只抬高不降低：原厂已经不低于目标的标签不会被改。\n'
+	printf '  想自己定数值: xcamctl night-tune apply <帧数> <降噪> [范围] [锐化] [亮噪点]\n\n'
+}
+
 xc_cmd_tuning() {
 	printf '\nMTK tuning 参数表体检（只读，不改任何文件）\n\n'
 	_tn_n=0
@@ -2169,6 +2360,8 @@ main() {
 		cams)     xc_cmd_cams ;;
 		sensor)   xc_cmd_sensor "$1" "$2" "$3" ;;
 		tuning)   xc_cmd_tuning ;;
+		morpho)   xc_cmd_morpho ;;
+		diff)     xc_cmd_diff "$@" ;;
 		apk-keys) xc_cmd_keys ;;
 		pipeline) xc_cmd_pipeline "$1" ;;
 		vignette) xc_cmd_vignette "$1" "$2" ;;

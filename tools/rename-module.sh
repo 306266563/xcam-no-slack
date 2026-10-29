@@ -29,7 +29,7 @@ echo "显示名: $OLD_NAME -> $NEW_NAME"
 echo ""
 
 # 要处理的文件：自动扫描，不写死清单。
-# 写死清单漏过 9 个文件（rust 源码、webui、docs），所以改成扫描所有
+# 写死清单曾漏过 9 个文件（rust 源码、docs 等），所以改成扫描所有
 # 可能含名字的文本文件，排除构建产物与工具自身。
 SELF="$(basename "$0")"
 _find_files() {

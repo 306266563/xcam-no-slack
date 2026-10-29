@@ -12,3 +12,6 @@ local/
 *.bak
 # 文件工具写盘时留下的空锁文件
 .dsh-ops-update-*.lock
+# Python 缓存
+__pycache__/
+*.pyc

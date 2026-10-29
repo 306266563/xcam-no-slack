@@ -97,24 +97,13 @@ foreach ($item in $Include) {
 	Write-Host "  + $item"
 }
 
-# ---- 部署 Rust 核心二进制（如果已交叉编译）-------------------------------
-# 二进制不入源码库（.gitignore 里排除了 rust/），而是打包时从 rust/out 取。
-# 没有它模块照样能用 —— xcamweb 会自动回退到 shell 实现。
-$rustBin = Join-Path $Root 'rust\out\xcamd-aarch64-linux-android'
-$modBinDir = Join-Path $Stage 'system\bin'
-if (Test-Path $rustBin) {
-	if (-not (Test-Path $modBinDir)) { New-Item -ItemType Directory -Path $modBinDir -Force | Out-Null }
-	Copy-Item $rustBin (Join-Path $modBinDir 'xcamd') -Force
-	$kb = [math]::Round((Get-Item $rustBin).Length / 1KB, 1)
-	Write-Host "  + system/bin/xcamd  (Rust 核心, arm64, $kb KB)" -ForegroundColor Green
-} else {
-	Write-Host "  - 未找到 rust/out/xcamd-aarch64-linux-android，跳过 Rust 核心" -ForegroundColor DarkYellow
-	Write-Host "    （模块仍可用，xcamweb 会回退到 shell 实现）" -ForegroundColor DarkGray
-	Write-Host "    需要时先执行: pwsh -File rust/fetch-ndk.ps1 再 pwsh -File rust/build-android.ps1" -ForegroundColor DarkGray
-	# 源码树里若残留旧的 xcamd，不能带进包：架构不对会误导用户
-	$stale = Join-Path $modBinDir 'xcamd'
-	if (Test-Path $stale) { Remove-Item $stale -Force }
-}
+# ---- Rust 核心二进制：不打包 ----------------------------------------------
+# rust/xcamd 是并行的参考实现，没有接进模块调用链（system/bin/*.sh、service.sh、
+# action.sh 里零引用），打包它只是白占 384 KB。源码留在 rust/，想自己编用
+# rust/build-android.ps1。源码树里若残留旧的 xcamd 同样不能带进包：架构不
+# 对会误导用户。
+$stale = Join-Path (Join-Path $Stage 'system\bin') 'xcamd'
+if (Test-Path $stale) { Remove-Item $stale -Force }
 
 # ---- 剔除不该入包的东西 --------------------------------------------------
 $StripNames = @('.git', '.gitignore', '__pycache__', '.DS_Store', 'Thumbs.db')

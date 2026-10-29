@@ -352,12 +352,12 @@ if [ -f "$_demo" ]; then
 		bad "增强档状态位不在同一列（$_scols 种位置）"
 		printf '%s\n' "$_mtk_out" | grep '〔' | while IFS= read -r _l; do printf '         %s\n' "$_l"; done
 	fi
-	# 六项都要在
+	# 七项都要在（少一项就是管理器里少一行开关，用户会以为没这功能）
 	_n_sw="$(printf '%s\n' "$_mtk_out" | grep -c '〔')"
-	if [ "$_n_sw" -ge 6 ]; then
-		ok "增强档六项都列出（$_n_sw 项）"
+	if [ "$_n_sw" -ge 7 ]; then
+		ok "增强档七项都列出（$_n_sw 项）"
 	else
-		bad "增强档只列出 $_n_sw 项（应为 6）"
+		bad "增强档只列出 $_n_sw 项（应为 7）"
 	fi
 
 	# 下一步指引不能丢
@@ -372,7 +372,7 @@ fi
 
 # 说明必须落在 xcam.conf 里，且讲清好处与副作用
 _conf="$SRC/config/xcam.conf"
-for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA; do
+for _k in ENABLE_FAST_CAMERA ENABLE_PERF_THREAD ENABLE_PERF_THERMAL ENABLE_MTK_LIVEVIEW ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_CAMERA ENABLE_VIDEO_STABLE; do
 	if grep -qE "^$_k=false" "$_conf" 2>/dev/null; then
 		ok "$_k 在 xcam.conf 里且默认关"
 	else

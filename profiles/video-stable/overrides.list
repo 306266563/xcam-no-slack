@@ -9,8 +9,8 @@
 
 # ---------- 降频点 ----------
 # 相机场景专属配置优先，6000 = +6 度，上限 55 度
-thermal-raise|/vendor/etc|thermal-engine-camera*.conf|6000|55000
-thermal-raise|/odm/etc|thermal-engine-camera*.conf|6000|55000
+thermal-raise|/vendor/etc|thermal-engine-*camera*.conf|6000|55000
+thermal-raise|/odm/etc|thermal-engine-*camera*.conf|6000|55000
 # 没拆出相机专属配置的机型退回全局那套，影响面更大
 thermal-raise|/vendor/etc|thermal-engine*.conf|6000|55000
 thermal-raise|/odm/etc|thermal-engine*.conf|6000|55000

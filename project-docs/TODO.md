@@ -57,11 +57,14 @@ v1.0.2 待办（v1.0.1 收尾时留）
    更不等于键无效。`camxoverridesettings.txt` 本体（最权威的键名来源）不在 dumpstate
    里，还得从真机或固件包读。
 
-   还差的一步：拿 Xiaomi 15 的 `camxoverridesettings.txt`，与 polaris 那份做键名
-   差集。取法二选一，键名层面等价：
+   2026-10-28 已补齐：dada 那份 `camxoverridesettings.txt` 拿到手了（287 键原厂配置，
+   原文照录进 KEYS.md 五、5.7），`profiles/device-dada/overrides.list` 已按实测补上
+   13 条日志文件键。取法二选一，键名层面等价：
      · 真机：`adb shell "su -c cat /vendor/etc/camera/camxoverridesettings.txt"`
      · 固件：`tools/lpunpack.py` 拆 `super.img` → `tools/erofs.py` 读 vendor 分区
-   「改了有没有效果」只能真机验证，与键名存在性是两件事。
+   键名层面的事到此为止。「改了有没有效果」只能真机验证，与键名存在性是两件事——
+   这项剩的是量化（dada 机主跑 `xcamctl boot 3` 记基线 → `xcamctl apply device-dada` → 再测），
+   明细见 STATE.md 九、待办第 1 条。
 
 2. qcom-3a-dump 档位（可选，优先级低）
 

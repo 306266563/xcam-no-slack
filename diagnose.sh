@@ -83,7 +83,7 @@ echo "--- 4. 执行权限（装了但没反应时最常见的原因）---"
 for f in customize.sh service.sh uninstall.sh action.sh diagnose.sh \
          system/bin/xcamctl system/bin/xcam-iso system/bin/xcam-night \
          system/bin/xcam-libs system/bin/xcam-fw system/bin/xcam-scan \
-         system/bin/xcam-overlay system/bin/xcamd; do
+         system/bin/xcam-overlay; do
 	p="$MODDIR/$f"
 	[ -e "$p" ] || continue
 	if [ -x "$p" ]; then

@@ -9,8 +9,8 @@
 
 # ---------- 降频点 ----------
 # 相机场景 thermal 配置，4000 = +4 度，55000 = 上限 55 度，没有就自动跳过
-thermal-raise|/vendor/etc|thermal-engine-camera*.conf|4000|55000
-thermal-raise|/odm/etc|thermal-engine-camera*.conf|4000|55000
+thermal-raise|/vendor/etc|thermal-engine-*camera*.conf|4000|55000
+thermal-raise|/odm/etc|thermal-engine-*camera*.conf|4000|55000
 # 没拆出相机专属配置的机型退回全局那套，影响面更大
 thermal-raise|/vendor/etc|thermal-engine*.conf|4000|55000
 thermal-raise|/odm/etc|thermal-engine*.conf|4000|55000

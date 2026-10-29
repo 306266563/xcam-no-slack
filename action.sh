@@ -69,7 +69,7 @@ _plat="$(xc_platform 2>/dev/null)"
 case "$_plat" in
 	mtk)
 		echo "      联发科 tuning 参数表能读不能改：参数按本机镜头标定，写回要过 dm-verity。"
-		echo "      本模块在这台机器上只做两件事：降低 HAL 日志与转储开销、诊断留证。"
+		echo "      能做的：降 HAL 日志与转储开销、抬高 CPU 降频点、取景叠加参数、诊断留证。"
 		;;
 	qcom)
 		echo "      高通 CamX 有文本调参机制，可改的项更多。"
@@ -130,7 +130,10 @@ echo ""
 _issue=0
 _fc=0
 [ -f "$MODDIR/run/fuse.count" ] && _fc=$(cat "$MODDIR/run/fuse.count" 2>/dev/null)
-case "${_fc:-0}" in ''|*[!0-9]*) _fc=0 ;; esac
+# 必须用 "$_fc" 而不是 "${_fc:-0}"：后者只在展开时补默认值、不写回变量，
+# 空值时两个模式都不匹配、赋值不执行，下一行 [ "" -gt 0 ] 就报 sh: bad number
+# （2026-10-28 两台真机的 action 日志里抓到）。
+case "$_fc" in ''|*[!0-9]*) _fc=0 ;; esac
 if [ "$_fc" -gt 0 ]; then
 	echo "⚠ 相机曾连续启动失败 ${_fc} 次，模块已自动回滚"
 	echo "  建议：xcamctl rollback 后重刷"

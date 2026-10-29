@@ -91,7 +91,11 @@ function Get-CodeParts {
 				if ($c -eq '"') { $inD = $true; [void]$sb.Append($c); $i++; continue }
 			} else {
 				if ($c -eq "'" -and $inS) { $inS = $false }
+				# 字符串正文不参与结构统计：awk / sed / 内嵌脚本里的 do、done 字样不是
+				# shell 关键字，混进计数会造成假失败 —— xcam_common.sh 的多行 awk 就拿
+				# done 当变量名，曾被误计 2 次。
 				elseif ($c -eq '"' -and $inD -and ($i -eq 0 -or $line[$i - 1] -ne '\')) { $inD = $false }
+				else { $i++; continue }
 			}
 			[void]$sb.Append($c)
 			$i++

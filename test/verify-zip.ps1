@@ -202,14 +202,8 @@ try {
 		# 上一版断言「不让厂商的省电策略拖累相机」，文案一换就报假失败。
 		# 只查它说的是不是本模块真正在做的事。
 		@{ file = 'module.prop';               pat = '(?m)^description=.+多帧合成'; desc = '模块介绍说到了核心动作（多帧合成）' },
-		# xcamweb 的关键校验函数必须存在
-		@{ file = 'system/bin/xcamweb';        pat = 'valid_profile_name'; desc = '档位名白名单存在' },
-		@{ file = 'system/bin/xcamweb';        pat = 'valid_toggle_name';  desc = '开关名白名单存在' },
 		@{ file = 'config/xcam.conf';          pat = '(?m)^ENABLE_VERSION_WATCH=true'; desc = '相机版本监控默认开启' },
 		@{ file = 'service.sh';                pat = 'ENABLE_VERSION_WATCH'; desc = 'service.sh 尊重版本监控开关' },
-		# Rust 核心：二进制可不打包（回退 shell），但开关与回退逻辑必须在
-		@{ file = 'config/xcam.conf';          pat = '(?m)^USE_RUST_CORE=';  desc = '有 Rust 核心开关' },
-		@{ file = 'system/bin/xcamweb';        pat = 'xcamd_available';     desc = 'xcamweb 有核心可用性探测（含 ABI 校验）' },
 		# 全系高通世代档：必须覆盖 845 → 8 至尊版
 		@{ file = 'profiles/soc-qcom-845/overrides.list';    pat = 'sdm845';      desc = '骁龙845 世代档' },
 		@{ file = 'profiles/soc-qcom-855/overrides.list';    pat = 'sm8150';      desc = '骁龙855 世代档' },
@@ -249,10 +243,11 @@ try {
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'sm8850';              desc = 'SoC 映射含 sm8850（8 Elite Gen5）' },
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'sm8950';              desc = 'SoC 映射含 sm8950（8 Elite Gen6）' },
 		@{ file = 'system/bin/xcam_common.sh'; pat = 'pudding';             desc = '注册表含小米17系列' },
-		# identify / detect-hints / matrix / consent 是 WebUI 时代的后端接口，
-		# WebUI 废弃后没有调用方，v1.1.1 删除。selftest 保留 —— logs 抓日志会调它。
+		# WebUI 时代的后端接口已全部删除：v1.1.1 去掉 identify / detect-hints /
+		# matrix / consent；v1.2.0 又去掉 status / profiles / apply / toggle / verify
+		# （连同 valid_profile_name / valid_toggle_name / xcamd_available 三个校验函数）。
+		# selftest 与 logs 保留 —— logs 抓日志时会调一次 selftest。
 		@{ file = 'system/bin/xcamweb';        pat = 'cmd_selftest';        desc = '后端保留设备侧自检（logs 内部调用）' },
-		@{ file = 'config/xcam.conf';                     pat = '无法在打包机上真机验证';   desc = '配置里写明了为何该保持关闭' },
 		@{ file = 'service.sh';                pat = 'xcam-overlay';        desc = '开机自动生成叠加层（只读分区机型）' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_tuning';       desc = 'xcamctl 有 tuning 子命令（MTK 参数表体检）' }

@@ -75,9 +75,13 @@ mkdir -p "$M/config" "$M/run" "$M/system/bin" "$M/fb"
 # 跨分区（mktemp 落在别处）时 ln 会失败，退回 cp。
 #
 # v1.1.2 改成 cp -al 批量做：以前是逐文件 ln，一台机器 100 多次 fork，
-# Git Bash 下一次 fork 约 90 ms —— 实测光搭环境就要 9 秒，而命令本身只要 0.3 秒。
+# Git Bash 下一次 fork 约 90 ms。改成批量后搭环境只要约 1.8 秒（v1.1.8 实测），
+# 搭环境已经不是瓶颈 —— 现在时间大头在命令内部：一条 `xcamctl status` 9.4 秒、
+# `cams` 14.4 秒，因为同几份 382 KB 的 dumpsys 被反复读和解析
+# （归因与改法见 project-docs/PRD-v1.2.0.md）。
 # 几个门禁对同一台机器反复搭环境（sensor 手工表门 24 次、机型显示门 5 次），
-# 时间全耗在 fork 上。cp -al 一条命令硬链整棵树；不支持 -l 的 cp 退回普通复制。
+# cp -al 仍然值得留：一条命令硬链整棵树，省掉上百次 fork。
+# 不支持 -l 的 cp 退回普通复制。
 # 写入安全：模块对 config/ 的写入都走"临时文件 + mv 替换"，会断开硬链接，
 # 不会把改动写回源码树（xc_sensor_manual_set 就是这么写的）。
 _ln_tree() {

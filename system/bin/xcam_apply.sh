@@ -193,6 +193,9 @@ xc_apply_profile() {
 						case "$?" in
 							0) xc_info "thermal 阈值抬高 ${_tdelta}（上限 ${_tcap}）: $_tf"; _n=$((_n + 1)) ;;
 							3) xc_debug "thermal 阈值已达标，未改: $_tf" ;;
+							# 二进制配置（thermal-engine-sdm845-camera.conf 这类）无法按行改写，
+							# 必须如实说"本档对它无效"，不能让它混进"已达标"里假装成功。
+							4) xc_warn "thermal 配置是二进制（非文本），本档对它无效: $_tf" ;;
 							*) xc_warn "thermal 修改失败: $_tf" ;;
 						esac
 					fi

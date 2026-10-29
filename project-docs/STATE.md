@@ -2,9 +2,12 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-10-28，v1.1.8 出包（`xcamctl check` 第 3.4 步加反向核对，报出清单没收录的
-> 日志类键；`config/camx-log-keys.list` 补到 17 个键）。22 道门禁全过，包 412.4 KB / 116 文件。
-> 待办仍以真机才能做的量化验证为首。
+> 最近一次收尾：2026-10-28，v1.2.2 出包。v1.2.0 清掉三样被误当成功能的东西
+> （`system/bin/webui/` 整目录、`xcamweb` 的五个 CGI 接口、`USE_RUST_CORE` 空开关），
+> `ENABLE_AUTO_CHECK` 从空开关改成真生效，`config/xcam.conf` 整份重写；v1.2.1 修掉 `action.sh`
+> 的 `bad number` 与 `status` 的冲突误报，新增 `xcamctl morpho`（看低光帧数）和 `xcamctl diff`
+> （看改了什么）；v1.2.2 把 384 KB 的 `system/bin/xcamd` 移出包，包体 411 KB → 215 KB。
+> 22 道门禁全过。待办仍以真机才能做的量化验证为首。
 
 ---
 
@@ -50,16 +53,17 @@ xcam-camera/
 │   ├── soc-qcom-*/ soc-mtk-*/
 │   └── platform-{qcom,mtk}/
 ├── system/bin/
-│   ├── xcam_common.sh     公共库（101 个函数）
+│   ├── xcam_common.sh     公共库（104 个函数）
 │   ├── xcam_apply.sh      档位应用引擎
-│   ├── xcamctl            主控制台（26 个子命令）
+│   ├── xcamctl            主控制台（30 个子命令）
 │   ├── xcam-night         夜景/进光量检查
 │   ├── xcam-{iso,libs,fw,scan,overlay}
-│   └── xcamweb            日志收集与设备侧自检（WebUI 已废弃；v1.1.1 删掉
-│                          identify/detect-hints/matrix/consent 四组命令）
+│   └── xcamweb            日志收集与设备侧自检（WebUI 与那套 CGI 后端都已删除：
+│                          v1.1.1 去 identify/detect-hints/matrix/consent，
+│                          v1.2.0 去 status/profiles/apply/toggle/verify）
 ├── system/etc/profile.d/xcam.sh   PATH 包装
-├── rust/xcamd/            Rust 控制核心（可选，默认不用）
-├── test/                  26 个自检脚本 + fixtures
+├── rust/xcamd/            Rust 参考实现（不打包，模块不调用）
+├── test/                  28 个自检脚本 + fixtures
 ├── tools/                 固件拆解工具。v1.1.2 起不进包，全是 PC 端脚本
 └── docs/                  刷入输出预览 + reference 取证材料（5 个文件，无 .md）。
                            v1.1.1 起不进包，源码树保留给 test/morpho-fields.sh 用
@@ -293,17 +297,7 @@ xcam-iso start|shoot|finish
 
 **低优先级**
 
-5. Rust 核心默认不用（`USE_RUST_CORE=false`），老机型可能跑不了，可用性优先。
-   决定保留：不删除、不改默认值（2026-10-24）。它只用在 `system/bin/xcamweb` 的
-   `resolve` 与 `status` 两条读命令（`xcamweb:113` 与 `:207`），Rust 跑不了就当场
-   退回 `xc_best_profile` 与 shell 路径，功能与画质不受影响。删它要同时拆
-   `xcamweb`、`config/xcam.conf`、`customize.sh`、`test/verify-zip.ps1`、
-   `rust/` 整个目录与 `registry.rs:398-405` 的注册表同步测试，风险远大于省下的
-   375 KB。决策记录在 CHANGELOG 的 v1.0.5 条目
-6. 开源发布已暂停，先确认能用
-7. 两份 README 重复：根 `README.md`（776 行，给代码托管首页看）与
-   `project-docs/README.md`（780 行）内容几乎相同，只有链接路径与首行版本不同。
-   版本号已同步到 v1.1.5。长期应只留一份，另一份改成指路。
+5. 开源发布已暂停，先确认能用
 
 **已结案**
 
@@ -311,6 +305,10 @@ xcam-iso start|shoot|finish
 - `check-nesting.py` 误报，已从 `build.ps1` 撤下
 - 光圈显示为空：已修（`Facing:` 分界、字段名加下一行取值）
 - `night-tune` scope 端到端：已通过 scope 链路门（28 项）
+- 包内 `system/bin/xcamd`（384,200 字节）已移除：先删掉 `USE_RUST_CORE` 空开关（五处），
+  再把二进制移出包（`build.ps1` 拷贝段、`diagnose.sh` 存在性检查、README 目录树同步），
+  v1.2.2 生效，包体 411 KB → 215 KB。`rust/` 源码保留，想自己编用 `rust/build-android.ps1`
+- 两份 README 已合并：根 `README.md` 留正文，`project-docs/README.md` 改成 18 行指路页
 
 ---
 
@@ -318,7 +316,7 @@ xcam-iso start|shoot|finish
 
 ```
 dist/
-├── 相机不摆烂-v1.1.7.zip               正式包（412.4 KB / 116 个文件）
+├── 相机不摆烂-v1.2.2.zip               正式包（215.2 KB / 114 个文件）
 └── 诊断包/统一验证.zip                  本地门禁内部产物，不对外分发
 ```
 

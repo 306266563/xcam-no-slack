@@ -184,6 +184,17 @@ xc_conf_doc() {
 #   │ night-multiframe       │ 中   │ 实验档：改多帧/降噪，效果不保证        │ 
 #   │ video-stable           │ 中   │ 录像档：抬降频点 + 关帧率日志          │ 
 #   └────────────────────────┴──────┴────────────────────────────────────────┘ 
+#   · 表外还有 4 个专用档位，按你想解决的问题分组（默认都关，要哪个单独开）
+#
+#     降开销 / 快门更快
+#       fast-camera     关掉 HAL 启动期日志，快门键变灰的等待变短
+#
+#     抬高算力 / 连拍更顺
+#       perf-thread     抬高 HAL 合成线程优先级，减帧间隔抖动
+#       perf-thermal    抬高相机场景 CPU 降频点，多帧合成不掉帧（机身更热）
+#
+#     看画面参数 / 诊断
+#       mtk-liveview    联发科专用，取景框上叠 ISO、曝光、增益（会变卡）
 #                                                                              
 #   兜底档是 safe-defaults —— 认不出机型时用，只写本机已存在的属性键，     
 #     一个键都不编造。它不是「更强的档位」，而是最保守的一层。                  
@@ -233,10 +244,11 @@ xc_conf_doc() {
 #     soc-qcom-8gen1        骁龙 8 Gen 1    soc-qcom-8gen2        骁龙 8 Gen 2
 #     soc-qcom-8gen3        骁龙 8 Gen 3    soc-qcom-8elite       骁龙 8 至尊版
 #     soc-qcom-8elite-gen5  至尊版 Gen 5    soc-qcom-8elite-gen6  至尊版 Gen 6
-#     soc-mtk-d9300 / d9200 / d9000 / d8xxx / d6xxx          联发科
+#     soc-mtk-d9300 / d9200 / d9000 / d8100 / d8xxx / d6xxx          联发科
 #   可填的机型档（只对对应机型生效）：
 #     device-polaris  MIX 2S        device-alioth  K40 / POCO F3
 #     device-dada     小米 15       device-xaga    Note 11T Pro / K50i
+#     device-songyuan REDMI K100 Pro Max
 #
 # ---- 第 4 档  night-multiframe  实验 · 效果不保证 · 默认关-------------
 #   改什么：厂商低光算法配置里的多帧合成帧数与降噪档位：
@@ -270,25 +282,28 @@ xc_conf_doc() {
 #    管理器里点模块的「操作」按钮也能看到
 #
 #  所有可配置键—— 带默认值
-#  总开关与风险
-#    ENABLE               true    总开关；false = 模块停用，不注入任何东西
-#    RISK_LEVEL           safe    safe/file/lib —— 硬约束，决定能不能改文件
-#                                   safe 只写内存；file 才允许改厂商配置
-#  功能层（与 RISK_LEVEL 是双重门控）
-#    ENABLE_PROPS         true    属性注入（Layer 1）
-#    ENABLE_XML           true    配置文件补丁（Layer 2；RISK_LEVEL=safe 时仍跳过）
-#    ENABLE_LIB           false   HAL 库替换（Layer 3，变砖级，别开）
-#  监控与自动化
-#    ENABLE_AUTO_CHECK    true    开机自动套用当前档位
-#    ENABLE_VERSION_WATCH true    比对相机 App/HAL/配置指纹，变了就告警
-#                                  （厂商更新后旧键名可能失效，这个能提醒你）
-#    USE_RUST_CORE        false   用 Rust 核心做识别/选档（跑不了会自动回退）
-#  安全阀（自动熔断）
-#    ENABLE_FUSE          true    相机连续异常时自动回滚并停用
-#    FUSE_FAIL_LIMIT      3       连续几次 HAL 失败触发熔断（建议 3）
-#    BACKUP_KEEP          5       保留最近几份配置备份
+#  总开关 / 风险等级
+#    ENABLE               true    总开关：关掉等于模块停用，什么都不注入
+#    RISK_LEVEL           safe    风险等级：safe 只写内存，file 才允许改厂商配置
+#                                   （lib 是换 HAL 库，变砖级，不建议碰）
+#
+#  功能层 / 三层从轻到重，与风险等级双重把关
+#    ENABLE_PROPS         true    第一层·属性注入：只写内存，重启就还原
+#    ENABLE_XML           true    第二层·改配置文件：需要 RISK_LEVEL=file
+#    ENABLE_LIB           false   第三层·换 HAL 库：变砖级，别开
+#
+#  监控 / 自动化
+#    ENABLE_AUTO_CHECK    true    开机自动套用：关掉则每次开机不再自动应用档位
+#    ENABLE_VERSION_WATCH true    版本监控：相机App、HAL、配置指纹变了就告警
+#                                   （厂商更新后旧键名可能失效，这个能提醒你）
+#
+#  安全阀 / 自动熔断
+#    ENABLE_FUSE          true    自动熔断：相机连续异常就回滚并停用
+#    FUSE_FAIL_LIMIT      3       熔断阈值：连续几次 HAL 失败算异常（建议 3）
+#    BACKUP_KEEP          5       备份份数：保留最近几份配置备份
+#
 #  日志
-#    DEBUG                false   详细日志（排查时开）；xcamctl diag 抓诊断包
+#    DEBUG                false   详细日志：排查时开；抓诊断包用 xcamctl diag
 #
 #   ⚠ 不在本文件里的开关：
 #      ENABLE_VOLUME_KEY_CONFIRM —— 安装时按键确认，只在安装那一刻读
@@ -515,6 +530,14 @@ xc_patch_thermal() {
 	case "${_delta#-}$_cap" in *[!0-9]*) return 1 ;; esac
 	[ -n "${_delta#-}" ] || return 1
 	[ "${_delta#-}" -gt 0 ] || return 1
+	# 二进制配置（如 thermal-engine-sdm845-camera.conf）没法按行改写：
+	# 老路径会走到 awk 匹配不到 set_point，然后报「已达标，未改」——那是假话，
+	# 真实原因是文件根本不是文本。这里单独区分并返回 4，让上层如实告知用户。
+	# 判据：文件里含 NUL 字节（文本配置不会有）。
+	if [ "$(LC_ALL=C tr -d '\000' < "$_f" 2>/dev/null | wc -c | tr -d ' ')" != \
+		"$(wc -c < "$_f" 2>/dev/null | tr -d ' ')" ]; then
+		return 4
+	fi
 	# 只读分区直接放弃（/vendor 常是 EROFS）。判据与 xc_patch_override 一致。
 	# 少这一步会往只读分区扔 .xcamtmp 残留文件，日志只报"修改失败"看不出原因。
 	_d="$(dirname "$_f")"
@@ -638,6 +661,7 @@ xc_thermal_commit() {
 		case "$?" in
 			0) xc_info "thermal 阈值抬高 ${_cd}（上限 ${_cc}）: $_cf"; _XC_THERMAL_N=$((_XC_THERMAL_N + 1)) ;;
 			3) xc_debug "thermal 阈值已达标，未改: $_cf" ;;
+			4) xc_warn "thermal 配置是二进制（非文本），本档对它无效: $_cf" ;;
 			*) xc_warn "thermal 修改失败: $_cf" ;;
 		esac
 	done < "$_led"
@@ -1134,9 +1158,12 @@ xc_cam_pkg_version() {
 		_vn=""; _vc=""
 		# 先 cut 再取第一个字段。不能先 tr -d ' '：会粘连成 `420010000minSdk=29`，版本号解析错。
 		if xc_has_cmd dumpsys; then
-			_vn="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
+			# 一次 dumpsys 同时取版本名与版本号：原来两条独立管道等于把同一份
+			# 几十 KB 的 package 输出读两遍（真机约 0.07 秒/次，三个候选包名合计 0.2 秒）。
+			_pdump="$(dumpsys package "$_p" 2>/dev/null)"
+			_vn="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionName=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-			_vc="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionCode=' \
+			_vc="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionCode=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 		fi
 		# dumpsys 拿不到时再试 cmd package（新 ROM 上更快更稳）
@@ -1765,6 +1792,17 @@ xc_morpho_tags() {
 xc_camera_list() {
 	xc_has_cmd dumpsys || return 1
 	_cf="${MODDIR:-.}/run/lastcams"
+	# 同一条命令里 xc_camera_list 会被 cams / status / night / 角色判定各调一次，
+	# 每次都重跑 dumpsys media.camera（真机 382 KB、约 0.3 秒）是 status 慢的主因之一。
+	# 用调用方 PID 做缓存键：$( ) 里 $$ 仍是父进程 PID，换一条命令就变，
+	# 天然做到「同进程共享、换命令失效」。缓存文件与 lastcams 分开，
+	# 不改变后者「上次成功读到的值」这个语义。
+	_ccf="${MODDIR:-.}/run/camlist.cache"
+	_ccp="${MODDIR:-.}/run/camlist.pid"
+	if [ -f "$_ccf" ] && [ "$(cat "$_ccp" 2>/dev/null)" = "$$" ]; then
+		cat "$_ccf" 2>/dev/null
+		return 0
+	fi
 	_dump="$(dumpsys media.camera 2>/dev/null)"
 	# 设备数为 0 时尝试唤醒后再取一次（provider 惰性启动）
 	if printf '%s' "$_dump" | grep -qE '^[[:space:]]*Number of camera devices:[[:space:]]*0[[:space:]]*$'; then
@@ -1901,6 +1939,9 @@ xc_camera_list() {
 		_d="$(dirname "$_cf" 2>/dev/null)"
 		[ -d "$_d" ] || mkdir -p "$_d" 2>/dev/null
 		printf '%s\n' "$_out" > "$_cf" 2>/dev/null
+		# 进程内缓存：同一条命令里后续调用直接命中，避免重复解析 382 KB 的 dumpsys
+		printf '%s\n' "$_out" > "$_ccf" 2>/dev/null
+		printf '%s\n' "$$" > "$_ccp" 2>/dev/null
 		printf '%s\n' "$_out"
 		return 0
 	fi
@@ -2584,6 +2625,16 @@ xc_patch_override() {
 			# <Setting name="KEY" value="OLD"/> 形式
 			sed -E "s#(name=\"${_key}\"[^>]*value=\")[^\"]*#\1${_val}#" "$_f" > "$_tmp" 2>/dev/null
 		elif grep -qE "^[[:space:]]*${_key}=" "$_f" 2>/dev/null; then
+			# 原值已经等于目标值就不写：写一遍是空操作，却会让「生效 N 条」虚高，
+			# 用户会以为改成功了某些一直是默认值的东西。fast-camera 的四个日志键
+			# （logPerfInfoMask/logInfoMask/logWarningMask/overrideLogLevels）在原厂文件里
+			# 本来就是 0/0/0/7，这条路径以前每次都白写一遍并计数。
+			# 取原值用 cut -d= -f2- 而不是 sed，因为键名里的点号是正则特殊字符。
+			_old="$(grep -m1 -E "^[[:space:]]*${_key}=" "$_f" 2>/dev/null | cut -d= -f2- | tr -d '\r')"
+			if [ "$_old" = "$_val" ]; then
+				xc_info "已是目标值，跳过: $_key=$_val（原厂即此值） @ $_f"
+				continue
+			fi
 			# key=value 形式（camxoverridesettings.txt 风格）
 			sed -E "s#^[[:space:]]*${_key}=.*#${_key}=${_val}#" "$_f" > "$_tmp" 2>/dev/null
 		else

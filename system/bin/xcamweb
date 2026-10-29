@@ -2,6 +2,13 @@
 # ============================================================================
 #  xcamweb —— 日志收集与自检工具
 #
+#  现状说明：早期配过一个网页界面（system/bin/webui/），那个目录和当初只服务
+#    它的五个 CGI 接口（status / profiles / apply / toggle / verify）都已删除 ——
+#    全仓零调用方，输出是 @XRUN/@XKV 的机器格式，本来也不是给人直接读的。
+#    日常请用 xcamctl。本脚本现在只剩两条命令：
+#      xcamweb selftest    xcamctl logs 抓日志时自动调一次
+#      xcamweb logs        抓日志打包
+#
 #  设计原则（安全关键）：
 #    这类工具最容易出的漏洞是"把传入的值拼进 shell 命令执行"，
 #    那等于给任意页面开了 root 后门。所以本脚本：
@@ -14,12 +21,7 @@
 #    @XOK / @XERR     结束状态
 #    @XKV key<TAB>value   键值（调用方只按 TAB 切分，不解析人类可读文本）
 #
-#  用法（以下子命令）：
-#    xcamweb status          设备/模块状态
-#    xcamweb profiles        档位列表与当前选择
-#    xcamweb apply <档名>    应用档位（档名走白名单校验）
-#    xcamweb toggle <开关> <true|false>  开关某项功能
-#    xcamweb verify          校验所有档位语法
+#  用法：
 #    xcamweb selftest        设备侧自检（logs 抓日志时会自动调一次）
 #    xcamweb logs            抓日志打包
 # ============================================================================
@@ -64,191 +66,6 @@ h() {
 kv() { printf '@XKV\t%s\t%s\n' "$(h "$1")" "$(h "$2")"; }
 ok() { printf '@XOK\t%s\n' "$(h "$1")"; }
 err() { printf '@XERR\t%s\n' "$(h "$1")"; }
-
-# 档位名白名单：只允许字母数字和 . _ -
-valid_profile_name() {
-	case "$1" in
-		''|*/*|*..*|*[!A-Za-z0-9._-]*) return 1 ;;
-	esac
-	return 0
-}
-
-# 开关名白名单（固定集合，不接受任意键名）
-valid_toggle_name() {
-	case "$1" in
-		ENABLE|ENABLE_VERSION_WATCH|ENABLE_AUTO_CHECK|ENABLE_PROPS|ENABLE_XML|USE_RUST_CORE) return 0 ;;
-	esac
-	return 1
-}
-
-# ---------------------------------------------------------------------------
-# 用 xcamd（Rust 核心）补齐结论；不可用就退回 shell 计算。
-# 设计成"可选加速层"而不是硬依赖 —— 没二进制时模块功能不受影响。
-# 之所以能这样切，是因为两边的机型注册表与 SoC 映射是同一份逻辑。
-#
-# 为什么默认不走核心：二进制在打包机上无法在真机验证。所以默认走
-# 已经验证过的 shell 路径，由 USE_RUST_CORE 开关显式启用。
-# 另外还要求 ABI 必须是 64 位 —— 32 位机上这个 arm64 二进制根本执行不了，
-# 所以那种情况下即使开着开关也必须回退，否则会得到一堆空结果。
-# ---------------------------------------------------------------------------
-XCAMD="$MODDIR/system/bin/xcamd"
-
-xcamd_available() {
-	[ "$(xc_conf USE_RUST_CORE false)" = "true" ] || return 1
-	[ -f "$XCAMD" ] || return 1
-	[ -x "$XCAMD" ] || return 1
-	case "$(getprop ro.product.cpu.abi 2>/dev/null)" in
-		arm64*|x86_64*) ;;
-		*) return 1 ;;
-	esac
-	# 真跑一次，确认它能执行（架构不匹配时这里会失败而不是静默出错）
-	_ver="$("$XCAMD" --version 2>/dev/null)"
-	case "$_ver" in
-		xcamd\ *) return 0 ;;
-		*) return 1 ;;
-	esac
-}
-
-# ---------------------------------------------------------------------------
-cmd_status() {
-	printf '@XRUN\tstatus\n'
-	kv module_version "$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
-	kv module_author  "$(grep -E '^author='  "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
-	kv module_name "$(grep -E '^name=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
-	kv module_id "$(grep -E '^id=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
-	kv module_version_code "$(grep -E '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
-	kv module_desc "$(grep -E '^description=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
-	kv module_path "$MODDIR"
-	# file| 类参数能否就地生效（供"关于"与提示显示）
-	_xw=0
-	for _d in /vendor/etc/camera /odm/etc/camera; do
-		[ -d "$_d" ] || continue
-		xc_can_write "$_d" && _xw=1
-	done
-	kv xml_writable "$([ "$_xw" = "1" ] && printf true || printf false)"
-
-	kv device_brand  "$(getprop ro.product.brand 2>/dev/null)"
-	kv device_model  "$(getprop ro.product.model 2>/dev/null)"
-	kv device_code   "$(xc_device_code)"
-	kv platform      "$(getprop ro.board.platform 2>/dev/null)"
-	kv soc_series    "$(xc_soc_series)"
-	kv camera_platform "$(xc_platform)"
-	kv device_tier   "$(xc_device_tier)"
-	kv android       "$(getprop ro.build.version.release 2>/dev/null)"
-	kv sdk           "$(getprop ro.build.version.sdk 2>/dev/null)"
-	kv miui          "$(getprop ro.miui.ui.version.name 2>/dev/null)"
-	kv abi           "$(getprop ro.product.cpu.abi 2>/dev/null)"
-
-	# 机型注册表信息（决定"这台机器值不值得调"）
-	_regcode="$(xc_device_code)"
-	_name="$(xc_dev_lookup "$_regcode" 2)"
-	if [ -n "$_name" ]; then
-		kv device_supported "1"
-		kv device_name "$_name"
-		kv device_sensor "$(xc_dev_lookup "$_regcode" 6)"
-		kv device_note "$(xc_dev_lookup "$_regcode" 7)"
-	else
-		kv device_supported "0"
-		kv device_name "未收录"
-		kv device_sensor "$(xc_sensor_guess)"
-		kv device_note "机型未收录，将按 SoC 世代应用参数"
-	fi
-
-	# 相机 App 版本
-	_camv="$(xc_cam_pkg_version)"
-	if [ -n "$_camv" ]; then
-		kv camera_pkg "${_camv%%|*}"
-		_cr="${_camv#*|}"
-		kv camera_version "${_cr%%|*}"
-		kv camera_version_code "${_cr#*|}"
-		kv camera_found "1"
-	else
-		kv camera_found "0"
-	fi
-
-	# 开关状态
-	kv enable "$(xc_conf ENABLE true)"
-	kv enable_version_watch "$(xc_conf ENABLE_VERSION_WATCH true)"
-	kv enable_auto_check "$(xc_conf ENABLE_AUTO_CHECK true)"
-	kv enable_props "$(xc_conf ENABLE_PROPS true)"
-	kv enable_xml "$(xc_conf ENABLE_XML true)"
-	kv enable_lib "$(xc_conf ENABLE_LIB false)"
-
-	# 当前档位与生效条目
-	_prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
-	[ -z "$_prof" ] && _prof="$(xc_conf ACTIVE_PROFILE '')"
-	if [ -z "$_prof" ]; then
-		kv active_profile ""
-		kv active_entries "0"
-	else
-		kv active_profile "$_prof"
-		kv active_entries "$(grep -vcE '^[[:space:]]*(#|$)' "$MODDIR/profiles/$_prof/overrides.list" 2>/dev/null | tr -d ' ')"
-	fi
-
-	# 熔断计数与相机 HAL 健康度
-	kv fuse_count "$(cat "$(xc_fuse_file)" 2>/dev/null || printf 0)"
-	kv fuse_limit "$(xc_conf FUSE_FAIL_LIMIT 3)"
-	if xc_camera_health; then kv camera_health "ok"; else kv camera_health "bad"; fi
-
-	# xcamd 是否可用（调用方据此显示"核心加速已启用"）
-	if xcamd_available; then kv core_engine "rust"; else kv core_engine "shell"; fi
-
-	ok "状态读取完成"
-}
-
-# ---------------------------------------------------------------------------
-cmd_profiles() {
-	printf '@XRUN\tprofiles\n'
-	_cur="$(cat "$MODDIR/run/state" 2>/dev/null)"
-	[ -z "$_cur" ] && _cur="$(xc_conf ACTIVE_PROFILE '')"
-
-	# 本机建议档位（与 xcamctl 相同规则，优先 device > soc > platform）
-	if xcamd_available; then
-		_best="$(XCAM_MODDIR="$MODDIR" "$XCAMD" resolve 2>/dev/null | sed -n 's/^ *选中档位: *//p' | head -n1)"
-	fi
-	[ -z "$_best" ] && _best="$(xc_best_profile)"
-	kv recommended "$_best"
-	kv current "$_cur"
-
-	for _p in "$MODDIR"/profiles/*/; do
-		[ -d "$_p" ] || continue
-		_n="$(basename "$_p")"
-		valid_profile_name "$_n" || continue
-		_ov="$_p/overrides.list"
-		[ -f "$_ov" ] || continue
-		# 空模板不列给用户（选了也不会有任何效果，列出来只会让人困惑）
-		if grep -q 'XCAM_EMPTY_TEMPLATE' "$_ov" 2>/dev/null; then
-			continue
-		fi
-		_entries="$(grep -vcE '^[[:space:]]*(#|$)' "$_ov" 2>/dev/null | tr -d ' ')"
-		_desc="$(head -n 1 "$_p/README" 2>/dev/null)"
-		kv "profile:$_n:entries" "$_entries"
-		kv "profile:$_n:desc" "$_desc"
-	done
-
-	ok "档位列表读取完成"
-}
-
-# ---------------------------------------------------------------------------
-cmd_apply() {
-	_p="$1"
-	printf '@XRUN\tapply\n'
-	if [ -z "$_p" ]; then err "缺少档位名"; return 1; fi
-	# 双重校验：字符白名单 + 目录必须真实存在
-	if ! valid_profile_name "$_p"; then err "档位名非法"; return 1; fi
-	if [ ! -f "$MODDIR/profiles/$_p/overrides.list" ]; then err "档位不存在: $_p"; return 1; fi
-
-	# 记录档位（复用与 xcamctl 相同的状态文件）
-	if xc_apply_profile "$_p" >>"$XC_LOG" 2>&1; then
-		kv applied "$_p"
-		kv entries "$(grep -vcE '^[[:space:]]*(#|$)' "$MODDIR/profiles/$_p/overrides.list" 2>/dev/null | tr -d ' ')"
-		ok "已应用档位: $_p"
-	else
-		err "应用失败，详见日志"
-		return 1
-	fi
-}
-
 
 # ---------------------------------------------------------------------------
 # selftest —— 设备侧自检
@@ -551,72 +368,14 @@ cmd_logs() {
 	fi
 }
 
-cmd_toggle() {
-	_key="$1"; _val="$2"
-	printf '@XRUN\ttoggle\n'
-	if ! valid_toggle_name "$_key"; then err "不允许的开关: $_key"; return 1; fi
-	case "$_val" in
-		true|false) ;;
-		*) err "开关值必须是 true 或 false"; return 1 ;;
-	esac
-	xc_conf_set "$_key" "$_val"
-	kv "$_key" "$_val"
-	ok "已设置 $_key=$_val"
-
-	# 关掉总开关时，顺手回滚已注入的属性与文件改动 ——
-	# 否则会出现"UI 显示已关闭，但系统里还留着改动"的不一致状态。
-	if [ "$_key" = "ENABLE" ] && [ "$_val" = "false" ]; then
-		xc_rollback >>"$XC_LOG" 2>&1
-		kv rolled_back "1"
-	fi
-}
-
-# ---------------------------------------------------------------------------
-cmd_verify() {
-	printf '@XRUN\tverify\n'
-	_bad=0
-	_total=0
-	for _p in "$MODDIR"/profiles/*/; do
-		[ -d "$_p" ] || continue
-		_n="$(basename "$_p")"
-		_ov="$_p/overrides.list"
-		[ -f "$_ov" ] || { kv "bad:$_n" "缺 overrides.list"; _bad=$((_bad + 1)); continue; }
-		_total=$((_total + 1))
-
-		# 逐行校验语法：字段数不对会导致静默不生效，必须查出来
-		_lineno=0
-		while IFS= read -r _line; do
-			_lineno=$((_lineno + 1))
-			case "$_line" in ''|'#'*) continue ;; esac
-			_kind="${_line%%|*}"
-			_nf="$(printf '%s' "$_line" | awk -F'|' '{print NF}')"
-			case "$_kind" in
-				prop) [ "$_nf" = "3" ] || { kv "bad:$_n:$_lineno" "prop 需要 3 段，实际 $_nf"; _bad=$((_bad + 1)); } ;;
-				file) [ "$_nf" = "5" ] || { kv "bad:$_n:$_lineno" "file 需要 5 段，实际 $_nf"; _bad=$((_bad + 1)); } ;;
-				add|copy) [ "$_nf" = "3" ] || { kv "bad:$_n:$_lineno" "$_kind 需要 3 段，实际 $_nf"; _bad=$((_bad + 1)); } ;;
-				raw) kv "warn:$_n:$_lineno" "raw 指令会被忽略" ;;
-				*) kv "bad:$_n:$_lineno" "未知指令 $_kind"; _bad=$((_bad + 1)) ;;
-			esac
-		done < "$_ov"
-	done
-	kv profiles_total "$_total"
-	kv problems "$_bad"
-	if [ "$_bad" = "0" ]; then ok "全部 $_total 个档位语法正确"; else err "发现 $_bad 处问题"; fi
-}
-
 # ---------------------------------------------------------------------------
 _cmd="$1"; shift 2>/dev/null
 case "$_cmd" in
-	status)   cmd_status ;;
-	profiles) cmd_profiles ;;
-	apply)    cmd_apply "$1" ;;
-	toggle)   cmd_toggle "$1" "$2" ;;
-	verify)   cmd_verify ;;
-	selftest)     cmd_selftest ;;
-	logs)         cmd_logs ;;
+	selftest) cmd_selftest ;;
+	logs)     cmd_logs ;;
 	*)
 		printf '@XERR\t未知命令: %s\n' "$(h "$_cmd")"
-		printf '用法: xcamweb status|profiles|apply <档名>|toggle <开关> <true|false>|verify|selftest|logs\n'
+		printf '用法: xcamweb selftest|logs\n'
 		exit 2
 		;;
 esac
