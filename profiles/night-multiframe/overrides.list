@@ -1,6 +1,8 @@
 # night-multiframe —— 画质增强档（morpho 低光配置）
 # 四个标签: mergenumber 多帧帧数、y_nr_level 亮度降噪、sharpness 锐化、spike_noise_level 亮噪点抑制，可按摄像头分别指定。
 # 生效方式：改写 /vendor/lib/camera/components/etc/morpho_lowlight*.xml（运行时自动发现同族配置，不写死文件名），xcamctl rollback 还原。
+# 证据等级：inferred —— 标签名与取值范围来自固件实读，但「抬到多少最合适」没有在本机做过 A/B。
+#           想升级成 verified 就用 xcam-iso 做前后对比，再跑 xcamctl evidence night-multiframe verified。
 
 # ---------- 启用前: 放开文件门控 ----------
 # xcamctl set RISK_LEVEL file → xcamctl apply night-multiframe → xcamctl overlay build → 重启

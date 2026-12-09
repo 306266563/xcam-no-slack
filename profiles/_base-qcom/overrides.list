@@ -1,6 +1,8 @@
 # _base-qcom —— 高通 CamX 通用基底
 # 所有 soc-qcom-* 世代档继承本档: 降 HAL 开销、开多帧降噪、抬管线性能档，不改算法本体。
 # 生效方式：prop-set 写内存属性（重启即消失），file| 走叠加挂载改写 camxoverridesettings.txt。
+# 证据等级：inferred —— 键名与语义取自固件实读，但取值没有在本机做过 A/B 对比。
+#           想升级成 verified 就用 xcam-iso 做过前后对比，再跑 xcamctl evidence _base-qcom verified。
 
 # ---------- ① 降低 HAL 自身开销（最确定的一项） ----------
 # 关日志与统计 ->0: 与成像无关却占 CPU 与 IO，连拍掉帧会让参与合成的帧数不足，降噪打折。

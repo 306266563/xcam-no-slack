@@ -99,15 +99,17 @@ if [ "$(xc_conf ENABLE_AUTO_CHECK true)" = "true" ]; then
 	# HAL 读到改后内容，原分区一字未动。
 	# 只在"分区只读 + 档位含 file| 条目 + 还没为该档位生成过"时生成一次（生成后需重启生效）。
 	if [ "$(xc_conf ENABLE_XML true)" = "true" ]; then
+		# 两个目录都要查：早期版本循环末尾有无条件 break，实际只看了 /vendor/etc/camera，
+		# 相机配置只放 /odm 的机型（部分联发科、部分定制 ROM）会被漏判，overlay 从不生成。
+		# 现在两处都判：任一目录存在且不可写，且档位含 file| 条目，就需要生成叠加层。
 		_needs_overlay=0
 		for _d in /vendor/etc/camera /odm/etc/camera; do
 			[ -d "$_d" ] || continue
-			if ! xc_can_write "$_d"; then
-				if grep -q '^file|' "$MODDIR/profiles/$_prof/overrides.list" 2>/dev/null; then
-					_needs_overlay=1
-				fi
+			xc_can_write "$_d" && continue
+			if grep -q '^file|' "$MODDIR/profiles/$_prof/overrides.list" 2>/dev/null; then
+				_needs_overlay=1
+				break
 			fi
-			break
 		done
 
 		if [ "$_needs_overlay" = "1" ]; then

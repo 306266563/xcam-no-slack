@@ -1,0 +1,69 @@
+# ============================================================================
+#  证据等级表 —— 每个档位的结论有多硬
+# ============================================================================
+#
+#  为什么要这张表：模块有 33 个档位，真机做过前后对比的只有 MIX 2S 一条线。
+#  其余是「同世代推断」或「键名实读过、取值没验证」。以前这些差别只写在
+#  overrides.list 的注释里，机器不读，输出上看起来一样硬，
+#  用户分不清哪条是实测、哪条是在试。
+#
+#  三级（口径照抄 OpenCamSilicon 的 unverified_draft / offline_candidate / live_verified）：
+#    verified   真机 A/B 对比过：改了、量了、有前后数据
+#    inferred   同世代推断，或键名与取值来自固件实读但没在本机量过
+#    unverified 没有任何依据，纯占位（不写在本表里就是这一级）
+#
+#  等级只影响显示与提醒，不影响执行 —— 推断的档位照样应用。
+#
+#  格式: 档位|等级|依据
+#  依据写给人看，一句话说清凭什么这么判。宁短勿虚。
+#
+#  改等级不用手改本表：跑 xcamctl evidence <档位> verified "<依据>"
+#  会写到 profiles/<档位>/evidence，那个文件优先级更高。
+#
+#  ---------------------------------------------------------------------------
+#  档位                          等级      依据
+#  ---------------------------------------------------------------------------
+
+# --- 基底档 ---
+safe-runtime|verified|只写关日志、关转储、固定开关这类行为确定的键，写没写成当场可读。不承诺画质提升，改的是开销
+safe-defaults|verified|与 safe-runtime 同性质，只放跨平台成立的保守条目
+_base-qcom|inferred|键名与语义取自固件实读，但取值没有在本机做过 A/B 对比
+platform-qcom|inferred|高通平台通用条目，键名实读过，取值沿用基底档结论
+platform-mtk|inferred|联发科平台条目，能读不能改，只做诊断与状态固定
+
+# --- 效果档（画质/速度/性能）---
+fast-camera|inferred|键名实读过，快门提速幅度没有量化；效果因机型差异大，必须自己量
+night-multiframe|inferred|标签名与取值范围来自固件实读，但「抬到多少最合适」没有在本机做过 A/B
+perf-thread|inferred|厂商私有性能键，键名来自固件实读，没有量化对比
+perf-camera|inferred|同上，且部分机型没有这些键，写了不生效也不报错
+perf-thermal|inferred|温度上限实读过，但不同机身散热差异极大，55 度这个数只有部分机型验证过
+video-stable|inferred|EIS 相关键实读过，防抖效果提升没有量化
+mtk-liveview|unverified|联发科取景相关键，只在 xaga 上确认过键存在，取值没验证
+
+# --- 世代档 ---
+# 这些档绝大多数是空壳（overrides.list 0 条），靠继承父档工作。
+# 空壳档的等级对结果没有影响 —— 它们不贡献任何条目。
+soc-qcom-845|inferred|推断与 polaris 同世代。仅 polaris 一台有实测，同世代其它机型未验证
+soc-qcom-855|inferred|推断同上世代策略
+soc-qcom-870|inferred|推断同上世代策略
+soc-qcom-888|inferred|推断发热明显，只提帧数不提降噪
+soc-qcom-8gen1|inferred|推断同上，8Gen1 发热更严重
+soc-qcom-8gen2|unverified|无该世代数据，只继承基底档
+soc-qcom-8gen3|unverified|无该世代数据，只继承基底档
+soc-qcom-8elite|unverified|厂商多帧与 HDR 默认全开，可提升空间最小，只做极保守兜底
+soc-qcom-8elite-gen5|unverified|不动新一代旗舰，尚无任何实地数据
+soc-qcom-8elite-gen6|unverified|同上
+
+soc-mtk-d6xxx|unverified|联发科画质参数在 dwp 里，能读不能改
+soc-mtk-d8100|unverified|同上
+soc-mtk-d8xxx|unverified|同上
+soc-mtk-d9000|unverified|同上
+soc-mtk-d9200|unverified|同上
+soc-mtk-d9300|unverified|同上
+
+# --- 机型档 ---
+device-polaris|verified|MIX 2S 上每条都 dump 到真实键、写完当场读回确认，是本模块唯一的实测基线
+device-alioth|inferred|键名从该机型固件实读，未在本机做前后对比
+device-xaga|inferred|同上，且 MTK 分支只做诊断，不改画质参数
+device-dada|inferred|camxoverridesettings.txt 287 键实读过，补的 13 条日志键未量化验证
+device-songyuan|inferred|键名来自该机型固件实读，未验证

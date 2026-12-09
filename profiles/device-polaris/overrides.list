@@ -1,6 +1,7 @@
 # device-polaris —— Xiaomi MIX 2S（polaris，sdm845，Spectra 280，主摄 IMX363 1/2.55"）
 # 出厂 Android 8.1 用 CamX 1.x，键范围窄: 只改 dump 后确认存在的键，其余写了不生效。
 # 生效方式：xcamd 开流前写属性与 camxoverridesettings.txt（叠加挂载，不碰原分区），rollback 还原。
+# 证据等级：verified —— 本档每条都在 MIX 2S 上 dump 到过真实键、写完当场读回确认。
 
 # ---------- 属性 ----------
 # 深度焦点指示 →1: 显式打开，防止被其它魔改包关掉

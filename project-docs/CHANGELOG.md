@@ -6,6 +6,39 @@
 
 ---
 
+## [1.3.0] - 2026-12-09
+
+### 新增
+
+每个档位带证据等级（`verified` / `inferred` / `unverified`），输出时与档位名一并显示，33 个档位登记在 `config/evidence-tiers.list`。
+
+新增 `xcamctl evidence`：列出全部档位、查看单档、修改等级，依据写入 `profiles/<档位>/evidence`。
+
+`xcamctl apply` 在等级低于门槛时多给一行等级、依据与升级命令。
+
+### 修改
+
+`config/night-floors.list` 新增 `self` 推导行；`system/bin/xcamctl` 整理 `fuse)` 分发缩进。
+
+### 修复
+
+修正 `test/audit-commands.sh` 的子命令漏判、`xc_evidence_apply` 的参数吞掉与返回码污染、`xc_evidence_from_file` 的等级读空。
+
+### 交付
+
+```
+C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.3.0.zip
+```
+
+---
+## [1.2.3] - 2026-12-09
+
+### 修复
+
+`service.sh` 判断"要不要生成配置叠加层"时只看了一个目录。循环写成 `for _d in /vendor/etc/camera /odm/etc/camera` 但末尾放了个无条件 `break`，第一轮跑完就退出，所以 `/odm/etc/camera` 从来没被检查过。相机配置只放在 `/odm` 的机型（部分联发科、部分定制 ROM）会被判成"不需要叠加层"，overlay 一次都不生成，于是 `file|` 条目以为已经生效、实际从未落地。改成两处都判：任一目录存在且不可写、且当前档位含 `file|` 条目，就生成。
+
+---
+
 ## [1.2.2] - 2026-10-28
 
 ### 改进

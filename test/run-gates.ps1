@@ -200,6 +200,12 @@ $gates += NewGate '逻辑自检' $gateBash @("$R/test/run-tests.sh") '配置解�
 #     同一台机器在不同界面显示出两种名字。这道门挨个界面核对。
 $gates += NewGate '机型显示' $gateBash @("$R/test/test-model-display.sh") '同一台机器在不同界面显示两种机型名' $true $false
 
+# 21.5 证据等级门
+#     新增档位忘了登记、等级拼错、查不到时不兜底退回 unverified ——
+#     这三种错都不会让模块崩，只会让输出把「实测」和「在试」显示成一个样子，
+#     也就是这道门存在的全部理由。
+$gates += NewGate '证据等级' $gateBash @("$R/test/evidence-tier.sh") '档位与证据表脱节、等级拼错、查不到不兜底' $true $false
+
 # 22 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。

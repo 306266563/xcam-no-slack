@@ -338,18 +338,24 @@ xc_apply_profile() {
 		esac
 	done < "$_pfile"
 
-	# 只有最外层调用才写状态、才打摘要。以前摘要没做这层判断，继承链有几层就打几遍（xaga 上刷了三次）。
+	# 摘要只由最外层调用打印；继承链每层各打一遍会重复。
 	if [ "$_XC_DEPTH" = "1" ]; then
 		printf '%s' "$_prof" > "$XC_MODSTATE"
 		xc_conf_set ACTIVE_PROFILE "$_prof"
 		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
-		# 摘要打到 stdout —— 原先只进日志文件，用户敲完 apply 看到一片空白，不知道生没生效。
-		# 生效 0 条时必须说清原因。带继承的档位要说明数字只算本档，否则 perf-camera 这种
-		# 「自己 4 条、其余靠继承」的档位在本机没那几个键时会显示「已生效 0 条」，看着像整个档位没用。
+		# 计数只算本档，不包含继承条目，所以在带继承的档位上要说明。
 		printf '\n'
 		printf '  已生效：%s 条（本档位自己的条目）\n' "$_n"
 		if [ "$_skipped" -gt 0 ]; then
 			printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
+		fi
+		# 证据等级：仅在本档低于 EVIDENCE_MIN_SHOWN 时提示，达标档不输出。
+		if command -v _xc_evidence_below_min >/dev/null 2>&1; then
+			if _xc_evidence_below_min "$_prof"; then
+				printf '  证据等级：%s\n' "$(xc_evidence_line "$_prof")"
+				printf '            结论照常生效，但别当成已证实的画质提升；\n'
+				printf '            自己做完前后对比后：xcamctl evidence %s verified "对比结论"\n' "$_prof"
+			fi
 		fi
 		if [ -n "${_XC_BASE_OF:-}" ]; then
 			printf '  另含继承：%s（它的条目单独计入，见上方日志）\n' "$_XC_BASE_OF"
@@ -364,13 +370,11 @@ xc_apply_profile() {
 		fi
 		printf '  详细过程：xcamctl log\n'
 
-		# 熔断接线：应用完一轮看相机 HAL 还活着没有。以前 xc_fuse_trip() 从没被调用过 ——
-		# status 显示「熔断计数 0/3」、fuse reset 也能清，但计数永远不涨，等于给了个假的自我保护承诺。
-		# 只在最外层查：继承链五六层，每层都探既慢又重复累加。
+		# 熔断接线：应用完一轮后检查相机 HAL 状态。只在最外层查，继承链每层都探既慢又重复累加。
 		if command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
 			command -v xc_fuse_trip >/dev/null 2>&1 && xc_fuse_trip
 		else
-			# HAL 正常：把计数清零，避免偶发失败攒着变成误熔断。
+			# HAL 正常：清零计数，避免偶发失败攒成误熔断。
 			command -v xc_fuse_reset >/dev/null 2>&1 && xc_fuse_reset
 		fi
 	fi

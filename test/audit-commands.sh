@@ -247,7 +247,14 @@ _usage_cmds="$(sed -n '/^xc_usage()/,/^}/p' "$_ctl" \
 	| sort -u | grep -v '^$')"
 # 实际分发：末尾 case 分发段里 "<名字>)  xc_cmd_xxx" 或 "<名字>) case"。
 #   fuse 那行写成 `fuse)     case "$1" in reset)`，所以不能只认 xc_cmd_。
-_disp_cmds="$(grep -oE '^[[:space:]]+[a-z][a-z0-9-]*\)[[:space:]]+(xc_cmd_|case |grep )' "$_ctl" \
+#   evidence 那行写成 `evidence) shift; xc_evidence_apply "$@" ;;` —— 分号紧跟
+#   `)` 不留空白。而只放宽成「) 后跟空白或分号」又会把 case 分支里的普通短语
+#   （`active) printf ...` 这种在 case "$_mode" in 里的分支）全捞进来。
+#   所以判据不是"后面跟什么"，而是"后面那句是不是在调 xcamctl 的实现函数"：
+#   xc_cmd_* / xc_evidence_apply / 内联 case / grep。
+#   注意分隔段必须用 `.*`：`[[:space:]]*;?[[:space:]]*` 这种"空白+可选分号+空白"
+#   在 `) shift; xc_` 上匹配不到（shift; 夹在中间），会在真机上静默漏项。
+_disp_cmds="$(grep -oE '^[[:space:]]+[a-z][a-z0-9-]*\).*(xc_cmd_[a-z_]+|xc_evidence_apply|case |grep )' "$_ctl" \
 	| grep -oE '^[[:space:]]+[a-z][a-z0-9-]*\)' \
 	| sed -e 's/^[[:space:]]*//' -e 's/)$//' | sort -u)"
 

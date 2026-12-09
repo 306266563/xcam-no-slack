@@ -47,6 +47,8 @@ cat <<'EOF'
     xcamctl apply [profile]       应用指定 profile（省略则用上次的 / auto 结果）
     xcamctl rollback              从最近一次备份还原所有改动，并回滚属性
     xcamctl fuse reset            清除相机异常计数
+    xcamctl evidence [档位] [等级] ["依据"]
+                                  各档证据等级（实测/推断/未验证）；不带参数列全部
 
   诊断
     xcamctl check                 判定「泛白/噪点」成因（建议第一个跑，不改任何东西）
@@ -563,7 +565,7 @@ xc_cmd_scan_sysfs() {
 		[ -e "$_p" ] || continue
 		_found=$((_found + 1))
 		# 目录不标可写性；文件只说"权限位允许写"—— sysfs 权限位 ≠ 实际可写。
-		# root 看大多可写，但真写进去内核返回 EIO/EPERM（典型是 i2c 的 name 属性）。实测踩过。
+		# root 下权限位看着可写，实际写入可能返回 EIO/EPERM（典型是 i2c 的 name 属性）。
 		if [ -d "$_p" ]; then
 			printf '    [目录] %s\n' "$_p"
 		elif [ -w "$_p" ]; then
@@ -702,8 +704,7 @@ xc_cmd_scan_sysfs() {
 	printf '    回传 —— 那说明这台机器能做"抬高曝光上限"的档位。\n'
 	printf '    如果只有只读节点，就确认了：这台机器改不了，\n'
 	printf '    这是平台限制，不是模块没做。\n'
-	# 平台专属结论要隔离 —— 之前这段无条件打印，联发科机型上也会
-	# 出现高通专属的节点名，两种平台互相串词（跨平台门抓到过）。
+	# 平台专属结论要隔离，否则联发科机型上也会出现高通专属的节点名。
 	if [ "$(xc_platform 2>/dev/null)" = "qcom" ]; then
 		printf '    可写的那批都不是曝光/增益：错误恢复、时钟档位覆盖、寄存器 dump\n'
 		printf '    之类属于排障手段，改不了成像。\n'
@@ -730,7 +731,7 @@ xc_cmd_disable() {
 # 没分清就改参数有一半概率改得更糟。本命令只输出证据与结论，不改任何东西。
 xc_pkg_installed() {
 	# xc_pkg_installed <包名> 0=已安装。只做名字兼容，实现并入 xcam_common.sh 的 xc_pkg_exists
-	# （原先两份逐行相同只差一条兜底，典型的改一处忘一处）。
+	# （两份实现只差一条兜底条件，已合并）。
 	xc_pkg_exists "$1"
 }
 
@@ -2296,7 +2297,7 @@ xc_cmd_night_tune() {
 					xc_patch_xml_floor "$_xf" "$_dev" y_nr_level "$_my" "$_cam" && _n=$((_n + 1))
 				fi
 				# ★ 清晰度 / 亮噪点抑制 —— 与档位里的能力对齐。
-				#   之前命令只能改帧数与降噪，而档位能改四项，两条路不一致。
+				#   命令与档位改的项保持一致，都覆盖四项。
 				if [ -n "$_man_sh" ] && [ "$_man_sh" != "-" ]; then
 					xc_patch_xml_floor "$_xf" "$_dev" sharpness "$_man_sh" "$_cam" && _n=$((_n + 1))
 				fi
@@ -2371,7 +2372,8 @@ main() {
 		boot)     xc_cmd_boot "$1" ;;
 		dump)     xc_cmd_dump ;;
 		diag)     xc_cmd_diag ;;
-				fuse)     case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
+		fuse)     case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
+		evidence) shift; xc_evidence_apply "$@" ;;
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;
 		help|--help|-h|"") xc_usage ;;
 		*) xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;

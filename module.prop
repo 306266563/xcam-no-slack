@@ -1,6 +1,6 @@
 id=xcam_no_slack
 name=相机不摆烂
-version=v1.2.2
-versionCode=11202
+version=v1.3.0
+versionCode=11300
 author=SakuraTears
 description=把主摄从单帧硬扛抬回多帧合成，暗光噪点减半。七档可开：快门即点即拍、夜景多帧、稳帧率、放宽降频、线程优先、取景参数、HAL 性能档
