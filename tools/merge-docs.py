@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
 """合并 project-docs 里的重复文档。
 
-做的是机械拼接，不重写内容：源文件原文保留，标题降一级，
-前面加一节说明来自哪个文件。所以不会丢信息，git 里也能 diff。
+机械拼接，不重写内容：源文件原文保留、标题降一级、前面加一节标明来源。
+信息不丢失，git 里可 diff。
 
 用法: python tools/merge-docs.py [--dry]
 
-注意：跑完这个脚本要配 tools/_fix-doc-refs.py 收尾 —— 它只扫带扩展名的
-文件，无后缀脚本（xcam-fw、overrides.list）里的旧文档名得另补一遍。
-两个脚本都跑完再删 _fix-doc-refs.py。
+跑完需再用 tools/_fix-doc-refs.py 收尾：它只扫带扩展名的文件，
+无后缀脚本（xcam-fw、overrides.list）里的旧文档名要另补一遍。
 """
 import io
 import os

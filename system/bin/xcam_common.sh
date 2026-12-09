@@ -39,7 +39,7 @@ xc_log() {
 		*) log -t "$XC_TAG" -p i "$_msg" 2>/dev/null ;;
 	esac
 	printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$_level" "$_msg" >> "$_lf" 2>/dev/null
-	# 回显：install 阶段全显；E/W 一律显；其余仅交互终端显（以前只判 [ -t 1 ]，E/W 也被吞）。
+	# 回显：install 阶段全显；E/W 一律显；其余仅在交互终端显示。
 	case "$_level" in
 		E|W) printf '%s\n' "$_msg" ;;
 		*) [ -t 1 ] || [ "$XC_STAGE" = "install" ] && printf '%s\n' "$_msg" ;;
@@ -145,9 +145,9 @@ xc_conf_doc() {
 	[ -f "$_f" ] || : > "$_f" 2>/dev/null
 
 	# 已有说明就跳过。匹配真实那行：写入时「# ====」与「# 相机不摆烂 —— 运行时配置」相邻两行。
-	# 原先写成 "^# ==== 相机不摆烂" 永远匹配不上，每次 apply 都追加。
+	# 按写入时的首行判重，不匹配整块追加。
 	if grep -q "^# 相机不摆烂 —— 运行时配置" "$_f" 2>/dev/null; then
-		# 顺手去掉历史遗留的重复块（已装过的机器自愈）
+		# 去重：已装过的机器可能留有重复块
 		xc_conf_doc_dedup "$_f"
 		return 0
 	fi
@@ -159,161 +159,66 @@ xc_conf_doc() {
 		cat <<'XCDOC'
 # 相机不摆烂 —— 运行时配置（本文件由模块生成，优先级高于 config/xcam.conf）
 #
-# 推荐用命令改，不要手改本文件：
-#     xcamctl set <键名> <值>       例：xcamctl set DEBUG true
-#   命令方式会自动记账，方便精确回滚。
-#   生效：属性类立即生效；档位类需要 xcamctl apply 或重启。
+# 推荐用命令改：xcamctl set <键名> <值>（会自动记账，便于精确回滚）。
+# 属性类立即生效，档位类需要 xcamctl apply 或重启。
 #
-# 本文件里真正生效的键就是下面这几行（# 开头的是说明，不是配置）
-#   ACTIVE_PROFILE   该填什么：填 profiles/ 下的档位名（由 xcamctl apply 自动写入）
-#   其余 xcamctl set 过的键也会追加在下面
-#   没写在这里的键 = 用 config/xcam.conf 里的默认值
+# 这里真正生效的键只有下面几行（# 开头是说明）：
+#   ACTIVE_PROFILE   该填什么：profiles/ 下的档位名，由 xcamctl apply 自动写入
+#   xcamctl set 过的键会追加在下面
+#   没写在这里的键 = 用 config/xcam.conf 的默认值
 #
-#  档位怎么选—— 先按这张表定位，再看下面的细节
-#                                                                              
-#   风险从低到高（★ = 装机默认）：                                              
-#                                                                              
-#   ┌────────────────────────┬──────┬────────────────────────────────────────┐ 
-#   │ 档位                   │ 风险 │ 说明                                   │ 
-#   ├────────────────────────┼──────┼────────────────────────────────────────┤ 
-#   │ safe-runtime ★         │ 零   │ 只写内存属性，重启即消失               │ 
-#   │ perf-camera            │ 零   │ 抬高 HAL 性能档；功耗/发热上升        │ 
-#   │ safe-defaults          │ 零   │ 兜底档：只写本机已存在的键         │ 
-#   │ soc-<世代>             │ 低   │ 会改厂商配置文件，可能改差             │ 
-#   │ device-<代号>          │ 低   │ 同上，机型专属                         │ 
-#   │ night-multiframe       │ 中   │ 实验档：改多帧/降噪，效果不保证        │ 
-#   │ video-stable           │ 中   │ 录像档：抬降频点 + 关帧率日志          │ 
-#   └────────────────────────┴──────┴────────────────────────────────────────┘ 
-#   · 表外还有 4 个专用档位，按你想解决的问题分组（默认都关，要哪个单独开）
+# ---- 档位一览（风险从低到高，★ = 装机默认）----
+#   safe-runtime ★        零    只写内存属性，重启即消失
+#   perf-camera           零    抬高 HAL 性能档；功耗与发热上升
+#   safe-defaults         零    兜底档，只写本机已存在的键
+#   soc-<世代>            低    改厂商配置文件，可能改差
+#   device-<代号>         低    同上，机型专属
+#   video-stable          中    抬降频点 + 关帧率日志，适合长视频
+#   night-multiframe      中    改多帧与降噪，效果以实拍 A/B 为准
 #
-#     降开销 / 快门更快
-#       fast-camera     关掉 HAL 启动期日志，快门键变灰的等待变短
+# ---- 其余专用档位（默认全关，按需单独开）----
+#   fast-camera    关掉 HAL 启动期日志，快门等待变短
+#   perf-thread    抬高 HAL 合成线程优先级，减帧间隔抖动
+#   perf-thermal   抬高相机场景 CPU 降频点，连拍不掉帧（机身更热）
+#   mtk-liveview   联发科专用，取景框叠 ISO / 曝光 / 增益（会变卡）
 #
-#     抬高算力 / 连拍更顺
-#       perf-thread     抬高 HAL 合成线程优先级，减帧间隔抖动
-#       perf-thermal    抬高相机场景 CPU 降频点，多帧合成不掉帧（机身更热）
+# 认不出机型时用 safe-defaults：只写已存在的键，一个都不编造。
 #
-#     看画面参数 / 诊断
-#       mtk-liveview    联发科专用，取景框上叠 ISO、曝光、增益（会变卡）
-#                                                                              
-#   兜底档是 safe-defaults —— 认不出机型时用，只写本机已存在的属性键，     
-#     一个键都不编造。它不是「更强的档位」，而是最保守的一层。                  
-#     任何时候想回到绝对安全： xcamctl set RISK_LEVEL safe                     
-#                              xcamctl apply safe-runtime                     
+# 改配置文件类的档位（soc-* / device-* / video-stable / night-multiframe）
+# 需要先放开 RISK_LEVEL，只读分区还要 overlay build 后重启一次：
+#     xcamctl set RISK_LEVEL file
+#     xcamctl apply <档位>
+#     xcamctl overlay build     然后重启
 #
-# ---- 第 1 档  safe-runtime  零风险 · 装机默认 · 推荐------------------
-#   改什么：只注入内存属性（resetprop），一个字节都不写系统分区。
-#   风险  ：零。断电/重启即消失，物理上不可能变砖。
-#   收益  ：中低。关掉相机 HAL 日志开销、打开多帧降噪(MFNR)、固定对焦链。
-#   适合  ：所有人。
-#   切换  ：xcamctl apply safe-runtime
+# 可填的世代档：soc-qcom-845 855 870 888 8gen1 8gen2 8gen3 8elite
+#               8elite-gen5 8elite-gen6；soc-mtk-d9300 d9200 d9000 d8100 d8xxx d6xxx
+# 可填的机型档：device-polaris(MIX 2S) alioth(K40/POCO F3) dada(小米 15)
+#               xaga(Note 11T Pro/K50i) songyuan(REDMI K100 Pro Max)
 #
-# ---- 第 2 档  perf-camera  进取 · 抬高相机 HAL 性能档-----------------
-#   改什么：把相机 HAL 的性能档位调高，让多帧合成有算力跑完。
-#   风险  ：零（仍然只写内存），但功耗与发热上升。
-#   收益  ：夜景与暗部细节相对明显。
-#   适合  ：性能有余量的机型（骁龙 870 / 8 系）。
-#   ⚠ 发热大的机型（如骁龙 888）慎用：过热会让处理管线降频，反而更差。
-#   切换  ：xcamctl apply perf-camera
+# 其余档位的详细说明与全部可选项：xcamctl profiles
+# 当前在第几档：看下面的 ACTIVE_PROFILE，或 xcamctl status
 #
-# ---- 录像档  video-stable  长视频 · 更平缓的降频点 ------------------
-#   改什么：把相机场景的 CPU 降频点抬到 +6 度，并关掉录像期间的帧率日志。
-#   单列一档的原因：拍照是几秒内拉满 CPU，温度是脉冲；录像持续几分钟，
-#             温度是一条上爬的曲线，用拍照那套 +4 度录到三五分钟还会撞上去。
-#   风险  ：中 —— 会改厂商 thermal 配置文件（需 RISK_LEVEL=file）。
-#   ⚠ 代价：机身更热且热得更久；传感器温度升高会增加暗电流噪声，
-#           夏天户外录长视频会更早发噪；不降频 = 更耗电。
-#   适合  ：需要连续录五分钟以上。随手拍十几秒的短片没必要开。
-#   切换  ：xcamctl apply video-stable
+# ---- 可配置键（带默认值）----
+#   ENABLE                true    总开关，关掉等于模块停用
+#   RISK_LEVEL            safe    风险等级：safe 只写内存，file 才允许改厂商配置
+#   ENABLE_PROPS          true    第一层·属性注入，只写内存
+#   ENABLE_XML            true    第二层·改配置文件，需要 RISK_LEVEL=file
+#   ENABLE_LIB            false   第三层·换 HAL 库，变砖级，别开
+#   ENABLE_AUTO_CHECK     true    开机自动套用档位
+#   ENABLE_VERSION_WATCH  true    相机 App、HAL 或配置指纹变化时告警
+#   ENABLE_FUSE           true    自动熔断：相机连续异常就回滚并停用
+#   FUSE_FAIL_LIMIT       3       熔断阈值：连续几次 HAL 失败算异常
+#   BACKUP_KEEP           5       备份份数
+#   DEBUG                 false   详细日志
 #
-# ---- 第 3 档  soc-<世代> / device-<代号>  最强 · 会改配置文件----------
-#   改什么：在属性之外，修改厂商相机配置文件（camxoverridesettings 等）。
-#   风险  ：低但不再是零 —— 会改变厂商的成像策略，可能改差。
-#   收益  ：最大。这是唯一能碰「成像策略」的一层。
-#   适合  ：愿意逐条验证、能接受反复试的人。
+#   ⚠ ENABLE_VOLUME_KEY_CONFIRM 只在安装那一刻读，写在这里不生效，
+#     要开得改刷入包里的 customize.sh。
 #
-#   ⚠ 前提：RISK_LEVEL 不能是 safe（safe 会把这些条目整段跳过）
-#        xcamctl set RISK_LEVEL file
-#        xcamctl apply soc-qcom-845      （换成你的世代）
-#        只读分区还需：xcamctl overlay build   然后重启一次
-#        出问题：xcamctl rollback
-#
-#   可填的世代档（对照你的芯片）：
-#     soc-qcom-845          骁龙 845        soc-qcom-855          骁龙 855
-#     soc-qcom-870          骁龙 865 / 870  soc-qcom-888          骁龙 888
-#     soc-qcom-8gen1        骁龙 8 Gen 1    soc-qcom-8gen2        骁龙 8 Gen 2
-#     soc-qcom-8gen3        骁龙 8 Gen 3    soc-qcom-8elite       骁龙 8 至尊版
-#     soc-qcom-8elite-gen5  至尊版 Gen 5    soc-qcom-8elite-gen6  至尊版 Gen 6
-#     soc-mtk-d9300 / d9200 / d9000 / d8100 / d8xxx / d6xxx          联发科
-#   可填的机型档（只对对应机型生效）：
-#     device-polaris  MIX 2S        device-alioth  K40 / POCO F3
-#     device-dada     小米 15       device-xaga    Note 11T Pro / K50i
-#     device-songyuan REDMI K100 Pro Max
-#
-# ---- 第 4 档  night-multiframe  实验 · 效果不保证 · 默认关-------------
-#   改什么：厂商低光算法配置里的多帧合成帧数与降噪档位：
-#             /vendor/lib/camera/components/etc/morpho_lowlight*.xml
-#   依据（实测）：MIX 2S 主摄与前摄在全部 ISO 档都是 1 帧，
-#             也就是单帧硬扛 —— 这就是夜景噪点多的直接原因。
-#             合成 N 帧后随机噪声约降为 1/√N（2 帧≈0.71，4 帧≈0.5）。
-#   风险  ：中。改的是成像策略，不是运行条件：
-#             · 拍摄变慢，拍会动的东西更容易糊
-#             · 发热上升，过热会让管线降频
-#             · 效果不保证，必须以实拍 A/B 对比为准
-#   ⚠ 降噪(y_nr_level)是最容易改坏的一项：调高会涂抹细节，
-#     且它是 sensor 特性，不要跨摄像头抄。
-#
-#   默认模式 = 四颗摄像头（主摄/超广角/长焦/前置）一起增强，
-#   语义是「只抬高不降低」，本来就是 2 帧的不会被改差。
-#   只想增强某一颗：编辑 profiles/night-multiframe/overrides.list，
-#   把不想动的摄像头那几行前面加 # 注释掉。
-#   取值来源：config/night-floors.list（auto），也可直接写数字。
-#
-#   怎么开：
-#        xcamctl set RISK_LEVEL file
-#        xcamctl apply night-multiframe
-#        xcamctl overlay build     然后重启一次
-#   先看现状（不改任何东西）：xcamctl night   /   xcamctl cams
-#
-#   查看全部可选项及每个档位的详细说明：xcamctl profiles
-#
-# 怎么知道自己现在在第几档
-#    看下面的 ACTIVE_PROFILE，或执行 xcamctl status
-#    管理器里点模块的「操作」按钮也能看到
-#
-#  所有可配置键—— 带默认值
-#  总开关 / 风险等级
-#    ENABLE               true    总开关：关掉等于模块停用，什么都不注入
-#    RISK_LEVEL           safe    风险等级：safe 只写内存，file 才允许改厂商配置
-#                                   （lib 是换 HAL 库，变砖级，不建议碰）
-#
-#  功能层 / 三层从轻到重，与风险等级双重把关
-#    ENABLE_PROPS         true    第一层·属性注入：只写内存，重启就还原
-#    ENABLE_XML           true    第二层·改配置文件：需要 RISK_LEVEL=file
-#    ENABLE_LIB           false   第三层·换 HAL 库：变砖级，别开
-#
-#  监控 / 自动化
-#    ENABLE_AUTO_CHECK    true    开机自动套用：关掉则每次开机不再自动应用档位
-#    ENABLE_VERSION_WATCH true    版本监控：相机App、HAL、配置指纹变了就告警
-#                                   （厂商更新后旧键名可能失效，这个能提醒你）
-#
-#  安全阀 / 自动熔断
-#    ENABLE_FUSE          true    自动熔断：相机连续异常就回滚并停用
-#    FUSE_FAIL_LIMIT      3       熔断阈值：连续几次 HAL 失败算异常（建议 3）
-#    BACKUP_KEEP          5       备份份数：保留最近几份配置备份
-#
-#  日志
-#    DEBUG                false   详细日志：排查时开；抓诊断包用 xcamctl diag
-#
-#   ⚠ 不在本文件里的开关：
-#      ENABLE_VOLUME_KEY_CONFIRM —— 安装时按键确认，只在安装那一刻读
-#        （写在这里不生效；要开得改刷入包里的 customize.sh）
-#
-# 改坏了怎么办
-#    xcamctl set RISK_LEVEL safe    回到最保守状态（不再改任何文件）
-#    xcamctl rollback               撤销全部改动（从最近备份还原）
-#    xcamctl apply safe-runtime     换成零风险档
-#    命令都跑不了：touch /data/adb/modules/xcam_no_slack/disable 后重启
+# ---- 改坏了怎么办 ----
+#   xcamctl set RISK_LEVEL safe    回到最保守状态
+#   xcamctl rollback               撤销全部改动，从最近备份还原
+#   xcamctl apply safe-runtime     换成零风险档
+#   命令都跑不了：touch /data/adb/modules/xcam_no_slack/disable 后重启
 XCDOC
 		cat "$_f" 2>/dev/null
 	} > "$_tmp" 2>/dev/null
@@ -752,8 +657,7 @@ xc_iq_capability_text() {
 # 30 个档位多数与平台无关（写了也会被跳过），真正的分歧只有一条：
 # 高通能改成像策略，联发科只能降开销与留证。输出每行「档位名|一句话收益」，排版交给调用方。
 xc_recommend_profiles() {
-	# 平台可以由调用方传进来。不传就自己算 —— 但调用方（customize.sh /
-	# action.sh）本来就已经算过一次了，再算一遍等于白跑一轮 getprop。
+	# 平台由调用方传入可省掉重复的 getprop，不传则自行探测。
 	_plat="${1:-$(xc_platform 2>/dev/null)}"
 	case "$_plat" in
 		qcom)
@@ -1169,7 +1073,7 @@ xc_sha256_str() {
 
 # --- 设备指纹 / 相机版本 ---
 # 选档前提是知道"这台机器是什么"：SoC 定基线，相机 App 版本与 HAL 库决定厂商有没有改掉所依赖的键。
-# 更实际的价值是变化告警：版本一变，之前验证过的参数结论作废，必须重验。
+# 用途是变化告警：版本一变，此前的参数结论作废，需要重验。
 
 # 系统相机包名 + 版本号
 # 输出：<包名>|<版本名>|<版本号>   找不到则输出空串
@@ -1180,8 +1084,7 @@ xc_cam_pkg_version() {
 		_vn=""; _vc=""
 		# 先 cut 再取第一个字段。不能先 tr -d ' '：会粘连成 `420010000minSdk=29`，版本号解析错。
 		if xc_has_cmd dumpsys; then
-			# 一次 dumpsys 同时取版本名与版本号：原来两条独立管道等于把同一份
-			# 几十 KB 的 package 输出读两遍（真机约 0.07 秒/次，三个候选包名合计 0.2 秒）。
+			# 一次 dumpsys 同时取版本名与版本号，避免重复读取几十 KB 的 package 输出。
 			_pdump="$(dumpsys package "$_p" 2>/dev/null)"
 			_vn="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionName=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
@@ -1204,8 +1107,7 @@ xc_cam_pkg_version() {
 	return 1
 }
 
-# 判断包是否存在。xcamctl 里的同名函数已合并到本函数（曾有两份实现只差一个兜底，
-# 改一处忘一处踩过两次）。
+# 判断包是否存在。xcamctl 里的同名实现已合并到这里，只此一份。
 xc_pkg_exists() {
 	_p="$1"
 	[ -n "$_p" ] || return 1
@@ -2145,10 +2047,8 @@ xc_lofic_describe() {
 }
 
 # 相机相关库的文件名模式（glob，供 xcam-libs / xcam-scan 共用）。
-# 放在公共库的原因：这份清单曾经在 xcam-libs 与 xcam-scan 各写一份，
-# 结果两边悄悄漂移 —— xcam-libs 多了 libAlgo* / libdepth*，xcam-scan 少了，
-# 于是同一个问题（这台机器有哪些相机库）两个工具给出不同答案。
-# 以后加模式只改这里。
+# 两个工具共用同一份清单，保证对「本机有哪些相机库」给出一致答案。
+# 新增模式只改这里。
 xc_cam_lib_patterns() {
 	cat <<'EOF'
 camera.*
@@ -2349,7 +2249,7 @@ xc_camera2_caps() {
 	# 两种排版都认：`Hardware level: LIMITED`，`android.info.supportedHardwareLevel (…): byte[1]`（值在下一行）。
 	_lvl=""
 	# dumpsys media.camera 一次就够：下面三项都从这份输出里取。
-	# 原先是每项各跑一遍 dumpsys，真机上一份 380 KB，白跑两遍。
+	# 三项共用这一份输出，避免重复跑 dumpsys（一次约 380 KB）。
 	_dump_c2=""
 	if xc_has_cmd dumpsys; then
 		_dump_c2="$(dumpsys media.camera 2>/dev/null)"
@@ -2401,7 +2301,7 @@ xc_camera2_caps() {
 	printf ';raw=%s' "$_raw"
 
 	# 相机 ID 数：权威来源是 dumpsys 开头那句 `Number of camera devices: N`（与 xc_camera_count_logical 同源）。
-	# 原来数的 `^[[:space:]]*Camera [0-9]+` 在两个真机 dumpsys 里都不存在，这一项永远 unknown。
+	# 不能改数 `Camera [0-9]+`：真机 dumpsys 里没有这种行，数出来永远是 unknown。
 	_n="unknown"
 	if [ -n "$_dump_c2" ]; then
 		_c="$(printf '%s\n' "$_dump_c2" \
@@ -2675,7 +2575,7 @@ xc_patch_override() {
 			# 原值已经等于目标值就不写：写一遍是空操作，却会让「生效 N 条」虚高，
 			# 用户会以为改成功了某些一直是默认值的东西。fast-camera 的四个日志键
 			# （logPerfInfoMask/logInfoMask/logWarningMask/overrideLogLevels）在原厂文件里
-			# 本来就是 0/0/0/7，这条路径以前每次都白写一遍并计数。
+			# 本来就是 0/0/0/7，这条路径不写也不计数。
 			# 取原值用 cut -d= -f2- 而不是 sed，因为键名里的点号是正则特殊字符。
 			_old="$(grep -m1 -E "^[[:space:]]*${_key}=" "$_f" 2>/dev/null | cut -d= -f2- | tr -d '\r')"
 			if [ "$_old" = "$_val" ]; then
@@ -2820,6 +2720,166 @@ xc_camera_health() {
 			"") return 0 ;;  # 探测不到就当健康，避免误熔断
 			*) return 1 ;;
 		esac
+	fi
+	return 0
+}
+# ============================================================================
+# 证据等级
+# ============================================================================
+# 33 个档位里，真机做过前后对比的只有 MIX 2S（device-polaris）一条线，其余是
+# 同世代推断，或键名实读过但取值没验证。这些差别只写在注释里、机器不读，
+# 输出上看不出区别。
+#
+# 三级，口径对齐 OpenCamSilicon 的 unverified_draft / offline_candidate / live_verified：
+#   verified   真机 A/B 对比过（改了、量了、有前后数据）
+#   inferred   同世代推断，或键名/取值来自固件实读但没在本机量过
+#   unverified 没有任何依据，纯占位（默认）
+# 等级只影响「显示与提醒」，不影响执行 —— 推断的档位照样应用。
+#
+# 优先级：档位目录里的 evidence 文件 > EVIDENCE_TIERS 表 > unverified
+
+xc_evidence_rank() {
+	case "$1" in
+		verified) printf '2' ;;
+		inferred) printf '1' ;;
+		*) printf '0' ;;
+	esac
+}
+
+# 从表里取某档的等级。表格式: 档位|等级|依据
+xc_evidence_from_table() {
+	_lst="${MODDIR:-.}/config/evidence-tiers.list"
+	[ -f "$_lst" ] || { printf ''; return 0; }
+	awk -F'|' -v k="$1" '
+		/^[ \t]*#/ { next }
+		$1 == k && NF >= 2 { print $2; exit }
+	' "$_lst" 2>/dev/null
+}
+
+# 档位目录里可以直接放一个 evidence 文件，内容第一行就是等级。
+# 这样加新档位时不用改表，就近写在档位旁边。
+xc_evidence_from_file() {
+	_f="${MODDIR:-.}/profiles/$1/evidence"
+	[ -f "$_f" ] || { printf ''; return 0; }
+	# head + tr -d 而不是 sed -n '1s/.../gp'：sed 没做替换就不打印，
+	# 首行恰好无空白时输出为空，等级会静默退回 unverified。head 行为确定。
+	# 再用 grep 找三级的全词：手写文件的人常把等级单独成段、前后空行，
+	# 只认第 1 行就会把「空首行 + 第二行 inferred」读成空。表里逐行都是
+	# 档位|等级|依据，grep 撞不到一行三字段的，两种格式共用一条路。
+	grep -m1 -oE 'verified|inferred|unverified' "$_f" 2>/dev/null | head -n 1
+}
+
+# 打印某档的等级；查不到就是 unverified
+xc_evidence_tier() {
+	_r="$(xc_evidence_from_file "$1" 2>/dev/null)"
+	[ -n "$_r" ] || _r="$(xc_evidence_from_table "$1" 2>/dev/null)"
+	case "$_r" in
+		verified|inferred|unverified) printf '%s' "$_r" ;;
+		*) printf 'unverified' ;;
+	esac
+}
+
+# 打印某档为什么是这个等级（人话）。查不到就给一句兜底，不留空。
+xc_evidence_reason() {
+	_f="${MODDIR:-.}/profiles/$1/evidence"
+	if [ -f "$_f" ]; then
+		_l="$(sed -n '2,$p' "$_f" 2>/dev/null | head -n 3 | tr '\n' ' ' | sed 's/[ \t]*$//')"
+		[ -n "$_l" ] && { printf '%s' "$_l"; return 0; }
+	fi
+	_lst="${MODDIR:-.}/config/evidence-tiers.list"
+	if [ -f "$_lst" ]; then
+		_l="$(awk -F'|' -v k="$1" '
+			/^[ \t]*#/ { next }
+			$1 == k && NF >= 3 { print $3; exit }
+		' "$_lst" 2>/dev/null)"
+		[ -n "$_l" ] && { printf '%s' "$_l"; return 0; }
+	fi
+	case "$(xc_evidence_tier "$1")" in
+		verified)   printf '真机前后对比过，但没有留下书面依据' ;;
+		inferred)   printf '同世代推断，未在本机验证' ;;
+		*)          printf '没有任何依据，只保证写了不崩、不生效也不报错' ;;
+	esac
+}
+
+# 等级的中文短标签，给列表用，避免满屏英文
+xc_evidence_label() {
+	case "$1" in
+		verified)   printf '实测' ;;
+		inferred)   printf '推断' ;;
+		*)          printf '未验证' ;;
+	esac
+}
+
+# 供 apply 摘要用：这一档够不够 EVIDENCE_MIN_SHOWN。
+# 返回 0 = 低于门槛、值得单独提醒；非 0 = 不必提醒
+_xc_evidence_below_min() {
+	[ "$(xc_conf ENABLE_EVIDENCE_TIER true 2>/dev/null)" = "false" ] && return 1
+	_min="$(xc_conf EVIDENCE_MIN_SHOWN verified 2>/dev/null)"
+	case "$_min" in
+		verified|inferred|unverified) ;;
+		*) _min="verified" ;;
+	esac
+	_a="$(xc_evidence_rank "$(xc_evidence_tier "$1")")"
+	_b="$(xc_evidence_rank "$_min")"
+	[ "$_a" -lt "$_b" ]
+}
+
+# 一句话说清「这档的证据等级 + 依据」。给 status / apply 摘要调用。
+xc_evidence_line() {
+	_t="$(xc_evidence_tier "$1")"
+	printf '%s（%s）— %s' "$(xc_evidence_label "$_t")" "$_t" "$(xc_evidence_reason "$1")"
+}
+
+# xcamctl evidence 的实现：打印全部档位等级，或改某一档。
+# 参数约定（调用方先 shift 掉 "evidence" 本身）：
+#   xc_evidence_apply                     列全部档位
+#   xc_evidence_apply <档位>              只看这一档
+#   xc_evidence_apply <档位> <等级> "<依据>"  改等级
+# 传一个空字符串表示「用第 N 个位置参数」，避免 $2 在 $1 被 shift 后错位。
+xc_evidence_apply() {
+	# 逐个 shift：shift N 越过最后一个参数时 bash 返回 1，套了 || set -- 会把
+	# 后面的依据文字一起吞掉（$@ 被清空）。这是实测踩出来的坑，别再改回 shift 2。
+	_want="$1"; [ $# -gt 0 ] && shift
+	_tier="${1-}"; [ $# -gt 0 ] && shift
+	_reason="$*"
+	_root="${MODDIR:-.}"
+	if [ -z "$_want" ]; then
+		printf '%-24s %-10s %s\n' '档位' '等级' '依据'
+		for _p in "$_root"/profiles/*/; do
+			[ -d "$_p" ] || continue
+			_n="$(basename "$_p")"
+			printf '%-24s %-10s %s\n' "$_n" "$(xc_evidence_label "$(xc_evidence_tier "$_n")")" "$(xc_evidence_reason "$_n")"
+		done
+		return 0
+	fi
+	if [ ! -d "$_root/profiles/$_want" ]; then
+		xc_err "没有这个档位: $_want"
+		return 1
+	fi
+	case "$_tier" in
+		verified|inferred|unverified) ;;
+		'')
+			printf '%s：%s\n' "$_want" "$(xc_evidence_line "$_want")"
+			return 0 ;;
+		*)
+			xc_err "等级只能是 verified / inferred / unverified，收到: $_tier"
+			return 1 ;;
+	esac
+	if [ -z "$_reason" ]; then
+		xc_err "改等级必须写依据，否则下次没人知道凭什么信它"
+		return 1
+	fi
+	_f="$_root/profiles/$_want/evidence"
+	{ printf '%s\n' "$_tier"; printf '%s\n' "$_reason"; } > "$_f"
+	xc_info "已记录: $_want -> $_tier"
+	xc_info "依据: $_reason"
+	# 这里不能写成 xc_info "下一步：$(... && ... || ...)" ——
+	# 函数里最后一条命令的返回码会成为函数返回码，结论对了 rc 也是 1，
+	# 调用方 xcamctl 会以为失败。
+	if [ "$_tier" = "verified" ]; then
+		xc_info "下一步：跑一次 xcamctl apply $_want 确认没写坏"
+	else
+		xc_info "下一步：补真机前后对比，再升到 verified"
 	fi
 	return 0
 }

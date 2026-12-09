@@ -1715,8 +1715,7 @@ xc_cmd_cams() {
 		[ -n "$_cand" ] && printf '       └ sensor 按底尺寸反推: %s\n' "$_cand"
 	done
 	printf '\n  说明：f 值越小 = 光圈越大 = 进光越多。光圈是镜头物理结构，软件改不了。\n'
-	# 全部 sensor 型号（不只主摄）—— 原来这里只列 tuning 表原始文件名，
-	# 用户看不出到底几颗、是哪几颗。
+	# 全部 sensor 型号（不只主摄），让用户看清本机共有哪几颗。
 	_sall="$(xc_sensor_all 2>/dev/null)"
 	_ncam="$(xc_camera_count 2>/dev/null)"
 	if [ -n "$_sall" ]; then

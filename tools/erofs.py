@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-EROFS 镜像读取器（Windows 上 7-Zip 不支持 EROFS，所以自己写）
+EROFS 镜像读取器（7-Zip 不支持 EROFS）
 
 用途：从小米固件的 super.img 拆出的 vendor/odm 分区里读相机配置。
 这些分区是 EROFS（Enhanced Read-Only File System），可能带 LZ4 压缩。
 
-实测踩过的坑（都写在这里，省得再摸一遍）：
+已知的格式陷阱：
   1. 指纹识别：super.img 是 sparse，LP 元数据在展开后的偏移处，不能按文件偏移读
      -> 见 lpunpack.py
   2. LP 元数据头位置：标准公式给出 73728，实测在 12288 -> 用扫描定位

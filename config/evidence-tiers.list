@@ -3,11 +3,10 @@
 # ============================================================================
 #
 #  为什么要这张表：模块有 33 个档位，真机做过前后对比的只有 MIX 2S 一条线。
-#  其余是「同世代推断」或「键名实读过、取值没验证」。以前这些差别只写在
-#  overrides.list 的注释里，机器不读，输出上看起来一样硬，
-#  用户分不清哪条是实测、哪条是在试。
+#  其余是「同世代推断」或「键名实读过、取值没验证」。差别只写在 overrides.list
+#  的注释里时机器读不到，输出上看不出区别。
 #
-#  三级（口径照抄 OpenCamSilicon 的 unverified_draft / offline_candidate / live_verified）：
+#  三级（口径对齐 OpenCamSilicon 的 unverified_draft / offline_candidate / live_verified）：
 #    verified   真机 A/B 对比过：改了、量了、有前后数据
 #    inferred   同世代推断，或键名与取值来自固件实读但没在本机量过
 #    unverified 没有任何依据，纯占位（不写在本表里就是这一级）

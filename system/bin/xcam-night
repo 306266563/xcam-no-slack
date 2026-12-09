@@ -179,7 +179,7 @@ _md_name="$(xc_model_display 2>/dev/null)"
 echo "机型: ${_md_name:-未知}"
 echo "平台: $(getprop ro.board.platform 2>/dev/null)  →  $(xc_soc_series 2>/dev/null)"
 # 拿不到相机包时要明说，不能吐空行 —— 同一件事 status 和 check 都说「未找到系统相机」，
-# 这里原来是空白，三处三种说法。
+# 三种说法统一：未找到系统相机时 status / check / 这里都明说，不吐空行。
 _cam_pkg="$(xc_cam_pkg_version 2>/dev/null | tr '|' ' ')"
 if [ -n "$_cam_pkg" ]; then
 	echo "相机: $_cam_pkg"

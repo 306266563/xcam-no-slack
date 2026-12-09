@@ -15,3 +15,5 @@ local/
 # Python 缓存
 __pycache__/
 *.pyc
+# 本地表情包资源，不入库
+memes/

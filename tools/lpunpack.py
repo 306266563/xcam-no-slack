@@ -3,8 +3,8 @@
 """
 解 Android sparse 镜像 + 解析 liblp (super.img) 元数据，列出逻辑分区。
 
-为什么要自己做：super.img 是 sparse 格式，LP 元数据在**展开后**的偏移 4096，
-不能直接按文件偏移读。需要先把 sparse chunk 索引建好，再按逻辑偏移读。
+super.img 是 sparse 格式，LP 元数据位于展开后的偏移 4096，不能按文件偏移读。
+需先建好 sparse chunk 索引，再按逻辑偏移读取。
 """
 import struct, sys, os
 

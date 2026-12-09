@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.2.2 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.3.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ---
 
@@ -759,6 +759,12 @@ Rust 核心（`rust/xcamd/`）是并行的参考实现，负责机型识别、�
 ## 十六、更新日志
 
 完整更新日志见 [`CHANGELOG.md`](project-docs/CHANGELOG.md)。
+
+### v1.3.0
+
+- 每个档位带证据等级（`verified` / `inferred` / `unverified`），输出时与档位名一并显示
+- 新增 `xcamctl evidence`：列出、查看、修改档位等级，依据写入 `profiles/<档位>/evidence`
+- `xcamctl apply` 在等级低于门槛时给出等级、依据与升级命令
 
 ### v1.2.2
 

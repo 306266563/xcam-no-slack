@@ -3,8 +3,8 @@
 """
 Android boot/init_boot 镜像解析 —— 为「boot 里有没有影像算法」找实证
 
-为什么要自己写：boot.img 不是文件系统，是 Android 自定义的容器
-（magic "ANDROID!" + 头部 + kernel + ramdisk），7-Zip 只当成未知二进制。
+boot.img 不是文件系统，而是 Android 自定义容器（magic "ANDROID!" + 头部 +
+ kernel + ramdisk），通用解压工具只当它是未知二进制。
 
 支持 header version 0~4，ramdisk 压缩支持 gzip / lz4 / lzma / 未压缩。
 
