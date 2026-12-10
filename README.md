@@ -3,6 +3,12 @@
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
 > 版本 v1.3.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
+## 下载与安装
+
+最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `xcam_no_slack-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
+
+源码与更新日志：[仓库主页](https://github.com/306266563/xcam-no-slack) ｜ [CHANGELOG](project-docs/CHANGELOG.md)
+
 ---
 
 ## 一、模块做什么
