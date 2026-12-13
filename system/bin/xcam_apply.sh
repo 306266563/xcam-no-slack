@@ -383,7 +383,7 @@ xc_apply_profile() {
 			command -v xc_fuse_reset >/dev/null 2>&1 && xc_fuse_reset
 		fi
 	fi
-	_XC_APPLIED_LAYERS="$_XC_APPLIED_LAYERS$_xc_requested_profile|"
+	_XC_APPLIED_LAYERS="$_XC_APPLIED_LAYERS$1|"
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
 }
@@ -508,8 +508,6 @@ xc_rollback() {
 # 每个档位按 prop-if-exists / 目录探测方式写，本机没对应键或文件时自动跳过并计入跳过数，不假成功。
 xc_apply_enhancements() {
 	_any=0
-	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
-	# 都抬同一个 set_point，靠这份账保证"只按最大的那档生效"，不叠加。
 	for _pair in \
 		"ENABLE_PERF_THREAD:perf-thread" \
 		"ENABLE_PERF_THERMAL:perf-thermal" \
@@ -535,7 +533,6 @@ xc_apply_enhancements() {
 		unset XC_APPLY_NO_STATE
 		_any=1
 	done
-	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。
 	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
 	return 0
 }

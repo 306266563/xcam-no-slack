@@ -55,7 +55,6 @@ export XC_LOG
 xc_conf_init
 
 # 叠加层的根：Magisk 会把这个目录下的结构叠加到真实路径
-OVERLAY_ROOT="$MODDIR/system/vendor"
 
 overlay_path_of() {
 	_p="$1"
@@ -242,14 +241,16 @@ cmd_list() {
 }
 
 cmd_clear() {
-	if [ ! -d "$OVERLAY_ROOT" ]; then
-		printf '叠加层本来就是空的。\n'
-		return 0
-	fi
-	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
-	rm -rf "$OVERLAY_ROOT" 2>/dev/null
-	printf '已清除叠加层（%s 个文件）。\n' "$_n"
-	printf '⚠ 需要重启后原配置才真正恢复（叠加挂载在启动时建立）。\n'
+	_count=0
+	for _root in "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"; do
+		[ -d "$_root" ] || continue
+		_n="$(find "$_root" -type f 2>/dev/null | wc -l | tr -d ' ')"
+		case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+		_count=$((_count + _n))
+	done
+	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+	rm -f "$MODDIR/run/overlay.stamp"
+	printf 'Overlay 已清除（%s 个文件）。重启后完全卸载。\n' "$_count"
 }
 
 # ---------------------------------------------------------------------------

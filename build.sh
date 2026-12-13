@@ -43,7 +43,7 @@ find "$STAGE" -type f -exec sh -c '
 
 # 语法检查
 fail=0
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb; do
+for f in customize.sh action.sh uninstall.sh service.sh diagnose.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
 	[ -f "$STAGE/$f" ] || continue
 	if sh -n "$STAGE/$f" 2>/dev/null; then
 		echo "    ok  $f"
@@ -56,7 +56,7 @@ done
 [ "$fail" -eq 0 ] || { echo "有 $fail 个脚本语法未通过，中止"; exit 1; }
 
 # chmod，便于在设备上直接跑
-chmod 0755 "$STAGE/customize.sh" "$STAGE/service.sh" "$STAGE/system/bin/xcamctl" "$STAGE/system/bin/xcam-iso" 2>/dev/null || true
+chmod 0755 "$STAGE/customize.sh" "$STAGE/action.sh" "$STAGE/uninstall.sh" "$STAGE/service.sh" "$STAGE/diagnose.sh" "$STAGE/system/bin/xcamctl" "$STAGE/system/bin/xcam-iso" "$STAGE/system/bin/xcamweb" "$STAGE/system/bin/xcam-overlay" 2>/dev/null || true
 
 rm -f "$ZIP"
 if command -v zip >/dev/null 2>&1; then
