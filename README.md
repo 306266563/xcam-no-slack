@@ -13,13 +13,12 @@
 
 ## WebUI
 
-界面直接使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 的 Compose Multiplatform 组件，并通过 Kotlin/Wasm 编译成 WebView 可加载的 HTML、JavaScript 与 WebAssembly 资源。没有再维护一套仿写的 HTML 控件。
+WebUI uses the official [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) glass components for its collapsing top bar, floating navigation dock and selection menus.
 
-源码位于 `webui/`。运行 `sh build-webui.sh` 会编译 Miuix 页面并将产物生成到 `webroot/`；`build.sh` 和 `build.ps1` 都会在打包前自动执行这一步。
+Chinese text uses the MiSans on-demand font loader from the official Miuix web example. CJK subsets are fetched only when the glyphs are first needed; font loading does not block the initial UI frame.
 
-页面通过 FPatch 注入的 `window.ksu.exec(command, callbackName)` 调用模块 Shell 命令。启动请求有 15 秒超时，连接失败会显示错误和重试入口，不会无限停留在加载状态。
+The FPatch bridge uses `window.ksu.exec(command, callbackName)`. The initial device state, settings and profiles are returned through one snapshot command instead of three serial root-shell startups.
 
-构建需要 JDK 21；Gradle 由 `webui/gradlew` 自动下载。Miuix 组件使用 Apache-2.0 许可，依赖版本为 `0.9.5-rc06`。
 
 ## 一、模块做什么
 

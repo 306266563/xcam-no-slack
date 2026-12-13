@@ -25,6 +25,7 @@ kotlin {
             implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc06")
             implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc06")
             implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc06")
+            implementation("top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06")
         }
     }
 }

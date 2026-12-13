@@ -325,14 +325,8 @@ ui_status() {
 	_ui_risk="$(xc_conf RISK_LEVEL safe)"
 	_ui_fuse="$(cat "$MODDIR/run/fuse.count" 2>/dev/null)"
 	case "$_ui_fuse" in ''|*[!0-9]*) _ui_fuse=0 ;; esac
-	_ui_files=0
-	for _ui_root in "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"; do
-		if [ -d "$_ui_root" ]; then
-			_ui_count="$(find "$_ui_root" -type f 2>/dev/null | wc -l | tr -d ' ')"
-			case "$_ui_count" in ''|*[!0-9]*) _ui_count=0 ;; esac
-			_ui_files=$((_ui_files + _ui_count))
-		fi
-	done
+	_ui_files="$(cut -d'|' -f3 "$MODDIR/run/overlay.stamp" 2>/dev/null)"
+	case "$_ui_files" in ''|*[!0-9]*) _ui_files=0 ;; esac
 	_ui_hal=unknown
 	if command -v xc_camera_health >/dev/null 2>&1; then
 		xc_camera_health >/dev/null 2>&1 && _ui_hal=ok || _ui_hal=warning
@@ -351,6 +345,14 @@ ui_status() {
 	printf ',"fuse":%s,"overlayFiles":%s,"hal":' "$_ui_fuse" "$_ui_files"
 	json_value "$_ui_hal"
 	printf '}\n'
+}
+ui_snapshot() {
+	_snapshot_status="$(ui_status)" || return 1
+	_snapshot_settings="$(ui_settings)" || return 1
+	_snapshot_profiles="$(ui_profiles)" || return 1
+	[ -n "$_snapshot_status" ] && [ -n "$_snapshot_settings" ] && [ -n "$_snapshot_profiles" ] || return 1
+	printf '{"ok":true,"status":%s,"settings":%s,"profiles":%s}\n' \
+		"$_snapshot_status" "$_snapshot_settings" "$_snapshot_profiles"
 }
 ui_settings() {
 	printf '{"ok":true,"settings":{'
@@ -459,6 +461,7 @@ cmd_ui() {
 	_ui_sub="$1"
 	case "$_ui_sub" in
 		status) ui_status ;;
+		snapshot) ui_snapshot ;;
 		settings) ui_settings ;;
 		profiles) ui_profiles ;;
 		logs) ui_logs ;;

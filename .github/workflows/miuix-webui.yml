@@ -23,7 +23,7 @@ jobs:
       - name: Upload flashable module
         uses: actions/upload-artifact@v4
         with:
-          name: xcam-no-slack-v1.4.3-miuix
-          path: dist/xcam_no_slack-v1.4.3.zip
+          name: xcam-no-slack-v1.4.4-miuix
+          path: dist/xcam_no_slack-v1.4.4.zip
           if-no-files-found: error
           retention-days: 3

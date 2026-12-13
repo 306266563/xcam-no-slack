@@ -1,6 +1,14 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -28,20 +38,26 @@ import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.JsFun
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -96,7 +112,7 @@ private data class Feature(
             }
         };
         try {
-            api.exec(command, callbackName);
+            api.exec(command, "window." + callbackName);
         } catch (error) {
             if (finished) return;
             finished = true;
@@ -143,33 +159,28 @@ private fun loadSnapshot(
     onFailure: (String) -> Unit,
 ) {
     request(
-        "status",
-        onSuccess = { status ->
-            request(
-                "settings",
-                onSuccess = { settingsResponse ->
-                    request(
-                        "profiles",
-                        onSuccess = { profilesResponse ->
-                            val profiles = profilesResponse["profiles"]?.jsonArray
-                                ?.mapNotNull { entry ->
-                                    val obj = entry as? JsonObject ?: return@mapNotNull null
-                                    val id = obj.string("id")
-                                    if (id.isBlank()) null else Profile(id, obj.string("description"))
-                                }
-                                .orEmpty()
-                            onSuccess(
-                                Snapshot(
-                                    status = status,
-                                    settings = settingsResponse["settings"] as? JsonObject ?: JsonObject(emptyMap()),
-                                    profiles = profiles,
-                                ),
-                            )
-                        },
-                        onFailure = onFailure,
-                    )
-                },
-                onFailure = onFailure,
+        "snapshot",
+        onSuccess = { response ->
+            val status = response["status"] as? JsonObject
+            val settingsResponse = response["settings"] as? JsonObject
+            val profilesResponse = response["profiles"] as? JsonObject
+            if (status == null || settingsResponse == null || profilesResponse == null) {
+                onFailure("模块快照缺少必要字段")
+                return@request
+            }
+            val profiles = profilesResponse["profiles"]?.jsonArray
+                ?.mapNotNull { entry ->
+                    val obj = entry as? JsonObject ?: return@mapNotNull null
+                    val id = obj.string("id")
+                    if (id.isBlank()) null else Profile(id, obj.string("description"))
+                }
+                .orEmpty()
+            onSuccess(
+                Snapshot(
+                    status = status,
+                    settings = settingsResponse["settings"] as? JsonObject ?: JsonObject(emptyMap()),
+                    profiles = profiles,
+                ),
             )
         },
         onFailure = onFailure,
@@ -192,6 +203,10 @@ private fun actionOutput(response: JsonObject): String =
 
 @Composable
 fun XCamApp() {
+    val backdrop = rememberLayerBackdrop()
+    val listState = rememberLazyListState()
+    val scrollBehavior = MiuixScrollBehavior()
+
     var page by remember { mutableStateOf(Page.Overview) }
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -265,7 +280,7 @@ fun XCamApp() {
                         onSuccess = { applied ->
                             isBusy = false
                             output = actionOutput(applied)
-                            if (actionSucceeded(applied)) errorMessage = "" else errorMessage = output
+                            errorMessage = if (actionSucceeded(applied)) "" else output
                             reload()
                         },
                         onFailure = { error ->
@@ -306,6 +321,9 @@ fun XCamApp() {
     LaunchedEffect(Unit) {
         reload()
     }
+    LaunchedEffect(page) {
+        listState.scrollToItem(0)
+    }
 
     val version = snapshot?.status?.string("version").orEmpty()
     val subtitle = when {
@@ -313,51 +331,46 @@ fun XCamApp() {
         version.isNotBlank() -> version
         else -> "模块状态不可用"
     }
+    val navItems = remember {
+        listOf(
+            GlassNavigationItem(MiuixIcons.Symbol.HomeScreen.toImageVector(), "概览", "概览"),
+            GlassNavigationItem(MiuixIcons.Symbol.GridView.toImageVector(), "模块", "模块"),
+            GlassNavigationItem(MiuixIcons.Symbol.Info.toImageVector(), "诊断", "诊断"),
+            GlassNavigationItem(MiuixIcons.Symbol.Settings.toImageVector(), "设置", "设置"),
+        )
+    }
 
     Scaffold(
+        containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
-                title = "相机不摆烂",
-                largeTitle = page.title,
+            GlassTopAppBar(
+                title = if (page == Page.Overview) "Wake up the camera" else page.title,
+                largeTitle = if (page == Page.Overview) "Wake up the camera" else page.title,
                 subtitle = subtitle,
-                expandable = true,
+                isContentScrolled = listState.canScrollBackward,
+                scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
+                bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
+                defaultWindowInsetsPadding = false,
             )
         },
         bottomBar = {
-            NavigationBar(
-                mode = NavigationBarDisplayMode.IconAndText,
-                showDivider = false,
-            ) {
-                NavigationBarItem(
-                    selected = page == Page.Overview,
-                    onClick = { page = Page.Overview },
-                    icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
-                    label = Page.Overview.title,
-                )
-                NavigationBarItem(
-                    selected = page == Page.Modules,
-                    onClick = { page = Page.Modules },
-                    icon = MiuixIcons.Symbol.GridView.toImageVector(),
-                    label = Page.Modules.title,
-                )
-                NavigationBarItem(
-                    selected = page == Page.Diagnostics,
-                    onClick = { page = Page.Diagnostics },
-                    icon = MiuixIcons.Symbol.Info.toImageVector(),
-                    label = Page.Diagnostics.title,
-                )
-                NavigationBarItem(
-                    selected = page == Page.Settings,
-                    onClick = { page = Page.Settings },
-                    icon = MiuixIcons.Symbol.Settings.toImageVector(),
-                    label = Page.Settings.title,
-                )
-            }
+            GlassNavigationBar(
+                items = navItems,
+                selectedIndex = page.ordinal,
+                onSelect = { index -> page = Page.values().getOrElse(index) { Page.Overview } },
+                backdrop = backdrop,
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                defaultWindowInsetsPadding = true,
+            )
         },
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .layerBackdrop(backdrop)
+                .background(MiuixTheme.colorScheme.surface)
                 .padding(innerPadding),
         ) {
             when (page) {
@@ -366,6 +379,7 @@ fun XCamApp() {
                     isLoading = isLoading,
                     errorMessage = errorMessage,
                     output = output,
+                    listState = listState,
                     onRetry = ::reload,
                     onOpenLogs = {
                         page = Page.Diagnostics
@@ -377,6 +391,8 @@ fun XCamApp() {
                     snapshot = snapshot,
                     selectedProfile = selectedProfile,
                     isBusy = isBusy,
+                    listState = listState,
+                    backdrop = backdrop,
                     onProfileChange = { selectedProfile = it },
                     onAction = ::performAction,
                     onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
@@ -385,11 +401,14 @@ fun XCamApp() {
                     output = output,
                     errorMessage = errorMessage,
                     isBusy = isBusy,
+                    listState = listState,
                     onAction = ::performAction,
                     onLogs = ::loadLogs,
                 )
                 Page.Settings -> SettingsPage(
                     snapshot = snapshot,
+                    listState = listState,
+                    backdrop = backdrop,
                     onToggle = { key, value -> saveSetting(key, value.toString()) },
                     onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
                     onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
@@ -400,9 +419,7 @@ fun XCamApp() {
             if (isBusy) {
                 Text(
                     text = "正在执行…",
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                     color = Color.Gray,
                 )
             }
@@ -426,27 +443,26 @@ private fun OverviewPage(
     isLoading: Boolean,
     errorMessage: String,
     output: String,
+    listState: LazyListState,
     onRetry: () -> Unit,
     onOpenLogs: () -> Unit,
     onAction: (String, List<String>, Boolean) -> Unit,
 ) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (isLoading) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(
-                        title = "正在读取模块状态",
-                        summary = "正在通过 FPatch Root Shell 读取设备与配置",
-                    )
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    BasicComponent(title = "正在读取模块状态", summary = "正在通过 FPatch Root Shell 连接模块")
                 }
             }
         } else if (snapshot == null) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     BasicComponent(
                         title = "无法连接模块",
                         summary = errorMessage.ifBlank { "请检查模块是否安装完整" },
@@ -455,72 +471,93 @@ private fun OverviewPage(
                 }
             }
         } else {
+            val enabled = snapshot.status.flag("enabled")
+            val statusColor = if (enabled) Color(0xFF1B6A3A) else Color(0xFF8B302A)
+            val statusFill = if (enabled) Color(0xFFDDF7E5) else Color(0xFFFFE8E5)
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(
-                        title = if (snapshot.status.flag("enabled")) "已启用" else "已停用",
-                        summary = snapshot.status.string("version"),
-                        endActions = {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    insideMargin = PaddingValues(20.dp),
+                    colors = CardDefaults.defaultColors(color = statusFill, contentColor = statusColor),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(
-                                text = if (snapshot.status.flag("enabled")) "✓" else "—",
-                                color = if (snapshot.status.flag("enabled")) Color(0xFF27B36A) else Color.Gray,
+                                text = if (enabled) "已启用" else "已停用",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
                             )
-                        },
-                    )
-                    BasicComponent(
-                        title = "API",
-                        summary = "风险等级：" + snapshot.status.string("risk", "safe"),
-                    )
+                            Text(text = snapshot.status.string("version"), fontSize = 15.sp, color = statusColor)
+                            Text(
+                                text = "当前档位  " + snapshot.status.string("profile", "未应用"),
+                                fontSize = 14.sp,
+                                color = statusColor,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.size(72.dp).background(statusColor.copy(alpha = 0.10f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.AuthenticityCheck.toImageVector(),
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(54.dp),
+                            )
+                        }
+                    }
                 }
             }
             item { SmallTitle("设备") }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                     BasicComponent(title = "设备", summary = snapshot.status.string("model", "未知"))
                     BasicComponent(title = "设备代号", summary = snapshot.status.string("device", "未知"))
-                    BasicComponent(
-                        title = "系统版本",
-                        summary = snapshot.status.string("android", "未知") + " · " + snapshot.status.string("abi", "未知"),
-                    )
+                    BasicComponent(title = "系统版本", summary = "Android " + snapshot.status.string("android", "未知"))
+                    BasicComponent(title = "系统架构", summary = snapshot.status.string("abi", "未知"))
                     BasicComponent(
                         title = "芯片平台",
                         summary = snapshot.status.string("platform", "未知") + " · " + snapshot.status.string("soc", "未知"),
                     )
-                    BasicComponent(title = "当前档位", summary = snapshot.status.string("profile", "未应用"))
-                    BasicComponent(title = "相机 HAL", summary = snapshot.status.string("hal", "未知"))
+                    BasicComponent(
+                        title = "相机服务",
+                        summary = when (snapshot.status.string("hal")) {
+                            "ok" -> "运行正常"
+                            "warning" -> "需要检查"
+                            else -> "尚未检查"
+                        },
+                    )
                 }
             }
             item { SmallTitle("管理") }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+                    ArrowPreference(title = "运行日志", summary = "查看最近的模块执行记录", onClick = onOpenLogs)
                     ArrowPreference(
-                        title = "运行日志",
-                        summary = "查看最近的模块执行记录",
-                        onClick = onOpenLogs,
+                        title = "设备自检",
+                        summary = "检查模块文件和运行环境",
+                        onClick = { onAction("selftest", emptyList(), false) },
                     )
-                    ArrowPreference(
-                        title = "导出诊断包",
-                        summary = "保存运行信息与相机配置快照",
-                        onClick = { onAction("export-logs", emptyList(), false) },
-                    )
-                    ArrowPreference(
-                        title = "重新读取状态",
-                        summary = "刷新设备信息与功能开关",
-                        onClick = onRetry,
-                    )
+                    ArrowPreference(title = "重新读取状态", summary = "刷新设备信息与功能开关", onClick = onRetry)
                 }
             }
         }
         if (errorMessage.isNotBlank() && snapshot != null) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                     BasicComponent(title = "操作未完成", summary = errorMessage)
                 }
             }
         }
         if (output.isNotBlank()) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                     Text(text = output)
                 }
             }
@@ -533,6 +570,8 @@ private fun ModulesPage(
     snapshot: Snapshot?,
     selectedProfile: String,
     isBusy: Boolean,
+    listState: LazyListState,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onProfileChange: (String) -> Unit,
     onAction: (String, List<String>, Boolean) -> Unit,
     onToggle: (String, Boolean) -> Unit,
@@ -541,6 +580,7 @@ private fun ModulesPage(
     val profiles = snapshot?.profiles.orEmpty()
     val selectedIndex = profiles.indexOfFirst { it.id == selectedProfile }.coerceAtLeast(0)
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -549,12 +589,13 @@ private fun ModulesPage(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 if (profiles.isNotEmpty()) {
-                    OverlayDropdownPreference(
+                    GlassDropdownPreference(
                         title = "基础档位",
                         summary = profiles.getOrNull(selectedIndex)?.description.orEmpty(),
                         items = profiles.map { it.id },
                         selectedIndex = selectedIndex,
                         onSelectedIndexChange = { index -> profiles.getOrNull(index)?.let { onProfileChange(it.id) } },
+                        backdrop = backdrop,
                         enabled = !isBusy,
                     )
                 } else {
@@ -605,6 +646,7 @@ private fun DiagnosticsPage(
     output: String,
     errorMessage: String,
     isBusy: Boolean,
+    listState: LazyListState,
     onAction: (String, List<String>, Boolean) -> Unit,
     onLogs: () -> Unit,
 ) {
@@ -616,6 +658,7 @@ private fun DiagnosticsPage(
         Triple("导出诊断包", "将诊断信息保存到 Download", "export-logs"),
     )
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -658,6 +701,8 @@ private fun DiagnosticsPage(
 @Composable
 private fun SettingsPage(
     snapshot: Snapshot?,
+    listState: LazyListState,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onToggle: (String, Boolean) -> Unit,
     onRiskChange: (String) -> Unit,
     onBackupChange: (String) -> Unit,
@@ -668,6 +713,7 @@ private fun SettingsPage(
     val riskItems = listOf("safe", "file", "lib")
     val backupItems = listOf("3", "5", "10")
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -698,12 +744,13 @@ private fun SettingsPage(
         item { SmallTitle("写入权限") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                OverlayDropdownPreference(
+                GlassDropdownPreference(
                     title = "风险等级",
                     summary = "safe 仅写运行时属性；file 允许修改厂商配置",
                     items = riskItems,
                     selectedIndex = riskItems.indexOf(settings.string("RISK_LEVEL", "safe")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> riskItems.getOrNull(index)?.let(onRiskChange) },
+                    backdrop = backdrop,
                 )
                 SwitchPreference(
                     title = "属性调整",
@@ -728,12 +775,13 @@ private fun SettingsPage(
                     checked = settings.flag("DEBUG"),
                     onCheckedChange = { onToggle("DEBUG", it) },
                 )
-                OverlayDropdownPreference(
+                GlassDropdownPreference(
                     title = "备份保留",
                     summary = "回滚所需的原始文件备份",
                     items = backupItems,
                     selectedIndex = backupItems.indexOf(settings.string("BACKUP_KEEP", "5")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> backupItems.getOrNull(index)?.let(onBackupChange) },
+                    backdrop = backdrop,
                 )
             }
         }

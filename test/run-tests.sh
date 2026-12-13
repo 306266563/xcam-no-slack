@@ -79,8 +79,20 @@ else
 fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
+# One root-shell call supplies startup state and the FPatch callback is a window property.
+grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
+grep -Fq 'api.exec(command, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
+grep -Fq 'top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix Glass 官方组件库依赖" || bad "Miuix Glass 依赖缺失"
+grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "浮动 Dock 使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
+grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
+grep -Fq 'GlassDropdownPreference(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "菜单选择使用 Miuix GlassDropdownPreference" || bad "GlassDropdownPreference 未接入"
+for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
+	[ -f "$SRC/webui/src/wasmJsMain/kotlin/webfont/$f" ] && ok "MiSans 字体模块: $f" || bad "缺少 MiSans 字体模块: $f"
+done
+grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "MiSans 字体源已配置" || bad "MiSans 字体源缺失"
+
 # Miuix WebAssembly 工程与 FPatch 桥接
-for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt build-webui.sh normalize-text-files.sh; do
+for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt webui/src/wasmJsMain/kotlin/webfont/FontFaceDecl.kt webui/src/wasmJsMain/kotlin/webfont/WebFetch.kt webui/src/wasmJsMain/kotlin/webfont/WebFontPreload.kt webui/src/wasmJsMain/kotlin/webfont/WebFontTheme.kt build-webui.sh normalize-text-files.sh; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
 grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"

@@ -19,3 +19,5 @@ __pycache__/
 memes/
 
 /webroot/
+
+/webui/build/

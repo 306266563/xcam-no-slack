@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 相机不摆烂 - 安装脚本。刷入时检测环境、写初始配置、设权限。
+# Wake up the camera - 安装脚本。刷入时检测环境、写初始配置、设权限。
 # 流程：环境检测 -> 配置扫描 -> 权限设置 -> 状态写入 -> 自检
 SKIPUNZIP=0
 
@@ -91,7 +91,7 @@ xc_conf_init
 
 # UI 输出（MIUIX 风格，简洁陈述句）
 ui_print ""
-ui_print "相机不摆烂 $(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+ui_print "Wake up the camera $(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
 ui_print ""
 
 # 1. 环境信息
