@@ -1,0 +1,29 @@
+name: Miuix WebUI package check
+on:
+  push:
+    branches:
+      - feat/miuix-webui-settings
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/miuix-webui-settings
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Run project regression tests
+        run: sh test/run-tests.sh
+      - name: Build Miuix WebAssembly and module ZIP
+        run: sh build.sh
+      - name: Upload flashable module
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcam-no-slack-v1.4.2-miuix
+          path: dist/xcam_no_slack-v1.4.2.zip
+          if-no-files-found: error
+          retention-days: 3
