@@ -28,6 +28,19 @@ if (-not $Name) { $Name = $Id }
 $ZipName = "$Name-$Version.zip"
 $ZipPath = Join-Path $DistDir $ZipName
 
+# Build the WebAssembly UI from the upstream Miuix Compose components.
+$WebUiDir = Join-Path $Root 'webui'
+$WebUiGradle = Join-Path $WebUiDir 'gradlew.bat'
+if (-not (Test-Path $WebUiGradle)) { throw "找不到 Miuix WebUI Gradle Wrapper: $WebUiGradle" }
+& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution
+if ($LASTEXITCODE -ne 0) { throw "Miuix WebUI 编译失败" }
+$WebUiDist = Join-Path $WebUiDir 'build/dist/wasmJs/productionExecutable'
+if (-not (Test-Path (Join-Path $WebUiDist 'index.html'))) { throw "WebUI 编译产物不完整: $WebUiDist" }
+$WebRoot = Join-Path $Root 'webroot'
+if (Test-Path $WebRoot) { Remove-Item $WebRoot -Recurse -Force }
+New-Item -ItemType Directory -Path $WebRoot -Force | Out-Null
+Copy-Item (Join-Path $WebUiDist '*') $WebRoot -Recurse -Force
+
 # 只保留最新的包，避免 dist 里堆积多个 zip 让人选错
 Get-ChildItem $DistDir -File -Filter '*.zip' -ErrorAction SilentlyContinue |
 	Where-Object { $_.FullName -ne $ZipPath } | Remove-Item -Force -ErrorAction SilentlyContinue

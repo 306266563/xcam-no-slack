@@ -55,6 +55,19 @@ else
 fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
+# Miuix WebAssembly 工程与 FPatch 桥接
+for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt build-webui.sh; do
+	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
+done
+grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"
+grep -Fq 'ComposeViewport' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "WebAssembly Compose 入口" || bad "ComposeViewport 入口缺失"
+grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch 原生 WebView 桥接" || bad "FPatch 桥接缺失"
+if grep -R -q 'from "kernelsu"' "$SRC/webui" "$SRC/webroot" 2>/dev/null; then
+	bad "残留 KernelSU ES Module 导入"
+else
+	ok "未引用 KernelSU 专属 ES Module"
+fi
+
 # module.prop 必需字段
 for key in id name version versionCode author description; do
 	grep -qE "^$key=" "$SRC/module.prop" && ok "module.prop 有 $key" || bad "module.prop 缺 $key"

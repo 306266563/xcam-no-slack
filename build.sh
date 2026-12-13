@@ -18,6 +18,8 @@ echo "== 相机不摆烂 打包 =="
 echo "  版本: $VERSION"
 echo "  输出: $ZIP"
 
+sh "$ROOT/build-webui.sh"
+
 rm -rf "$STAGE"
 mkdir -p "$STAGE" "$DIST"
 
