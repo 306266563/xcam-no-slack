@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -344,7 +345,7 @@ fun XCamApp() {
                 isContentScrolled = listState.canScrollBackward,
                 expandable = false,
                 backdrop = null,
-                bandBrush = MiuixTheme.colorScheme.surface,
+                bandBrush = Brush.verticalGradient(listOf(MiuixTheme.colorScheme.surface, MiuixTheme.colorScheme.surface)),
                 defaultWindowInsetsPadding = false,
             )
         },
@@ -384,7 +385,6 @@ fun XCamApp() {
                     selectedProfile = selectedProfile,
                     isBusy = isBusy,
                     listState = listState,
-                    backdrop = null,
                     onProfileChange = { selectedProfile = it },
                     onAction = ::performAction,
                     onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
@@ -400,7 +400,6 @@ fun XCamApp() {
                 Page.Settings -> SettingsPage(
                     snapshot = snapshot,
                     listState = listState,
-                    backdrop = null,
                     onToggle = { key, value -> saveSetting(key, value.toString()) },
                     onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
                     onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
