@@ -174,13 +174,14 @@ printf '%s\n' "$orig_xml" > "$fakedir/camera_config.xml"
 # 先备份（模拟 xc_write_atomic 的行为由 xc_patch_override 内部触发）
 xc_patch_override "$fakedir" "camera_config.xml" "numPCRsBeforeStreamOn" "1" >/dev/null 2>&1
 
-bk="$(ls -1dt "$MOD/run/backup"/* 2>/dev/null | head -n 1)"
-if [ -n "$bk" ] && [ -f "$bk/index.txt" ]; then
-	ok "生成了备份索引: $(cat "$bk/index.txt" | head -n1)"
+bk_index="$(grep -lFx "$fakedir/camera_config.xml" "$MOD/run/backup"/*/index.txt 2>/dev/null | head -n 1)"
+if [ -n "$bk_index" ]; then
+	ok "原始文件已登记在备份索引中"
 else
-	bad "未生成备份或索引"
+	bad "未生成原始文件备份索引"
 fi
-if [ -f "$bk/root$fakedir/camera_config.xml" ]; then
+bk="${bk_index%/index.txt}"
+if [ -n "$bk_index" ] && [ -f "$bk/root$fakedir/camera_config.xml" ]; then
 	ok "备份文件镜像到 root/ 树下"
 else
 	bad "备份文件缺失"
