@@ -1,0 +1,28 @@
+name: Module package
+
+on:
+  push:
+    branches:
+      - feat/miuix-webui-settings
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build module ZIP
+        run: sh build.sh
+      - name: Upload module ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcam-no-slack-v1.4.0
+          path: dist/xcam_no_slack-v1.4.0.zip
+          if-no-files-found: error
+          retention-days: 7
