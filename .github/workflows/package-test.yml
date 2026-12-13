@@ -3,8 +3,6 @@ on:
   push:
     branches:
       - feat/miuix-webui-settings
-    paths:
-      - .github/workflows/package-test.yml
 permissions:
   contents: read
 jobs:

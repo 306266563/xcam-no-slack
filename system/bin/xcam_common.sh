@@ -2517,7 +2517,7 @@ xc_backup_file() {
 	[ -f "$_bk_src" ] || return 1
 	_bk_moddir="$MODDIR"; [ -n "$_bk_moddir" ] || _bk_moddir=.
 	_bk_root="$_bk_moddir/run/backup"
-	_bk_session="$XC_BACKUP_SESSION"
+	_bk_session="${XC_BACKUP_SESSION:-}"
 	[ -n "$_bk_session" ] || _bk_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
 	_bk_dir="$_bk_root/$_bk_session"
 	for _bk_existing in "$_bk_root"/*; do
@@ -2539,7 +2539,7 @@ xc_backup_missing() {
 	case "$_bm_path" in /*) ;; *) return 1 ;; esac
 	_bm_moddir="$MODDIR"; [ -n "$_bm_moddir" ] || _bm_moddir=.
 	_bm_root="$_bm_moddir/run/backup"
-	_bm_session="$XC_BACKUP_SESSION"
+	_bm_session="${XC_BACKUP_SESSION:-}"
 	[ -n "$_bm_session" ] || _bm_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
 	_bm_dir="$_bm_root/$_bm_session"
 	for _bm_existing in "$_bm_root"/*; do
@@ -2562,7 +2562,7 @@ xc_write_atomic() {
 		_xw_gid="$(stat -c '%g' "$_dst" 2>/dev/null)"
 		_xw_ctx="$(ls -Zd "$_dst" 2>/dev/null | awk '{print $1}')"
 	fi
-	if [ "$XC_BACKUP_DISABLE" != "1" ]; then
+	if [ "${XC_BACKUP_DISABLE:-0}" != "1" ]; then
 		if [ -f "$_dst" ]; then
 			xc_backup_file "$_dst" || return 1
 		else
