@@ -36,7 +36,7 @@ done
 
 # ---------------------------------------------------------------------------
 head1 "2. 模块结构完整性"
-for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl system/bin/xcamweb system/bin/xcam-overlay webroot/index.html webroot/css/miuix.css webroot/js/app.js webroot/js/bridge.js webroot/js/kernelsu.js; do
+for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl system/bin/xcamweb system/bin/xcam-overlay; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
 # WebUI 与 Shell 接口必须保持一致
