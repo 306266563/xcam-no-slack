@@ -36,6 +36,9 @@ xc_best_profile() {
 }
 
 xc_apply_profile() {
+	_xc_requested_profile="$1"
+	[ -n "$_XC_APPLIED_LAYERS" ] || _XC_APPLIED_LAYERS="|"
+	case "$_XC_APPLIED_LAYERS" in *"|$_xc_requested_profile|"*) return 0 ;; esac
 	# 确保 applied.conf 顶部始终有那段"档位怎么选"的说明。
 	# 幂等：已存在说明就不重复写。这样用户换档位后打开文件仍能看到指引。
 	command -v xc_conf_doc >/dev/null 2>&1 && XC_CONF_APPLIED="${XC_CONF_APPLIED:-${MODDIR:-.}/run/applied.conf}" xc_conf_doc
@@ -340,8 +343,10 @@ xc_apply_profile() {
 
 	# 摘要只由最外层调用打印；继承链每层各打一遍会重复。
 	if [ "$_XC_DEPTH" = "1" ]; then
-		printf '%s' "$_prof" > "$XC_MODSTATE"
-		xc_conf_set ACTIVE_PROFILE "$_prof"
+		if [ "$XC_APPLY_NO_STATE" != "1" ]; then
+			printf '%s' "$_prof" > "$XC_MODSTATE"
+			xc_conf_set ACTIVE_PROFILE "$_prof"
+		fi
 		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
 		# 计数只算本档，不包含继承条目，所以在带继承的档位上要说明。
 		printf '\n'
@@ -378,9 +383,54 @@ xc_apply_profile() {
 			command -v xc_fuse_reset >/dev/null 2>&1 && xc_fuse_reset
 		fi
 	fi
+	_XC_APPLIED_LAYERS="$_XC_APPLIED_LAYERS$_xc_requested_profile|"
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
 }
+
+
+xc_profile_file() {
+	_xc_pf_name="$1"
+	case "$_xc_pf_name" in ''|*/*|*..*|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	for _xc_pf_candidate in "$MODDIR/profiles/$_xc_pf_name/overrides.list" "$MODDIR/config/profiles/$_xc_pf_name/overrides.list"; do
+		if [ -f "$_xc_pf_candidate" ]; then printf '%s' "$_xc_pf_candidate"; return 0; fi
+	done
+	return 1
+}
+
+xc_profile_chain() {
+	_xc_chain_current="$1"
+	_xc_chain_tmp="$MODDIR/run/.profile-chain.$$"
+	_xc_chain_seen=":"
+	: > "$_xc_chain_tmp" || return 1
+	while [ -n "$_xc_chain_current" ]; do
+		case "$_xc_chain_current" in ''|*/*|*..*|*[!A-Za-z0-9._-]*)
+			xc_err "非法 profile 名: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1 ;;
+		esac
+		case "$_xc_chain_seen" in *":$_xc_chain_current:"*)
+			xc_err "profile 继承循环: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1 ;;
+		esac
+		_xc_chain_path="$(xc_profile_file "$_xc_chain_current")" || {
+			xc_err "profile 不存在: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1
+		}
+		printf '%s\n' "$_xc_chain_current" >> "$_xc_chain_tmp"
+		_xc_chain_seen="$_xc_chain_seen$_xc_chain_current:"
+		_xc_chain_base="$(dirname "$_xc_chain_path")/base"
+		_xc_chain_current=""
+		if [ -f "$_xc_chain_base" ]; then
+			_xc_chain_current="$(awk 'NF && $1 !~ /^#/ {gsub(/\r/, ""); print $1; exit}' "$_xc_chain_base")"
+		fi
+	done
+	awk '{ line[NR]=$0 } END { for (i=NR; i>0; i--) print line[i] }' "$_xc_chain_tmp"
+	rm -f "$_xc_chain_tmp"
+}
+
 
 xc_rollback() {
 	_broot="$MODDIR/run/backup"
@@ -478,7 +528,12 @@ xc_apply_enhancements() {
 			continue
 		}
 		xc_info "应用增强档（来自 $_key）: $_prof"
-		xc_apply_profile "$_prof"
+		XC_APPLY_NO_STATE=1
+		if ! xc_apply_profile "$_prof"; then
+			unset XC_APPLY_NO_STATE
+			return 1
+		fi
+		unset XC_APPLY_NO_STATE
 		_any=1
 	done
 	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。
