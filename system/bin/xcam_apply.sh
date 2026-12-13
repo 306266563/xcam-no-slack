@@ -484,7 +484,7 @@ xc_rollback() {
 	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system" 2>/dev/null
 	rm -f "$MODDIR/run/overlay.stamp" "$MODDIR/run/pending_check" 2>/dev/null
 	: > "$MODDIR/run/thermal.applied" 2>/dev/null
-	if [ "$XC_ROLLBACK_KEEP_ENABLED" != "1" ]; then
+	if [ "${XC_ROLLBACK_KEEP_ENABLED:-0}" != "1" ]; then
 		xc_conf_set ENABLE false
 		: > "$MODDIR/disable"
 	fi
