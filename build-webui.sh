@@ -15,7 +15,17 @@ cd "$WEBUI"
 
 [ -s "$DIST/index.html" ] || { echo "Miuix WebUI index.html missing: $DIST"; exit 1; }
 [ -s "$DIST/xcam-webui.js" ] || { echo "Miuix WebUI JavaScript bundle missing: $DIST"; exit 1; }
-find "$DIST" -type f -name '*.wasm' | grep -q . || { echo "Miuix WebAssembly binary missing: $DIST"; exit 1; }
+set -- $(find "$DIST" -type f -name '*.wasm')
+[ "$#" -gt 0 ] || { echo "Miuix WebAssembly binary missing: $DIST"; exit 1; }
+
+# WebAssembly files must retain their binary magic bytes after compilation.
+for wasm do
+	magic="$(dd if="$wasm" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+	[ "$magic" = "0061736d" ] || {
+		echo "Invalid WebAssembly binary header: $wasm ($magic)"
+		exit 1
+	}
+done
 
 rm -rf "$WEBROOT"
 mkdir -p "$WEBROOT"

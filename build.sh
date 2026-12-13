@@ -33,15 +33,8 @@ done
 # 剔除冗余
 find "$STAGE" \( -name '.git' -o -name '.DS_Store' -o -name '__pycache__' \) -exec rm -rf {} + 2>/dev/null || true
 
-# 统一换行符为 LF（Android 的 sh 不接受 CRLF）
-find "$STAGE" -type f -exec sh -c '
-	for f do
-		if grep -qU "$(printf "\r")" "$f" 2>/dev/null; then
-			tr -d "\r" < "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-			echo "    CRLF->LF: ${f#'"$STAGE"'/}"
-		fi
-	done
-' sh {} +
+# 仅规范化明确的文本文件。WASM、图片、字体等二进制资源必须逐字节保留。
+sh "$ROOT/normalize-text-files.sh" "$STAGE"
 
 # 语法检查
 fail=0

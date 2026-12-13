@@ -24,7 +24,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 head1 "1. Shell 语法检查"
-for f in customize.sh build-webui.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
+for f in customize.sh build-webui.sh normalize-text-files.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
 	p="$SRC/$f"
 	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
 	if sh -n "$p" 2>"$TMP/syntax.err"; then
@@ -33,6 +33,30 @@ for f in customize.sh build-webui.sh service.sh system/bin/xcam_common.sh system
 		bad "$f: $(cat "$TMP/syntax.err")"
 	fi
 done
+
+# ---------------------------------------------------------------------------
+head1 "1b. 文本换行规范化不得修改二进制文件"
+NORM_TMP="$TMP/normalize"
+mkdir -p "$NORM_TMP"
+printf 'first\r\nsecond\r\n' > "$NORM_TMP/index.html"
+printf '\000asm\015\377\000\r\n' > "$NORM_TMP/payload.wasm"
+cp "$NORM_TMP/payload.wasm" "$NORM_TMP/payload.original"
+if sh "$SRC/normalize-text-files.sh" "$NORM_TMP" >/dev/null 2>&1; then
+	if printf 'first\nsecond\n' | cmp -s - "$NORM_TMP/index.html"; then
+		ok "HTML 的 CRLF 被规范化为 LF"
+	else
+		bad "HTML 换行规范化失败"
+	fi
+	if cmp -s "$NORM_TMP/payload.original" "$NORM_TMP/payload.wasm"; then
+		ok "WASM 二进制逐字节保持不变"
+	else
+		bad "WASM 二进制内容被修改"
+	fi
+	magic="$(dd if="$NORM_TMP/payload.wasm" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+	[ "$magic" = "0061736d" ] && ok "WASM magic header 保留" || bad "WASM magic header 损坏"
+else
+	bad "文本换行规范化脚本执行失败"
+fi
 
 # ---------------------------------------------------------------------------
 head1 "2. 模块结构完整性"
@@ -56,7 +80,7 @@ fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
 # Miuix WebAssembly 工程与 FPatch 桥接
-for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt build-webui.sh; do
+for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt build-webui.sh normalize-text-files.sh; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
 grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"

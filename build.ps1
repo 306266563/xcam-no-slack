@@ -195,18 +195,16 @@ try {
 	Get-ChildItem $Stage -Recurse -File -Force | ForEach-Object {
 		# zip 内路径必须用正斜杠，且是相对 stage 根的路径 —— Magisk 靠这个结构识别模块
 		$rel = $_.FullName.Substring($stageFull.Length).TrimStart('\') -replace '\\', '/'
-		# 强制 LF：Android sh 不接受 CRLF
+		# Normalize known text assets only. Never decode/re-encode WASM or other binary files.
 		$bytes = [System.IO.File]::ReadAllBytes($_.FullName)
-		$text  = $null
-		$isText = $false
-		try {
+		$extension = [System.IO.Path]::GetExtension($rel).ToLowerInvariant()
+		$leaf = [System.IO.Path]::GetFileName($rel).ToLowerInvariant()
+		$textExtensions = @('.sh', '.prop', '.conf', '.list', '.txt', '.json', '.xml', '.html', '.css', '.js', '.mjs', '.md', '.yml', '.yaml', '.toml', '.properties', '.kt', '.kts', '.gradle', '.map', '.svg')
+		$textNames = @('xcamctl', 'xcam-iso', 'xcamweb', 'xcam-overlay')
+		if (($textExtensions -contains $extension) -or ($textNames -contains $leaf)) {
 			$text = [System.Text.Encoding]::UTF8.GetString($bytes)
-			# 简单启发式：不含 NUL 就按文本处理
-			$isText = ($text.IndexOf([char]0) -lt 0)
-		} catch { $isText = $false }
-		if ($isText) {
 			$text = $text -replace "`r`n", "`n"
-			# 不写 BOM，避免 sh 把 BOM 当成命令的一部分
+			# Do not add a BOM; Android sh must see the first byte as a command.
 			$bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text)
 		}
 		$entry = $zip.CreateEntry($rel, [System.IO.Compression.CompressionLevel]::Optimal)
