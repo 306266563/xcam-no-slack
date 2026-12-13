@@ -6,7 +6,7 @@ const state = {
   logText: "", output: "", outputTitle: "执行结果", search: "", busy: false, hostError: ""
 };
 const pageInfo = {
-  overview: ["概览", ""], modules: ["模块", ""],
+  overview: ["相机不摆烂", ""], modules: ["模块", ""],
   diagnostics: ["诊断", "相机状态与运行记录"], settings: ["设置", ""]
 };
 const featureGroups = [
