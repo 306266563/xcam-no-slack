@@ -37,7 +37,7 @@ xc_best_profile() {
 
 xc_apply_profile() {
 	_xc_requested_profile="$1"
-	[ -n "$_XC_APPLIED_LAYERS" ] || _XC_APPLIED_LAYERS="|"
+	[ -n "${_XC_APPLIED_LAYERS:-}" ] || _XC_APPLIED_LAYERS="|"
 	case "$_XC_APPLIED_LAYERS" in *"|$_xc_requested_profile|"*) return 0 ;; esac
 	# 确保 applied.conf 顶部始终有那段"档位怎么选"的说明。
 	# 幂等：已存在说明就不重复写。这样用户换档位后打开文件仍能看到指引。
@@ -343,7 +343,7 @@ xc_apply_profile() {
 
 	# 摘要只由最外层调用打印；继承链每层各打一遍会重复。
 	if [ "$_XC_DEPTH" = "1" ]; then
-		if [ "$XC_APPLY_NO_STATE" != "1" ]; then
+		if [ "${XC_APPLY_NO_STATE:-0}" != "1" ]; then
 			printf '%s' "$_prof" > "$XC_MODSTATE"
 			xc_conf_set ACTIVE_PROFILE "$_prof"
 		fi
