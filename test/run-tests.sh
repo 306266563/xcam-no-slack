@@ -79,6 +79,15 @@ else
 fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
+# Keep the page's vertical touch stream owned by the native LazyColumn, not a collapsing app bar.
+if grep -Fq 'nestedScroll' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
+	bad "页面容器仍然拦截 nestedScroll"
+else
+	ok "页面纵向滑动不再经过顶栏 nestedScroll"
+fi
+grep -Fq 'expandable = false' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏固定高度，避免折叠争抢滑动" || bad "顶栏仍启用可折叠大标题"
+grep -Fq 'isContentScrolled = listState.canScrollBackward' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏仍根据列表滚动更新玻璃背景" || bad "滚动玻璃背景状态丢失"
+
 # One root-shell call supplies startup state and the FPatch callback is a window property.
 grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
 grep -Fq 'api.exec(command, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"

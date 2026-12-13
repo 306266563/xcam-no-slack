@@ -13,7 +13,7 @@
 
 ## WebUI
 
-WebUI uses the official [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) glass components for its collapsing top bar, floating navigation dock and selection menus.
+WebUI uses the official [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) glass components for its fixed-height, scroll-aware glass top bar, floating navigation dock and selection menus. The content lists keep native vertical scrolling independent of top-bar collapse gestures.
 
 Chinese text uses the MiSans on-demand font loader from the official Miuix web example. CJK subsets are fetched only when the glyphs are first needed; font loading does not block the initial UI frame.
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +39,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -206,7 +204,6 @@ private fun actionOutput(response: JsonObject): String =
 fun XCamApp() {
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
-    val scrollBehavior = MiuixScrollBehavior()
 
     var page by remember { mutableStateOf(Page.Overview) }
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
@@ -349,7 +346,7 @@ fun XCamApp() {
                 largeTitle = if (page == Page.Overview) "Wake up the camera" else page.title,
                 subtitle = subtitle,
                 isContentScrolled = listState.canScrollBackward,
-                scrollBehavior = scrollBehavior,
+                expandable = false,
                 backdrop = backdrop,
                 bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
                 defaultWindowInsetsPadding = false,
@@ -369,7 +366,6 @@ fun XCamApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
                 .padding(innerPadding),
