@@ -88,6 +88,16 @@ fi
 grep -Fq 'expandable = false' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏固定高度，避免折叠争抢滑动" || bad "顶栏仍启用可折叠大标题"
 grep -Fq 'isContentScrolled = listState.canScrollBackward' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏仍根据列表滚动更新玻璃背景" || bad "滚动玻璃背景状态丢失"
 
+# The main scrolling tree must not continuously record a full-screen backdrop layer.
+if grep -Fq 'layerBackdrop(' "$SRC/webui/src/commonMain/kotlin/App.kt" || grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
+	bad "滚动内容仍在进行全屏 Backdrop 录制"
+else
+	ok "移除全屏 Backdrop 录制"
+fi
+grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "保留 Miuix Glass Dock 组件" || bad "Glass Dock 丢失"
+grep -Fq 'backdrop = null' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Glass Dock/菜单使用低开销静态材质" || bad "静态材质回退未配置"
+grep -Fq 'bandBrush = MiuixTheme.colorScheme.surface' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用纯色带避免纹理模糊" || bad "顶栏静态材质缺失"
+
 # One root-shell call supplies startup state and the FPatch callback is a window property.
 grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
 grep -Fq 'api.exec(command, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"

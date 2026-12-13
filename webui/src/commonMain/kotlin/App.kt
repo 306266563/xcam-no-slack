@@ -39,13 +39,10 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -202,7 +199,6 @@ private fun actionOutput(response: JsonObject): String =
 
 @Composable
 fun XCamApp() {
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
 
     var page by remember { mutableStateOf(Page.Overview) }
@@ -347,8 +343,8 @@ fun XCamApp() {
                 subtitle = subtitle,
                 isContentScrolled = listState.canScrollBackward,
                 expandable = false,
-                backdrop = backdrop,
-                bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
+                backdrop = null,
+                bandBrush = MiuixTheme.colorScheme.surface,
                 defaultWindowInsetsPadding = false,
             )
         },
@@ -357,7 +353,7 @@ fun XCamApp() {
                 items = navItems,
                 selectedIndex = page.ordinal,
                 onSelect = { index -> page = Page.values().getOrElse(index) { Page.Overview } },
-                backdrop = backdrop,
+                backdrop = null,
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 defaultWindowInsetsPadding = true,
             )
@@ -366,7 +362,6 @@ fun XCamApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
                 .padding(innerPadding),
         ) {
@@ -389,7 +384,7 @@ fun XCamApp() {
                     selectedProfile = selectedProfile,
                     isBusy = isBusy,
                     listState = listState,
-                    backdrop = backdrop,
+                    backdrop = null,
                     onProfileChange = { selectedProfile = it },
                     onAction = ::performAction,
                     onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
@@ -405,7 +400,7 @@ fun XCamApp() {
                 Page.Settings -> SettingsPage(
                     snapshot = snapshot,
                     listState = listState,
-                    backdrop = backdrop,
+                    backdrop = null,
                     onToggle = { key, value -> saveSetting(key, value.toString()) },
                     onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
                     onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
@@ -568,7 +563,6 @@ private fun ModulesPage(
     selectedProfile: String,
     isBusy: Boolean,
     listState: LazyListState,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onProfileChange: (String) -> Unit,
     onAction: (String, List<String>, Boolean) -> Unit,
     onToggle: (String, Boolean) -> Unit,
@@ -592,7 +586,7 @@ private fun ModulesPage(
                         items = profiles.map { it.id },
                         selectedIndex = selectedIndex,
                         onSelectedIndexChange = { index -> profiles.getOrNull(index)?.let { onProfileChange(it.id) } },
-                        backdrop = backdrop,
+                        backdrop = null,
                         enabled = !isBusy,
                     )
                 } else {
@@ -699,7 +693,6 @@ private fun DiagnosticsPage(
 private fun SettingsPage(
     snapshot: Snapshot?,
     listState: LazyListState,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onToggle: (String, Boolean) -> Unit,
     onRiskChange: (String) -> Unit,
     onBackupChange: (String) -> Unit,
@@ -747,7 +740,7 @@ private fun SettingsPage(
                     items = riskItems,
                     selectedIndex = riskItems.indexOf(settings.string("RISK_LEVEL", "safe")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> riskItems.getOrNull(index)?.let(onRiskChange) },
-                    backdrop = backdrop,
+                    backdrop = null,
                 )
                 SwitchPreference(
                     title = "属性调整",
@@ -778,7 +771,7 @@ private fun SettingsPage(
                     items = backupItems,
                     selectedIndex = backupItems.indexOf(settings.string("BACKUP_KEEP", "5")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> backupItems.getOrNull(index)?.let(onBackupChange) },
-                    backdrop = backdrop,
+                    backdrop = null,
                 )
             }
         }

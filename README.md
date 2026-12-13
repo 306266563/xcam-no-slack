@@ -13,11 +13,9 @@
 
 ## WebUI
 
-WebUI uses the official [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) glass components for its fixed-height, scroll-aware glass top bar, floating navigation dock and selection menus. The content lists keep native vertical scrolling independent of top-bar collapse gestures.
+WebUI uses the upstream [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) components. The scrolling page does not record a full-screen backdrop layer; the floating Dock and selection menus keep their Miuix Glass components but use low-cost static surface fills rather than live backdrop sampling. The top band is also static.
 
-Chinese text uses the MiSans on-demand font loader from the official Miuix web example. CJK subsets are fetched only when the glyphs are first needed; font loading does not block the initial UI frame.
-
-The FPatch bridge uses `window.ksu.exec(command, callbackName)`. The initial device state, settings and profiles are returned through one snapshot command instead of three serial root-shell startups.
+The interface keeps the LSPosed-inspired active-state card, four grouped pages and on-demand MiSans font loading. Initial device state, settings and profiles are returned through one FPatch Root Shell snapshot request.
 
 
 ## 一、模块做什么
