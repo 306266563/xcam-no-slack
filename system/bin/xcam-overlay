@@ -229,32 +229,18 @@ EOF
 # 列出叠加层内容
 # ---------------------------------------------------------------------------
 cmd_list() {
-	if [ ! -d "$OVERLAY_ROOT" ]; then
-		printf '叠加层为空（还没生成过）。执行: xcam-overlay build\n'
-		return 0
-	fi
-	printf '== 叠加层内容 ==\n'
-	printf '目录: %s\n\n' "$OVERLAY_ROOT"
-	_n=0
-	find "$OVERLAY_ROOT" -type f 2>/dev/null | while IFS= read -r _f; do
-		_rel="${_f#$OVERLAY_ROOT}"
-		_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
-		# 原文件是否还在（能对比说明没破坏原分区）
-		_orig=""
-		case "$_rel" in
-			/etc/*) _orig="/vendor$_rel"; [ -f "$_orig" ] || _orig="/odm$_rel" ;;
-		esac
-		_origst="原文件不存在"
-		[ -n "$_orig" ] && [ -f "$_orig" ] && _origst="原文件仍在: $_orig"
-		printf '  %-46s %6s B   %s\n' "$_rel" "$_sz" "$_origst"
+	_found=0
+	for _root in "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"; do
+		[ -d "$_root" ] || continue
+		find "$_root" -type f 2>/dev/null | while IFS= read -r _file; do
+			_rel="$(printf '%s' "$_file" | sed "s|^$MODDIR/system/||")"
+			printf '%s\n' "$_rel"
+		done
+		_found=1
 	done
-	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
-	printf '\n共 %s 个叠加文件\n' "$_n"
+	[ "$_found" = 1 ] || printf 'Overlay 为空。\n'
 }
 
-# ---------------------------------------------------------------------------
-# 清除叠加层
-# ---------------------------------------------------------------------------
 cmd_clear() {
 	if [ ! -d "$OVERLAY_ROOT" ]; then
 		printf '叠加层本来就是空的。\n'
@@ -270,30 +256,17 @@ cmd_clear() {
 # 对比某个叠加文件与原文件
 # ---------------------------------------------------------------------------
 cmd_diff() {
-	_rel="$1"
-	[ -n "$_rel" ] || { printf '用法: xcam-overlay diff <相对路径，如 etc/camera/x.txt>\n'; return 1; }
-	# 只接受相对路径，防止穿越
-	case "$_rel" in
-		/*|*..*) printf '拒绝: 只接受不含 .. 的相对路径\n'; return 1 ;;
+	_ovl_rel="$1"
+	case "$_ovl_rel" in
+		vendor/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		odm/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		system/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		*) printf '路径需使用 vendor/、odm/ 或 system/ 开头。\n'; return 2 ;;
 	esac
-	_new="$OVERLAY_ROOT/$_rel"
-	[ -f "$_new" ] || { printf '叠加层里没有: %s\n' "$_new"; return 1; }
-	_old=""
-	for _c in "/vendor/$_rel" "/odm/$_rel" "/system/$_rel"; do
-		[ -f "$_c" ] && { _old="$_c"; break; }
-	done
-	if [ -z "$_old" ]; then
-		printf '原文件不存在（这是叠加层新建的文件），内容如下:\n\n'
-		cat "$_new"
-		return 0
-	fi
-	printf '原文件 : %s\n叠加文件: %s\n\n' "$_old" "$_new"
-	if command -v diff >/dev/null 2>&1; then
-		diff -u "$_old" "$_new" && printf '（内容相同）\n'
-	else
-		printf '原文件行数: %s\n叠加文件行数: %s\n' \
-			"$(wc -l < "$_old" | tr -d ' ')" "$(wc -l < "$_new" | tr -d ' ')"
-	fi
+	case "$_ovl_rel" in *..*|/*) printf '非法路径。\n'; return 2 ;; esac
+	[ -f "$_ovl_new" ] || { printf '找不到 Overlay 文件：%s\n' "$_ovl_new"; return 1; }
+	[ -f "$_ovl_old" ] || { printf '原文件不存在：%s\n' "$_ovl_old"; return 1; }
+	diff -u "$_ovl_old" "$_ovl_new" 2>/dev/null
 }
 
 case "${1:-}" in

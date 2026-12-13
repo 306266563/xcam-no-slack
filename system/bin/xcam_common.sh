@@ -2490,19 +2490,25 @@ xc_write_survey() {
 xc_restore_props() {
 	_pf="$(xc_prop_path)"
 	[ -f "$_pf" ] || return 0
+	_rp_failed=0
 	while IFS= read -r _line; do
 		case "$_line" in ''|'#'*) continue ;; esac
 		_key="${_line%%=*}"
 		_val="${_line#*=}"
-		[ -z "$_key" ] && continue
+		[ -n "$_key" ] || continue
 		if [ -z "$_val" ]; then
-			resetprop --delete "$_key" 2>/dev/null
+			resetprop --delete "$_key" 2>/dev/null || _rp_failed=$((_rp_failed + 1))
 		else
-			resetprop -n "$_key" "$_val" 2>/dev/null
+			resetprop -n "$_key" "$_val" 2>/dev/null || _rp_failed=$((_rp_failed + 1))
 		fi
 	done < "$_pf"
-	: > "$_pf"
-	xc_info "属性已回滚"
+	if [ "$_rp_failed" -eq 0 ]; then
+		: > "$_pf"
+		xc_info "属性已回滚"
+		return 0
+	fi
+	xc_warn "有 $_rp_failed 个属性恢复失败，保留属性备份记录: $_pf"
+	return 1
 }
 
 # 原子写文件 + 备份

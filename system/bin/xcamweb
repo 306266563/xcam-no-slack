@@ -1,34 +1,5 @@
 #!/system/bin/sh
-# ============================================================================
-#  xcamweb —— 日志收集与自检工具
-#
-#  现状说明：早期配过一个网页界面（system/bin/webui/），那个目录和当初只服务
-#    它的五个 CGI 接口（status / profiles / apply / toggle / verify）都已删除 ——
-#    全仓零调用方，输出是 @XRUN/@XKV 的机器格式，本来也不是给人直接读的。
-#    日常请用 xcamctl。本脚本现在只剩两条命令：
-#      xcamweb selftest    xcamctl logs 抓日志时自动调一次
-#      xcamweb logs        抓日志打包
-#
-#  设计原则（安全关键）：
-#    这类工具最容易出的漏洞是"把传入的值拼进 shell 命令执行"，
-#    那等于给任意页面开了 root 后门。所以本脚本：
-#      · 只接受固定的子命令白名单，用法参数一律做字符白名单校验
-#      · 档位名只允许 [A-Za-z0-9._-]，且必须真实存在于 profiles/ 目录
-#      · 不 eval、不用 sh -c 执行任何传入的字符串
-#
-#  输出格式：区段标记 + h() 转义过的值，供调用方按标记解析。
-#    @XRUN <命令>     开始
-#    @XOK / @XERR     结束状态
-#    @XKV key<TAB>value   键值（调用方只按 TAB 切分，不解析人类可读文本）
-#
-#  用法：
-#    xcamweb selftest        设备侧自检（logs 抓日志时会自动调一次）
-#    xcamweb logs            抓日志打包
-# ============================================================================
 
-# 定位模块目录：验证 module.prop + 逐级向上找。
-# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
-# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
 if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
 	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
 	[ -n "$_d" ] || _d="$PWD"
@@ -55,10 +26,6 @@ export XC_LOG
 . "$MODDIR/system/bin/xcam_apply.sh"
 xc_conf_init
 
-# ---------------------------------------------------------------------------
-# h() 转义：把值里的 TAB/换行/NUL 去掉，避免破坏分段解析。
-# 这是为了保证协议不被撑破，不是安全边界。
-# ---------------------------------------------------------------------------
 h() {
 	printf '%s' "$1" | tr -d '\t\n\r\000'
 }
@@ -67,22 +34,11 @@ kv() { printf '@XKV\t%s\t%s\n' "$(h "$1")" "$(h "$2")"; }
 ok() { printf '@XOK\t%s\n' "$(h "$1")"; }
 err() { printf '@XERR\t%s\n' "$(h "$1")"; }
 
-# ---------------------------------------------------------------------------
-# selftest —— 设备侧自检
-#
-# 作用：当任何命令读不到状态时，
-# 需要能区分三种完全不同的原因：
-#   1. 脚本没有执行权限（装了但跑不起来）
-#   2. 脚本能跑但缺依赖文件（模块安装不完整）
-#   3. 脚本本身正常
-# 这个命令把答案直接给出来，附上可复制的修复命令。
-# ---------------------------------------------------------------------------
 cmd_selftest() {
 	printf '@XRUN\tselftest\n'
 	kv self_time "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
 	kv self_moddir "$MODDIR"
 
-	# 1) 模块目录与关键文件
 	if [ -d "$MODDIR" ]; then kv self_moddir_exists "1"; else kv self_moddir_exists "0"; fi
 	_missing=""
 	for _f in module.prop customize.sh service.sh \
@@ -95,11 +51,9 @@ cmd_selftest() {
 	else
 		kv self_files "missing:$_missing"
 	fi
-	# 档位是否挂上
 	_nprof=$(ls -1 "$MODDIR/profiles" 2>/dev/null | wc -l | tr -d ' ')
 	kv self_profiles "${_nprof:-0}"
 
-	# 2) 执行权限（这是"装了但没反应"最常见的原因）
 	_x_ok=1
 	_x_bad=""
 	for _f in system/bin/xcamctl system/bin/xcamweb system/bin/xcam-scan \
@@ -114,14 +68,12 @@ cmd_selftest() {
 		kv self_exec_perm "bad:$_x_bad"
 	fi
 
-	# 3) 基础命令是否可用
 	_cmds=""
 	for _c in getprop resetprop dumpsys sha256sum zip; do
 		if command -v "$_c" >/dev/null 2>&1; then _cmds="$_cmds $_c:yes"; else _cmds="$_cmds $_c:no"; fi
 	done
 	kv self_commands "$_cmds"
 
-	# 4) 库函数是否真能加载（脚本语法/依赖问题会在这里暴露）
 	if ( . "$MODDIR/system/bin/xcam_common.sh" ) 2>/dev/null; then
 		kv self_load_common "ok"
 	else
@@ -133,7 +85,6 @@ cmd_selftest() {
 		kv self_load_apply "fail"
 	fi
 
-	# 5) 关键函数是否存在（缺函数会让后续命令静默失败）
 	_missing_fn=""
 	for _fn in xc_conf xc_device_code xc_platform xc_soc_series xc_cam_pkg_version \
 	           xc_dev_lookup xc_can_write xc_patch_override xc_best_profile xc_apply_profile; do
@@ -145,7 +96,6 @@ cmd_selftest() {
 		kv self_functions "missing:$_missing_fn"
 	fi
 
-	# 6) Rust 核心是否可用（可选，不影响 shell 路径）
 	if [ -f "$MODDIR/system/bin/xcamd" ]; then
 		if [ -x "$MODDIR/system/bin/xcamd" ]; then
 			_v="$("$MODDIR/system/bin/xcamd" --version 2>/dev/null)"
@@ -162,7 +112,6 @@ cmd_selftest() {
 
 	kv self_abi "$(getprop ro.product.cpu.abi 2>/dev/null)"
 
-	# 7) 结论与修复建议
 	_issues=0
 	[ "$(xc_conf ENABLE true)" = "true" ] || _issues=$((_issues + 0))
 	if [ -n "$_missing" ]; then _issues=$((_issues + 1)); fi
@@ -183,21 +132,10 @@ cmd_selftest() {
 
 	ok "自检完成"
 }
-# ---------------------------------------------------------------------------
-# logs —— 收集日志与诊断信息，打包放到 Download 目录
-#
-# 设计要点：
-#   1. 优先 zip，退化成单文件。Android 上不一定有 zip 命令，
-#      所以要能拼成一个纯文本文件（照样能看，只是不便于分文件）。
-#   2. 写之前先确认目标目录可写，写不进去就换备选路径，
-#      并把实际路径回报（不能只报"失败"）。
-#   3. 不收集任何凭据或隐私内容。日志包只含诊断信息：
-# ---------------------------------------------------------------------------
 cmd_logs() {
 	printf '@XRUN\tlogs\n'
 	_ts="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)"
 
-	# --- 选可写的目标目录（优先 Download，符合用户预期）---
 	_dest=""
 	for _d in /sdcard/Download /storage/emulated/0/Download /sdcard /data/local/tmp; do
 		[ -d "$_d" ] || continue
@@ -216,12 +154,10 @@ cmd_logs() {
 	fi
 	kv dest_dir "$_dest"
 
-	# --- 收集内容到临时目录 ---
 	_tmp="/data/local/tmp/xcam-logs.$$"
 	rm -rf "$_tmp" 2>/dev/null
 	mkdir -p "$_tmp" 2>/dev/null || { kv result "failed"; kv error "无法创建临时目录"; err "打包失败"; return 1; }
 
-	# 1) 模块信息
 	{
 		printf '模块信息\n生成时间: %s\n\n' "$(date 2>/dev/null)"
 		if [ -f "$MODDIR/module.prop" ]; then
@@ -233,7 +169,6 @@ cmd_logs() {
 		printf '目录可写: %s\n' "$(xc_can_write "$MODDIR" && printf yes || printf no)"
 	} > "$_tmp/01-module.txt" 2>&1
 
-	# 2) 设备与系统
 	{
 		printf '设备事实\n\n'
 		for _k in ro.product.brand ro.product.model ro.product.device ro.board.platform \
@@ -245,7 +180,6 @@ cmd_logs() {
 			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
 	} > "$_tmp/02-device.txt" 2>&1
 
-	# 3) 配置开关与状态
 	{
 		printf '运行时配置\n\n'
 		printf '--- config/xcam.conf ---\n'
@@ -260,19 +194,16 @@ cmd_logs() {
 		cat "$MODDIR/run/fuse.count" 2>/dev/null || printf '0\n'
 	} > "$_tmp/03-config.txt" 2>&1
 
-	# 4) 模块日志
 	{
 		printf '模块日志尾部 500 行\n\n'
 		tail -n 500 "$MODDIR/run/xcam.log" 2>/dev/null || printf '(无日志文件)\n'
 	} > "$_tmp/04-xcam.log" 2>&1
 
-	# 5) 相机属性快照
 	{
 		printf '相机相关属性\n\n'
 		getprop 2>/dev/null | grep -iE 'camera|camx|chi|mtk' | sort
 	} > "$_tmp/05-camera-props.txt" 2>&1
 
-	# 6) 相机配置目录清单
 	{
 		printf '相机配置目录与文件指纹\n\n'
 		for _d in /vendor/etc/camera /odm/etc/camera /system/etc/camera; do
@@ -287,17 +218,14 @@ cmd_logs() {
 		done
 	} > "$_tmp/06-camera-files.txt" 2>&1
 
-	# 7) 诊断（xcamctl diag 会生成到 /sdcard，这里把内容并进来）
 	if [ -f "$MODDIR/system/bin/xcamctl" ]; then
 		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" dump > "$_tmp/07-dump.txt" 2>&1
 	fi
 
-	# 8) 自检结果
 	if [ -f "$MODDIR/system/bin/xcamweb" ]; then
 		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamweb" selftest > "$_tmp/08-selftest.txt" 2>&1
 	fi
 
-	# 9) 冲突与叠加层状态
 	{
 		printf '冲突检测\n\n'
 		xc_detect_conflicts 2>/dev/null || printf '(无结果)\n'
@@ -310,19 +238,14 @@ cmd_logs() {
 		else
 			printf '(未生成叠加层)\n'
 		fi
-		# 注：这里原本还有一段「云端凭据文件」的输出，随云控功能一起移除。
-		# 当时只删了对应的 if，留下了 else/fi，导致 xcamweb 语法错误、无法执行。
-		# 语法错误会让整个脚本一行都跑不起来 —— 这也是刷入失败的根因之一。
 	} > "$_tmp/09-conflicts.txt" 2>&1
 
-	# 10) logcat 里的模块日志与相机错误（尽力而为，拿不到就跳过）
 	if command -v logcat >/dev/null 2>&1; then
 		logcat -d -t 400 -s XCam 2>/dev/null > "$_tmp/10-logcat-xcam.txt"
 		logcat -d -t 300 2>/dev/null | grep -iE 'camera|CamX|CHI|mtkcam' | tail -n 300 \
 			> "$_tmp/11-logcat-camera.txt" 2>/dev/null
 	fi
 
-	# --- 打包：优先 zip，退化成单文件 ---
 	_n=$(ls -1 "$_tmp" 2>/dev/null | wc -l | tr -d ' ')
 	_out=""
 	_fmt=""
@@ -336,7 +259,6 @@ cmd_logs() {
 		fi
 	fi
 	if [ -z "$_out" ]; then
-		# 退化：拼成一个纯文本文件
 		_out="$_dest/xcam-log-$_ts.txt"
 		{
 			printf 'XCam 日志包（单文件模式 —— 本机没有 zip 命令）\n'
@@ -368,7 +290,6 @@ cmd_logs() {
 	fi
 }
 
-# ---------------------------------------------------------------------------
 
 json_value() {
 	printf '%s' "$1" | awk '

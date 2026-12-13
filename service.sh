@@ -64,6 +64,8 @@ if [ -f "$MODDIR/run/pending_check" ]; then
 	fi
 fi
 
+[ -f "$MODDIR/disable" ] && exit 0
+
 # 设备/相机版本指纹检查。系统更新、相机 App 更新或刷了新 vendor 之后，App 版本、HAL 库、
 # 厂商配置都变了，之前验证过的调参结论作废。这里不改任何东西（改了反而危险），只留痕迹并告警。
 # 受 ENABLE_VERSION_WATCH 控制（config/xcam.conf 的"相机版本监控"），关掉后连指纹都不读。
