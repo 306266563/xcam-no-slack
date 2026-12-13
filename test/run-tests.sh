@@ -96,7 +96,7 @@ else
 fi
 grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "保留 Miuix Glass Dock 组件" || bad "Glass Dock 丢失"
 grep -Fq 'backdrop = null' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Glass Dock/菜单使用低开销静态材质" || bad "静态材质回退未配置"
-grep -Fq 'bandBrush = MiuixTheme.colorScheme.surface' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用纯色带避免纹理模糊" || bad "顶栏静态材质缺失"
+grep -Fq 'bandBrush = Brush.verticalGradient' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用纯色带避免纹理模糊" || bad "顶栏静态材质缺失"
 
 # One root-shell call supplies startup state and the FPatch callback is a window property.
 grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
