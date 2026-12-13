@@ -519,7 +519,7 @@ private fun OverviewPage(
                 val statusColor = if (enabled) Color(0xFF236B43) else Color(0xFF686868)
                 val statusFill = if (enabled) Color(0xFFDDF7E5) else Color(0xFFECEDEF)
                 val profile = snapshot.status.string("profile").ifBlank { "未应用" }
-                val versionLine = "\${snapshot.status.string("version")} (\${snapshot.status.string("versionCode", "0")}) · $profile"
+                val versionLine = "${snapshot.status.string("version")} (${snapshot.status.string("versionCode", "0")}) · $profile"
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -592,13 +592,13 @@ private fun OverviewPage(
                     InfoItem("模块版本", snapshot.status.string("version"))
                     InfoItem("模块版本代码", snapshot.status.string("versionCode", "未知"))
                     InfoItem("运行环境", "FPatch Root Shell")
-                    InfoItem("系统版本", "Android \${snapshot.status.string("android", "未知")}")
+                    InfoItem("系统版本", "Android ${snapshot.status.string("android", "未知")}")
                     InfoItem("设备", snapshot.status.string("model", "未知"))
                     InfoItem("设备代号", snapshot.status.string("device", "未知"))
                     InfoItem("系统架构", snapshot.status.string("abi", "未知"))
                     InfoItem(
                         "芯片平台",
-                        "\${snapshot.status.string("platform", "未知")} · \${snapshot.status.string("soc", "未知")}",
+                        "${snapshot.status.string("platform", "未知")} · ${snapshot.status.string("soc", "未知")}",
                     )
                     InfoItem("当前档位", profile)
                     InfoItem("配置叠加文件", snapshot.status.string("overlayFiles", "0"))
