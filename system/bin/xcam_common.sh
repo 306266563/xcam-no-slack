@@ -2507,43 +2507,75 @@ xc_restore_props() {
 
 # 原子写文件 + 备份
 xc_backup_file() {
-	# xc_backup_file <abs_path> —— 备份到 run/backup/<时间戳>/，用镜像树保留原始路径
-	# （把 / 替换成 _ 无法反解）。变量名必须与调用方区分：本函数曾与 xc_write_atomic 共用 _src/_dst，
-	# shell 变量是全局的，于是对方的 cp 变成"把原文件复制到备份目录"却返回成功，
-	# 所有 file| / xml-floor| 补丁静默失效。POSIX sh 没有 local，跨函数复用变量名就是地雷。
 	_bk_src="$1"
 	[ -f "$_bk_src" ] || return 1
-	_bk_root="${MODDIR:-.}/run/backup"
-	_bk_dir="$_bk_root/$(date '+%Y%m%d-%H%M%S' 2>/dev/null)"
-	# 时间戳目录内：镜像树 / 与一个记录了原始根路径的元数据文件
-	_bk_dst="$_bk_dir/root${_bk_src}"
-	mkdir -p "$(dirname "$_bk_dst")" 2>/dev/null
-	cp -af "$_bk_src" "$_bk_dst" 2>/dev/null && {
-		printf '%s\n' "$_bk_src" >> "$_bk_dir/index.txt"
-		xc_debug "backup $_bk_src -> $_bk_dst"
-	}
-	# 只保留最近 N 份
-	_bk_keep="$(xc_conf BACKUP_KEEP 5)"
-	ls -1dt "${MODDIR:-.}/run/backup"/* 2>/dev/null | tail -n +$((_bk_keep + 1)) | while IFS= read -r _bk_old; do
-		rm -rf "$_bk_old" 2>/dev/null
+	_bk_moddir="$MODDIR"; [ -n "$_bk_moddir" ] || _bk_moddir=.
+	_bk_root="$_bk_moddir/run/backup"
+	_bk_session="$XC_BACKUP_SESSION"
+	[ -n "$_bk_session" ] || _bk_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
+	_bk_dir="$_bk_root/$_bk_session"
+	for _bk_existing in "$_bk_root"/*; do
+		[ -d "$_bk_existing" ] || continue
+		grep -Fxq "$_bk_src" "$_bk_existing/index.txt" 2>/dev/null && return 0
+		grep -Fxq "$_bk_src" "$_bk_existing/missing.txt" 2>/dev/null && return 0
 	done
+	mkdir -p "$_bk_dir" 2>/dev/null || return 1
+	_bk_dst="$_bk_dir/root$_bk_src"
+	mkdir -p "$(dirname "$_bk_dst")" 2>/dev/null || return 1
+	cp -af "$_bk_src" "$_bk_dst" 2>/dev/null || return 1
+	printf '%s\n' "$_bk_src" >> "$_bk_dir/index.txt" || return 1
+	xc_debug "backup $_bk_src -> $_bk_dst"
+	return 0
+}
+
+xc_backup_missing() {
+	_bm_path="$1"
+	case "$_bm_path" in /*) ;; *) return 1 ;; esac
+	_bm_moddir="$MODDIR"; [ -n "$_bm_moddir" ] || _bm_moddir=.
+	_bm_root="$_bm_moddir/run/backup"
+	_bm_session="$XC_BACKUP_SESSION"
+	[ -n "$_bm_session" ] || _bm_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
+	_bm_dir="$_bm_root/$_bm_session"
+	for _bm_existing in "$_bm_root"/*; do
+		[ -d "$_bm_existing" ] || continue
+		grep -Fxq "$_bm_path" "$_bm_existing/index.txt" 2>/dev/null && return 0
+		grep -Fxq "$_bm_path" "$_bm_existing/missing.txt" 2>/dev/null && return 0
+	done
+	mkdir -p "$_bm_dir" 2>/dev/null || return 1
+	printf '%s\n' "$_bm_path" >> "$_bm_dir/missing.txt" || return 1
+	return 0
 }
 
 xc_write_atomic() {
-	# xc_write_atomic <src_tmp> <dst_path>
 	_src="$1"; _dst="$2"
 	[ -f "$_src" ] || return 1
-	[ -f "$_dst" ] && xc_backup_file "$_dst"
-	# 优先保持原有 SELinux 上下文
-	_ctx=""
-	if xc_has_cmd ls; then
-		_ctx="$(ls -Zd "$_dst" 2>/dev/null | awk '{print $1}')"
+	_xw_mode=""; _xw_uid=""; _xw_gid=""; _xw_ctx=""
+	if [ -f "$_dst" ]; then
+		_xw_mode="$(stat -c '%a' "$_dst" 2>/dev/null)"
+		_xw_uid="$(stat -c '%u' "$_dst" 2>/dev/null)"
+		_xw_gid="$(stat -c '%g' "$_dst" 2>/dev/null)"
+		_xw_ctx="$(ls -Zd "$_dst" 2>/dev/null | awk '{print $1}')"
 	fi
-	cp -af "$_src" "$_dst" 2>/dev/null || return 1
-	chmod 0644 "$_dst" 2>/dev/null
-	if [ -n "$_ctx" ] && xc_has_cmd chcon; then
-		chcon "$_ctx" "$_dst" 2>/dev/null
+	if [ "$XC_BACKUP_DISABLE" != "1" ]; then
+		if [ -f "$_dst" ]; then
+			xc_backup_file "$_dst" || return 1
+		else
+			xc_backup_missing "$_dst" || return 1
+		fi
 	fi
+	_xw_tmp="$_dst.xcam-write.$$"
+	rm -f "$_xw_tmp" 2>/dev/null
+	cp -af "$_src" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	if [ -n "$_xw_uid" ] && [ -n "$_xw_gid" ]; then
+		chown "$_xw_uid:$_xw_gid" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	fi
+	if [ -n "$_xw_mode" ]; then
+		chmod "$_xw_mode" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	fi
+	case "$_xw_ctx" in
+		*:* ) command -v chcon >/dev/null 2>&1 && chcon "$_xw_ctx" "$_xw_tmp" 2>/dev/null ;;
+	esac
+	mv -f "$_xw_tmp" "$_dst" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
 	return 0
 }
 

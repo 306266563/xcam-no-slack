@@ -383,37 +383,73 @@ xc_apply_profile() {
 }
 
 xc_rollback() {
-	_broot="${MODDIR:-.}/run/backup"
+	_broot="$MODDIR/run/backup"
+	_seen="$MODDIR/run/.rollback-seen.$$"
 	_restored=0
-	# 取最近一份备份。目录结构为 <stamp>/root/<原始绝对路径>
-	_last="$(ls -1dt "$_broot"/* 2>/dev/null | head -n 1)"
-	if [ -n "$_last" ] && [ -d "$_last/root" ]; then
-		# 用 index.txt 精确还原（避免触碰未备份过的文件）
-		if [ -f "$_last/index.txt" ]; then
-			while IFS= read -r _orig; do
-				case "$_orig" in
-					/*) ;;
-					*) continue ;;
-				esac
-				_bak="$_last/root$_orig"
-				[ -f "$_bak" ] || { xc_warn "备份缺失，跳过: $_orig"; continue; }
-				if [ -d "$(dirname "$_orig")" ]; then
-					cp -af "$_bak" "$_orig" 2>/dev/null && {
-						chmod 0644 "$_orig" 2>/dev/null
-						xc_info "还原 $_orig"
+	_removed=0
+	_failed=0
+	: > "$_seen" || return 1
+	if [ -d "$_broot" ]; then
+		for _dir in "$_broot"/*; do
+			[ -d "$_dir" ] || continue
+			if [ -f "$_dir/index.txt" ]; then
+				while IFS= read -r _orig; do
+					case "$_orig" in /*) ;; *) _failed=$((_failed + 1)); continue ;; esac
+					grep -Fxq "$_orig" "$_seen" 2>/dev/null && continue
+					printf '%s\n' "$_orig" >> "$_seen"
+					_bak="$_dir/root$_orig"
+					if [ ! -f "$_bak" ]; then
+						xc_warn "备份缺失，保留回滚记录: $_orig"
+						_failed=$((_failed + 1))
+						continue
+					fi
+					if [ -d "$(dirname "$_orig")" ] && cp -af "$_bak" "$_orig" 2>/dev/null; then
 						_restored=$((_restored + 1))
-					}
-				else
-					xc_warn "目标目录不存在，跳过: $_orig"
-				fi
-			done < "$_last/index.txt"
-		else
-			xc_warn "备份缺少 index.txt，无法安全还原: $_last"
-		fi
+						xc_info "还原 $_orig"
+					else
+						xc_warn "还原失败，保留备份: $_orig"
+						_failed=$((_failed + 1))
+					fi
+				done < "$_dir/index.txt"
+			fi
+			if [ -f "$_dir/missing.txt" ]; then
+				while IFS= read -r _orig; do
+					case "$_orig" in /*) ;; *) _failed=$((_failed + 1)); continue ;; esac
+					grep -Fxq "$_orig" "$_seen" 2>/dev/null && continue
+					printf '%s\n' "$_orig" >> "$_seen"
+					if [ -e "$_orig" ]; then
+						if rm -f "$_orig" 2>/dev/null; then
+							_removed=$((_removed + 1))
+						else
+							xc_warn "新建文件删除失败: $_orig"
+							_failed=$((_failed + 1))
+						fi
+					fi
+				done < "$_dir/missing.txt"
+			fi
+		done
 	fi
-	xc_restore_props
-	xc_info "回滚完成，还原文件 $_restored 个"
-	return 0
+	rm -f "$_seen"
+	xc_restore_props || _failed=$((_failed + 1))
+	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system" 2>/dev/null
+	rm -f "$MODDIR/run/overlay.stamp" "$MODDIR/run/pending_check" 2>/dev/null
+	: > "$MODDIR/run/thermal.applied" 2>/dev/null
+	if [ "$XC_ROLLBACK_KEEP_ENABLED" != "1" ]; then
+		xc_conf_set ENABLE false
+		: > "$MODDIR/disable"
+	fi
+	rm -f "$XC_MODSTATE" 2>/dev/null
+	if [ -f "$MODDIR/run/applied.conf" ]; then
+		awk '!/^ACTIVE_PROFILE=/' "$MODDIR/run/applied.conf" > "$MODDIR/run/applied.conf.tmp" &&
+			mv -f "$MODDIR/run/applied.conf.tmp" "$MODDIR/run/applied.conf"
+	fi
+	if [ "$_failed" -eq 0 ]; then
+		rm -rf "$_broot" 2>/dev/null
+		xc_info "回滚完成：还原文件 $_restored 个，移除新建文件 $_removed 个"
+		return 0
+	fi
+	xc_err "回滚未完全成功（$_failed 项失败）；模块已停用，备份保留在 $_broot"
+	return 1
 }
 
 # 应用"可选增强档"里被打开的项。开关在 config/xcam.conf / run/applied.conf 里，默认全关，

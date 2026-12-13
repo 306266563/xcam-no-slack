@@ -21,7 +21,7 @@ echo "  输出: $ZIP"
 rm -rf "$STAGE"
 mkdir -p "$STAGE" "$DIST"
 
-for item in module.prop customize.sh service.sh docs config profiles system; do
+for item in module.prop customize.sh action.sh uninstall.sh service.sh diagnose.sh config profiles system webroot; do
 	[ -e "$item" ] || { echo "  跳过（不存在）: $item"; continue; }
 	mkdir -p "$STAGE/$(dirname "$item")"
 	cp -a "$item" "$STAGE/$item"
@@ -43,7 +43,7 @@ find "$STAGE" -type f -exec sh -c '
 
 # 语法检查
 fail=0
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb; do
 	[ -f "$STAGE/$f" ] || continue
 	if sh -n "$STAGE/$f" 2>/dev/null; then
 		echo "    ok  $f"
