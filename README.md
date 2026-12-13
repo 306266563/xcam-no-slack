@@ -13,9 +13,9 @@
 
 ## WebUI
 
-WebUI uses the upstream [Miuix Compose Multiplatform](https://github.com/compose-miuix-ui/miuix) components. The scrolling page does not record a full-screen backdrop layer; the floating Dock and selection menus keep their Miuix Glass components but use low-cost static surface fills rather than live backdrop sampling. The top band is also static.
+The WebView root follows the official Miuix Compose web example's touch contract: `#composeApp` uses `touch-action: none`, allowing Compose pointer input to own the gesture stream. Each page keeps an independent scroll state. The home page uses a single vertically scrolling column, while modules, repository and settings use dedicated lazy lists.
 
-The interface keeps the LSPosed-inspired active-state card, four grouped pages and on-demand MiSans font loading. Initial device state, settings and profiles are returned through one FPatch Root Shell snapshot request.
+The overview layout follows the structure visible in LSPosed Manager's `fragment_home.xml` and `HomeFragment.updateStates`: a compact primary status card, conditional warning card, device-information card, then grouped management entries. The app navigation follows the four destinations shown in LSPosed's `navigation_menu.xml`. The original views have been adapted to Miuix components rather than copied as Android layouts.
 
 
 ## 一、模块做什么

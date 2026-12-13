@@ -333,6 +333,9 @@ ui_status() {
 	fi
 	printf '{"ok":true,"version":'
 	json_value "$(grep -m1 '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+	_ui_version_code="$(grep -m1 '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+	case "$_ui_version_code" in ''|*[!0-9]*) _ui_version_code=0 ;; esac
+	printf ',"versionCode":%s' "$_ui_version_code"
 	printf ',"model":'; json_value "$_ui_model"
 	printf ',"device":'; json_value "$_ui_device"
 	printf ',"platform":'; json_value "$_ui_platform"

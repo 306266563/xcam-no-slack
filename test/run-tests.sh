@@ -110,6 +110,18 @@ for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
 done
 grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "MiSans 字体源已配置" || bad "MiSans 字体源缺失"
 
+# Compose/Wasm must own touch gestures, matching the official Miuix web example.
+grep -Fq 'touch-action: none' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
+if grep -Fq 'touch-action: pan-y' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "浏览器仍可抢占纵向平移手势"; else ok "移除浏览器 pan-y 手势抢占"; fi
+if grep -Fq 'min-height: 100dvh' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "Compose 容器存在动态视口高度覆盖"; else ok "Compose 容器使用 WebView 视口高度"; fi
+grep -Fq 'val overviewScrollState = rememberScrollState()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览页使用独立 ScrollState" || bad "概览页 ScrollState 缺失"
+for state in modulesListState repositoryListState diagnosticsListState settingsListState; do
+	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
+done
+grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
+grep -Fq 'modifier = Modifier.size(24.dp)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式 24dp 状态图标" || bad "状态卡图标尺寸不匹配"
+grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
+
 # Miuix WebAssembly 工程与 FPatch 桥接
 for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt webui/src/wasmJsMain/kotlin/webfont/FontFaceDecl.kt webui/src/wasmJsMain/kotlin/webfont/WebFetch.kt webui/src/wasmJsMain/kotlin/webfont/WebFontPreload.kt webui/src/wasmJsMain/kotlin/webfont/WebFontTheme.kt build-webui.sh normalize-text-files.sh; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
