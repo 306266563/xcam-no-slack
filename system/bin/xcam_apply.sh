@@ -510,7 +510,6 @@ xc_apply_enhancements() {
 	_any=0
 	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
 	# 都抬同一个 set_point，靠这份账保证"只按最大的那档生效"，不叠加。
-	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
 	for _pair in \
 		"ENABLE_PERF_THREAD:perf-thread" \
 		"ENABLE_PERF_THERMAL:perf-thermal" \
@@ -524,7 +523,7 @@ xc_apply_enhancements() {
 		_prof="${_pair#*:}"
 		[ "$(xc_conf "$_key" false)" = "true" ] || continue
 		[ -f "${MODDIR:-.}/profiles/$_prof/overrides.list" ] || {
-			xc_warn "增强档 $(_key) 已开，但找不到档位文件 $(_prof)"
+			xc_warn "增强档 $_key 已开，但找不到档位文件 $_prof"
 			continue
 		}
 		xc_info "应用增强档（来自 $_key）: $_prof"
@@ -537,7 +536,6 @@ xc_apply_enhancements() {
 		_any=1
 	done
 	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。
-	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
 	return 0
 }

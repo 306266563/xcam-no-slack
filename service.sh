@@ -90,43 +90,29 @@ if [ "$(xc_conf ENABLE_AUTO_CHECK true)" = "true" ]; then
 		xc_info "未找到已应用的 profile，回退到 $_prof"
 	fi
 
-	xc_apply_profile "$_prof"
-	# 基础档之后叠加用户打开的可选增强档（默认全关，见 config/xcam.conf）
-	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
-
-	# 只读分区：用 magic mount 叠加层改配置文件。现代 Android（含 HyperOS）的 /vendor 常是 EROFS，
-	# 直接覆盖会失败；正确做法是把改好的文件放进模块 system/vendor/ 下由 Magisk 开机叠加挂载，
-	# HAL 读到改后内容，原分区一字未动。
-	# 只在"分区只读 + 档位含 file| 条目 + 还没为该档位生成过"时生成一次（生成后需重启生效）。
-	if [ "$(xc_conf ENABLE_XML true)" = "true" ]; then
-		# 两个目录都要查：早期版本循环末尾有无条件 break，实际只看了 /vendor/etc/camera，
-		# 相机配置只放 /odm 的机型（部分联发科、部分定制 ROM）会被漏判，overlay 从不生成。
-		# 现在两处都判：任一目录存在且不可写，且档位含 file| 条目，就需要生成叠加层。
-		_needs_overlay=0
-		for _d in /vendor/etc/camera /odm/etc/camera; do
-			[ -d "$_d" ] || continue
-			xc_can_write "$_d" && continue
-			if grep -q '^file|' "$MODDIR/profiles/$_prof/overrides.list" 2>/dev/null; then
-				_needs_overlay=1
-				break
-			fi
-		done
-
-		if [ "$_needs_overlay" = "1" ]; then
-			_ovl_stamp="$MODDIR/run/overlay.stamp"
-			_old="$(cat "$_ovl_stamp" 2>/dev/null)"
-			if [ "$_prof" != "$_old" ]; then
-				xc_info "分区只读，生成配置叠加层（档位: $_prof）"
-				if MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcam-overlay" build >>"$XC_LOG" 2>&1; then
-					printf '%s' "$_prof" > "$_ovl_stamp" 2>/dev/null
-					xc_info "叠加层已生成 —— 需重启一次才生效（xcamctl overlay list 查看）"
-				else
-					xc_warn "叠加层生成失败，详见日志"
-				fi
-			else
-				xc_debug "叠加层已是最新（档位 $_prof）"
-			fi
+	_XC_APPLIED_LAYERS="|"
+	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
+	if ! xc_apply_profile "$_prof"; then
+		xc_warn "Profile 应用失败，执行回滚"
+		xc_rollback
+		exit 0
+	fi
+	if command -v xc_apply_enhancements >/dev/null 2>&1 && ! xc_apply_enhancements; then
+		xc_warn "增强档应用失败，执行回滚"
+		xc_rollback
+		exit 0
+	fi
+	if command -v xc_thermal_commit >/dev/null 2>&1 && ! xc_thermal_commit; then
+		xc_warn "thermal 配置提交失败，执行回滚"
+		xc_rollback
+		exit 0
+	fi
+	if [ "$(xc_conf ENABLE_XML true)" = "true" ] && [ "$(xc_conf RISK_LEVEL safe)" != "safe" ]; then
+		if ! MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcam-overlay" build >>"$XC_LOG" 2>&1; then
+			xc_warn "Overlay 生成失败，详见日志"
 		fi
+	else
+		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcam-overlay" clear >/dev/null 2>&1
 	fi
 else
 	xc_debug "开机自动应用已关闭（ENABLE_AUTO_CHECK=false），跳过 apply"
