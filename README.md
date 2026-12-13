@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.3.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.4.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ## 下载与安装
 
@@ -10,6 +10,12 @@
 源码与更新日志：[仓库主页](https://github.com/306266563/xcam-no-slack) ｜ [CHANGELOG](project-docs/CHANGELOG.md)
 
 ---
+
+## WebUI
+
+KernelSU Manager 可在模块详情页打开管理界面。页面使用 HTML、CSS 和 JavaScript 实现，提供设备状态、档位、功能开关、日志与诊断入口。
+
+WebUI 通过 KernelSU 的 `kernelsu` JavaScript API 调用模块命令。Magisk 与 APatch 仍可安装和运行模块脚本，但不提供这套内置 WebUI 桥接。
 
 ## 一、模块做什么
 

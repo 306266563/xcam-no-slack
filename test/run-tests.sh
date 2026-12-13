@@ -24,7 +24,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 head1 "1. Shell 语法检查"
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
 	p="$SRC/$f"
 	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
 	if sh -n "$p" 2>"$TMP/syntax.err"; then
@@ -36,9 +36,17 @@ done
 
 # ---------------------------------------------------------------------------
 head1 "2. 模块结构完整性"
-for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl; do
+for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl system/bin/xcamweb system/bin/xcam-overlay webroot/index.html webroot/css/miuix.css webroot/js/app.js webroot/js/bridge.js webroot/js/kernelsu.js; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
+# WebUI 与 Shell 接口必须保持一致
+for token in 'ui)       cmd_ui' 'status) ui_status' 'settings) ui_settings' 'profiles) ui_profiles' 'logs) ui_logs'; do
+	grep -Fq "$token" "$SRC/system/bin/xcamweb" && ok "xcamweb 接口: $token" || bad "xcamweb 缺少接口: $token"
+done
+grep -Fq 'import { exec as ksuExec' "$SRC/webroot/js/kernelsu.js" && ok "WebUI 使用 KernelSU 官方 exec API" || bad "WebUI KernelSU API 缺失"
+grep -Fq 'xc_profile_chain()' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 继承链解析器存在" || bad "缺少 Profile 继承链解析器"
+grep -Fq 'xc_backup_missing()' "$SRC/system/bin/xcam_common.sh" && ok "新建文件备份记录存在" || bad "缺少新建文件备份记录"
+
 # module.prop 必需字段
 for key in id name version versionCode author description; do
 	grep -qE "^$key=" "$SRC/module.prop" && ok "module.prop 有 $key" || bad "module.prop 缺 $key"

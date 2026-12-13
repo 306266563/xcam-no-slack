@@ -24,7 +24,7 @@ export function toggleRow(key, title, summary, checked) {
     escapeHtml(title) + '</div><div class="pref-summary">' + escapeHtml(summary) +
     '</div></div><button class="switch" type="button" role="switch" aria-checked="' +
     (checked ? "true" : "false") + '" data-toggle="' + escapeHtml(key) +
-    '" aria-label="' + escapeHtml(title) + '"></button></div>';
+    '" data-apply="false" aria-label="' + escapeHtml(title) + '"></button></div>';
 }
 export function selectRow(id, title, summary, options, selected) {
   const optionHtml = options.map((option) => '<option value="' + escapeHtml(option.value) + '"' +

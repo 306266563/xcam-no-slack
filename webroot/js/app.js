@@ -99,7 +99,7 @@ function renderModules() {
       const active = state.settings && bool(state.settings[key]);
       const tag = '<span class="module-tag">' + escapeHtml(item[3]) + '</span>';
       const switchHtml = '<button class="switch" type="button" role="switch" aria-checked="' +
-        (active ? "true" : "false") + '" data-toggle="' + key + '" aria-label="' + escapeHtml(item[1]) + '"></button>';
+        (active ? "true" : "false") + '" data-toggle="' + key + '" data-apply="true" aria-label="' + escapeHtml(item[1]) + '"></button>';
       return '<div class="module-row" data-search="' + escapeHtml((item[1] + " " + item[2] + " " + key).toLowerCase()) +
         '"><div class="module-icon">' + escapeHtml(item[3]) + '</div><div class="module-copy"><div class="module-title-line"><span class="module-title">' +
         escapeHtml(item[1]) + '</span>' + tag + '</div><div class="module-description">' +
@@ -123,7 +123,7 @@ function renderSettings() {
   const settings = state.settings || {};
   const runtime = settingRows.slice(0, 3).map((item) =>
     toggleRow(item[0], item[1], item[2], bool(settings[item[0]]))).join("");
-  const write = settingRows.slice(3).map((item) =>
+  const write = settingRows.slice(3, 5).map((item) =>
     toggleRow(item[0], item[1], item[2], bool(settings[item[0]]))).join("");
   const risk = selectRow("risk-select", "风险等级", "safe 仅写运行时属性；file 允许修改厂商配置",
     [{ value: "safe", label: "安全" }, { value: "file", label: "文件" }], settings.RISK_LEVEL || "safe");
@@ -224,7 +224,7 @@ document.addEventListener("click", async (event) => {
   if (toggle) {
     const key = toggle.dataset.toggle;
     const next = toggle.getAttribute("aria-checked") !== "true";
-    await saveSetting(key, next, true);
+    await saveSetting(key, next, toggle.dataset.apply === "true");
     return;
   }
   const action = event.target.closest("[data-action]");
