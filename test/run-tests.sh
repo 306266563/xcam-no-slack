@@ -47,6 +47,14 @@ grep -Fq 'import { exec as ksuExec' "$SRC/webroot/js/kernelsu.js" && ok "WebUI �
 grep -Fq 'xc_profile_chain()' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 继承链解析器存在" || bad "缺少 Profile 继承链解析器"
 grep -Fq 'xc_backup_missing()' "$SRC/system/bin/xcam_common.sh" && ok "新建文件备份记录存在" || bad "缺少新建文件备份记录"
 
+# FolkPatch/APatch sources customize.sh into its installer shell. Do not exit that shell.
+if tail -n 3 "$SRC/customize.sh" | grep -Eq '^[[:space:]]*exit([[:space:]]|$)'; then
+	bad "customize.sh 会终止模块安装器宿主 Shell"
+else
+	ok "customize.sh 会正常返回给模块安装器"
+fi
+grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
+
 # module.prop 必需字段
 for key in id name version versionCode author description; do
 	grep -qE "^$key=" "$SRC/module.prop" && ok "module.prop 有 $key" || bad "module.prop 缺 $key"

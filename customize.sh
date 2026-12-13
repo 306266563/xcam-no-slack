@@ -11,13 +11,21 @@ if ! command -v abort >/dev/null 2>&1; then
 	abort() { printf '!! %s\n' "$1" >&2; exit 1; }
 fi
 if ! command -v set_perm >/dev/null 2>&1; then
-	set_perm() { chmod "$4" "$1" 2>/dev/null; chown "$1:$2" "$1" 2>/dev/null; }
+	set_perm() {
+		chown "$2:$3" "$1" 2>/dev/null || return 1
+		chmod "$4" "$1" 2>/dev/null
+	}
 fi
 if ! command -v set_perm_recursive >/dev/null 2>&1; then
 	set_perm_recursive() {
-		chmod "$4" "$1" 2>/dev/null
-		[ -n "$5" ] && find "$1" -type f -exec chmod "$5" {} + 2>/dev/null
-		chown -R "$1:$2" "$1" 2>/dev/null
+		_sp_path="$1"
+		_sp_owner="$2"
+		_sp_group="$3"
+		_sp_dir_mode="$4"
+		_sp_file_mode="$5"
+		chown -R "$_sp_owner:$_sp_group" "$_sp_path" 2>/dev/null || return 1
+		find "$_sp_path" -type d -exec chmod "$_sp_dir_mode" {} + 2>/dev/null || return 1
+		find "$_sp_path" -type f -exec chmod "$_sp_file_mode" {} + 2>/dev/null
 	}
 fi
 
@@ -366,4 +374,3 @@ ui_print ""
 ui_print "安装完成，请重启设备"
 ui_print ""
 
-exit 0
