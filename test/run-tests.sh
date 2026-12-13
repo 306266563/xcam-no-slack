@@ -79,14 +79,10 @@ else
 fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
-# Keep the page's vertical touch stream owned by the native LazyColumn, not a collapsing app bar.
-if grep -Fq 'nestedScroll' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
-	bad "页面容器仍然拦截 nestedScroll"
-else
-	ok "页面纵向滑动不再经过顶栏 nestedScroll"
-fi
-grep -Fq 'expandable = false' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏固定高度，避免折叠争抢滑动" || bad "顶栏仍启用可折叠大标题"
-grep -Fq 'isContentScrolled = listState.canScrollBackward' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏仍根据列表滚动更新玻璃背景" || bad "滚动玻璃背景状态丢失"
+# The Miuix large title is connected to the active scrollable through its documented nested-scroll contract.
+grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏连接列表滚动事件" || bad "Miuix nestedScroll 连接缺失"
+grep -Fq 'expandable = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏支持 LSPosed 式大标题折叠" || bad "顶栏大标题折叠未启用"
+grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
 
 # The main scrolling tree must not continuously record a full-screen backdrop layer.
 if grep -Fq 'layerBackdrop(' "$SRC/webui/src/commonMain/kotlin/App.kt" || grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
