@@ -209,7 +209,7 @@ xcamctl rollback                   # 撤销全部改动
 xcamctl disable                    # 停用，属性立即恢复，不用重启
 ```
 
-不开终端也能看状态：在管理器模块列表里长按模块并点操作按钮，会执行 `action.sh`，输出直接显示在管理器界面（识别结果、生效状态、异常检查）。该按钮需要 Magisk 27+ / KernelSU / APatch。
+不开终端也能看状态：支持管理器的模块列表提供操作按钮时，可运行 `action.sh` 并直接显示状态与诊断输出。Magisk、KernelSU、APatch 的操作按钮行为取决于管理器版本；这不等同于 WebUI JavaScript Bridge。KernelSU 与 APatch 的 WebUI 具备对应的 Root Shell 接口，Magisk 当前通过操作按钮或 root 终端管理模块。
 
 ### 7.5 风险等级是硬约束
 
