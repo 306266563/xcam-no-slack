@@ -1,354 +1,85 @@
 # 项目状态
 
-当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
-
-> 最近一次收尾：2026-10-28，v1.2.2 出包。v1.2.0 清掉三样被误当成功能的东西
-> （`system/bin/webui/` 整目录、`xcamweb` 的五个 CGI 接口、`USE_RUST_CORE` 空开关），
-> `ENABLE_AUTO_CHECK` 从空开关改成真生效，`config/xcam.conf` 整份重写；v1.2.1 修掉 `action.sh`
-> 的 `bad number` 与 `status` 的冲突误报，新增 `xcamctl morpho`（看低光帧数）和 `xcamctl diff`
-> （看改了什么）；v1.2.2 把 384 KB 的 `system/bin/xcamd` 移出包，包体 411 KB → 215 KB。
-> 22 道门禁全过。待办仍以真机才能做的量化验证为首。
-
----
-
-## 一、项目
-
-| 项 | 值 |
-|---|---|
-| 名称 | **相机不摆烂**（`xcam_no_slack`） |
-| 路径 | `C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera` |
-| 形态 | Magisk / KernelSU / APatch 模块，纯离线 |
-| 路线 | 不榨取 ISP，只改相机链路的运行条件，外加诊断留证 |
-| 测试机 | 小米 MIX 2S（`polaris` / sdm845），KernelSU |
-| 作者 | SakuraTears |
-
-核心定位：模块在拍照管线之外，只能改管线读取的条件（属性、配置数值），不能成为
-管线的一环，没有 API、没有 hook、没有插件点。把算法搬进模块在架构上不存在，
-不是能力问题。
-
----
-
-## 二、目录结构
-
-```
-xcam-camera/
-├── module.prop            模块标识（id/name/version）
-├── customize.sh           安装脚本
-├── service.sh             开机服务
-├── uninstall.sh           卸载还原
-├── action.sh              管理器动作按钮
-├── diagnose.sh            诊断采集
-├── build.ps1              打包（含语法守门）
-├── config/
-│   ├── xcam.conf          运行配置（RISK_LEVEL 等）
-│   ├── apk-keys.list      39 条实证键名（含来源/类别标注）
-│   └── night-floors.list  夜景下限表（按机型/世代，无全局兜底）
-├── profiles/              32 个档位 + 1 个模板（_base-qcom）
-│   ├── safe-defaults/  safe-runtime/          安全档（只写内存属性）
-│   ├── perf-camera/  fast-camera/             进取档 / 快门提速档
-│   ├── perf-thermal/  perf-thread/            调优档（按需手动开）
-│   ├── mtk-liveview/                          联发科取景叠加（诊断用）
-│   ├── night-multiframe/                      实验档（改 morpho XML）
-│   ├── device-{polaris,alioth,dada,xaga,songyuan}/
-│   ├── soc-qcom-*/ soc-mtk-*/
-│   └── platform-{qcom,mtk}/
-├── system/bin/
-│   ├── xcam_common.sh     公共库（104 个函数）
-│   ├── xcam_apply.sh      档位应用引擎
-│   ├── xcamctl            主控制台（30 个子命令）
-│   ├── xcam-night         夜景/进光量检查
-│   ├── xcam-{iso,libs,fw,scan,overlay}
-│   └── xcamweb            日志收集与设备侧自检（WebUI 与那套 CGI 后端都已删除：
-│                          v1.1.1 去 identify/detect-hints/matrix/consent，
-│                          v1.2.0 去 status/profiles/apply/toggle/verify）
-├── system/etc/profile.d/xcam.sh   PATH 包装
-├── rust/xcamd/            Rust 参考实现（不打包，模块不调用）
-├── test/                  28 个自检脚本 + fixtures
-├── tools/                 固件拆解工具。v1.1.2 起不进包，全是 PC 端脚本
-└── docs/                  刷入输出预览 + reference 取证材料（5 个文件，无 .md）。
-                           v1.1.1 起不进包，源码树保留给 test/morpho-fields.sh 用
-```
-
----
-
-## 三、验证体系
-
-本地就能跑，不必刷机。
-
-| 检查 | 命令 | 当前 |
-|---|---|---|
-| Rust 单元测试 | `pwsh rust/check.ps1` | 50/50 |
-| shell 语法（权威） | `pwsh test/bash-check.ps1` | 16/16 |
-| shell 静态 | `pwsh test/check-scripts.ps1` | 全部通过 |
-| 档位 lint | `pwsh test/lint-profiles.ps1` | 192/192 |
-| 包结构（开发期，查源目录） | `pwsh test/verify-zip.ps1` | 119/119 |
-
-出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
-
-```sh
-pwsh test/run-gates.ps1          # 完整模式，本机实测 640~870 秒（22 道，并发 4；串行 1033 秒）
-pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒
-```
-
-完整模式 22 道：语法守门 17 / bash 语法 16 / 功能验证 12 / 解析器回归 3 /
-角色判定 13 / 平台判定 56 / 全命令审计 36 / 读取回退 8 / morpho 字段 9 /
-scope 链路 28 / 文档不入包 1 / toybox 兼容 16 / 验证包结构 9 / 跨平台 15 /
-通用性一致性 11 / 新增功能 47 / 输出正确性 36 / sensor 手工表 24 /
-子命令冒烟 / 逻辑自检 61 / 机型显示 52 / 全盘排查 12 类。
-
-快速模式 6 道：语法守门 / 功能验证 / 解析器回归 / 角色判定 / 逻辑自检 / 全盘排查。
-
-`build.ps1` 出包时一律走完整模式，不接受 `-Fast`。
-
-**本地有真 bash**（`D:\Git\bin\bash.exe`，GNU bash 5.3），`sh -n` 的判据与设备一致。
-此前靠手写解析器查语法，至少三次误报（把正确代码报成括号不平衡），一律用 bash -n。
+更新：2026-12-14  
+目标版本：v1.5.0  
+工作分支：`hardening/v1.5.0-compat`
+
+## 项目概况
+
+`xcam_no_slack` 是面向 Xiaomi、Redmi 和 POCO 设备的相机配置、性能档位与诊断模块。模块通过设备识别、profile、受限属性写入、厂商配置文件备份/补丁、运行健康检查和回滚管理相机栈，不替换 HAL，也不修改启动分区。
+
+当前版本以 KernelSU、APatch 和 Magisk 的模块脚本运行方式为目标。图形 WebUI 需要管理器提供兼容的 Root Shell JavaScript Bridge；没有 Bridge 时仍可通过管理器操作按钮和 root 终端执行功能。
+
+## v1.5.0 本轮变更
+
+- 配置读取使用精确键匹配，避免前缀键冲突。
+- 配置写入拒绝换行与回车，清理重复键，使用临时文件原子替换并回读校验。
+- 配置更新使用目录锁串行化，避免多个管理器操作同时写坏配置。
+- 新增 `xc_conf_seed`，安装时只补缺失默认值，不覆盖用户已有设置。
+- 升级安装从旧模块目录迁移 `run/` 状态文件，保留运行配置、profile、日志和备份。
+- 安装时优先恢复 `run/state` 或 `ACTIVE_PROFILE` 中仍然有效的 profile。
+- SoC 平台属性统一大小写，并在主平台属性缺失时尝试读取硬件、MediaTek 平台和 SoC model 属性。
+- APatch 使用 `enableInsets(true)`；KernelSU 使用 `enableEdgeToEdge(true)`。
+- WASM 主界面和 HTML fallback 的版本标记统一为 v1.5.0。
+- Linux 与 Windows 构建均从发布 WebUI 中剔除 source map。
+- README、CHANGELOG、管理器兼容说明和 CI 工作流已更新。
+
+## 设备与平台适配
+
+设备注册表与 SoC profile 分别维护，机型别名和 SoC 映射有 Rust/Shell 回归检查。当前登记范围包括多代 Qualcomm Snapdragon、MediaTek Dimensity 平台，以及设备代号注册表中的 Xiaomi、Redmi、POCO 机型。
+
+设备登记、SoC 归类与实机验证是不同状态：
+- 已登记设备可以被识别，不代表每个系统版本、相机 App 版本和 sensor 组合都测试过。
+- 没有设备专属 profile 的设备使用已知 SoC profile。
+- 无法确认 SoC 或目标文件/键名时必须回退安全路径，不推测 sensor 或套用其他机型参数。
+- MediaTek 的闭源 DWP tuning 数据不跨设备移植；当前侧重识别、诊断、版本监控和已验证的运行时能力。
+
+完整条目见 `project-docs/SUPPORTED.md`、`system/bin/xcam_common.sh` 和 `rust/xcamd/src/registry.rs`。
+
+## 管理器兼容性状态
+
+| 管理器 | 模块脚本 | WebUI Bridge | 尚需验证 |
+|---|---|---|---|
+| KernelSU | 支持 | `window.ksu.exec`、`enableEdgeToEdge` | 不同 WebView 版本的 WASM、Insets、触摸和导航栏 |
+| APatch | 支持 | `window.ksu.exec`、`enableInsets` | 实机顶部/底部 Insets、Root 回调和升级安装 |
+| FPatch / FolkPatch | 取决于管理器模块脚本兼容性 | 仅在提供兼容 `window.ksu.exec` 时可用 | 对应版本的真实 WebView Bridge |
+| Magisk | 支持安装脚本、服务、操作按钮和 root CLI | 当前无 Magisk 专属 WebUI Bridge | 模块操作按钮与安装/升级流程 |
+
+源码静态检查不能替代各管理器的实际运行验证。
+
+## 测试
+
+自动化检查包括：
+- Shell 语法、模块结构、profile 继承、备份/回滚、配置解析、SoC 映射和设备识别。
+- 配置写入、重复键清理、特殊字符、默认值补齐和并发写入。
+- KernelSU/APatch Bridge 调用、WASM fallback 入口及安全区域样式。
+- Qualcomm、MediaTek、未知平台的世代映射与安全降级。
+- WebAssembly 资源校验、完整模块 ZIP 打包和 ZIP 文件结构检查。
+- Rust `xcamd` 单元测试。
+
+最近一次可用 CI 日志中，Shell 回归与新增配置/Bridge/平台测试全部通过；WebUI 构建遇到 Maven Central HTTP 429 限流。随后增加了 Gradle 缓存与重试，并把 Rust 单元测试纳入工作流，需以最新 CI 结果为准。
+
+## 发布前未完成事项
+
+1. 在 KernelSU 真机验证 WASM 主界面、HTML fallback、Root Shell 回调、顶部 Insets、底部导航与触摸滚动。
+2. 在 APatch 真机验证 `enableInsets`、安全区域和 Root Shell 回调。
+3. 在 Magisk 验证刷入、覆盖升级、开机服务、操作按钮和 root CLI；不把它标成原生 WebUI 兼容。
+4. 在 FPatch/FolkPatch 目标版本验证模块脚本和 WebUI Bridge。
+5. 还原状态卡勾选标记与 LSPosed 原版的路径、描边、色彩和比例；Compose/SVG 应使用统一图形定义。
+6. 对登记机型按 Android/HyperOS 版本、相机 App 版本、sensor 和 vendor 组合建立实测记录。
+7. 对相机性能、夜景多帧、录像温控和 HAL 线程项进行 A/B 量化，不以 profile 名称或静态键名推断效果。
+8. 完成更新安装、覆盖安装、模块目录迁移、重启和回滚的设备侧验证。
+
+## 关键文件
+
+- `customize.sh`：模块安装、升级状态迁移和默认值初始化。
+- `service.sh`：开机识别、应用 profile、健康检查和熔断。
+- `system/bin/xcam_common.sh`：设备识别、配置读写、备份与通用函数。
+- `system/bin/xcam_apply.sh`：profile 解析与应用。
+- `system/bin/xcamctl`：命令行控制、诊断与维护入口。
+- `system/bin/xcamweb`：管理器 WebUI 的 JSON 接口和自检/日志导出。
+- `webui/`：Kotlin Compose/WASM 界面及 HTML fallback。
+- `profiles/` 与 `config/`：平台/设备策略和可验证配置清单。
+- `test/`：Shell、配置、包结构、平台和设备识别回归。
+- `rust/xcamd/`：设备注册、profile 解析和备份的 Rust 实现及单元测试。
 
-**设备模拟器**（不必刷机就能跑真命令）：
-
-```sh
-sh tools/sim-device.sh xaga suite          # 连跑 resolve/status/cams/night/action/check
-sh tools/sim-device.sh polaris 'xcamctl cams'
-```
-
-fixture 在 `test/fixtures/device/{xaga,polaris,dada,corot}/`，是真机抓回来的 dumpsys
-与属性。环境自带假的 `getprop` / `resetprop` / `setprop` / `dumpsys`，`resetprop`
-写入的值 `getprop` 能读回，所以 `prop|` 类指令能真实走通。
-
-fixture 里的值必须是真机抓的，不能凭记忆填。曾经 polaris 的安卓版本手填成 14
-（实际是 17），排查了半天才发现是假数据造的假象。
-
----
-
-## 四、固件拆解工具（`tools/`）
-
-| 工具 | 用途 |
-|---|---|
-| `lpunpack.py` | 拆 `super.img`（sparse + LP 元数据），列出/提取逻辑分区 |
-| `erofs.py` | 读 EROFS 镜像（7-Zip 不支持），list/cat/find |
-| `bootinfo.py` | 解析 Android boot 镜像（info/list/grep/extract） |
-| `apk-info.py` | 提取 APK 信息（list/strings/props/assets） |
-
-踩过的坑，均已修：
-
-1. LP 元数据头位置：标准公式给 73728，实测在 12288，用扫描定位
-2. `target_data` 单位是 512 字节扇区，不是字节（3 个分区独立验证）
-3. EROFS dirent 的 `nameoff` 是目录数据里的绝对偏移，多加基准会越界
-4. EROFS FLAT_INLINE 是开头内联加其余在数据块，不是全内联
-5. EROFS 压缩 inode 的 `i_u` 存的是 `z_advise` 位域，不是块地址，索引前有 8 字节
-   map header
-6. kernel 解压不能用 `gzip.decompress`，尾部有页对齐填充会抛异常且已解出的内容全丢，
-   要分块喂 `decompressobj` 到 `eof`
-
----
-
-## 五、从固件挖出的实证
-
-### MIX 2S（polaris / sdm845）
-
-- `camxoverridesettings.txt` 在 Android 10 与 17 两版逐字节相同，厂商 5 年未动
-- 里面 `logPerfInfoMask=0` 等日志键本来就是 0，技术①降低 HAL 开销在此机型收益为 0
-- 相机 HAL 在 `lib/` 不在 `lib64/`；provider 服务名从 `@2.4-service` 变成
-  `-V1-service`，且无 `_64` 后缀
-- tuning 表按 sensor 分开：`com.qti.tuned.semco_imx363.bin`（主摄）/
-  `semco_s5k3m3.bin`（长焦）/ `primax_ov5675.bin`（前摄）
-- `CAMERA_ICP.elf` 是 32 位 ARM、未 strip、带完整 DWARF，含 390 个源文件路径与
-  298 个 `BPS_*` 标识符，全部以 `_LUT_PROGRAM` 结尾。ISP 算法是硬件 LUT，
-  由固件编程，值来自 tuning bin
-
-### morpho 多帧帧数
-
-```
-/vendor/lib/camera/components/etc/morpho_lowlight4.0.xml  (+ _adrc_high, _adrc_high_1)
-  <device name="polaris"><camera id="0"><iso value="N">
-      <mergenumber>1</mergenumber>     主摄全部 12 个 ISO 档都是 1
-      <y_nr_level>1</y_nr_level>       全部都是 1
-  前摄：mergenumber 1，y_nr_level 1，同样全是 1 帧
-```
-
-主摄与前摄都是单帧硬扛，实测确认，这解释了夜景噪点多。
-
-### Redmi Note 11T Pro（xaga / mt6895）
-
-- 真实 sensor 从 `*_tuning.so` 库名反推：主摄 S5KHM2、超广角 S5K4H7、
-  前摄 OV16A1、景深 OV02B10、微距 GC02M1
-- 原注册表写的 S5KHM6 是错的，已修正为 S5KHM2
-- MTK 的 tuning 编译进 `.so`，不是独立参数表，印证 MTK 画质参数改不了
-
-### boot.img
-
-有相机内核驱动（`techpack/camera-sdm845/...`，含 `cam_isp_context.c`）与 V4L2 框架；
-没有 `mfnr` / `chromatix` / `imx363`，算法不在 kernel。ramdisk 极简，
-只有 `init` + `fstab.qcom`。
-
----
-
-## 六、三个底层文件能不能改
-
-| 文件 | 能改吗 | 提升画质吗 | 风险 | 决定性问题 |
-|---|---|---|---|---|
-| `CAMERA_ICP.elf` | 能 | 不能 | 极高 | 它是"怎么用表"，不是表的值 |
-| `com.qti.chi.override.so` | 能 | 有限 | 高 | 需匹配版本头文件重编译，属调度层 |
-| `com.qti.tuned.*.bin` | 能 | 能 | 中高 | 无 schema，且引用 OTP 标定 |
-
-模块因此选了 `morpho_lowlight4.0.xml`，它是唯一带字段名、可验证、可回滚的画质配置。
-
-morpho 的 camera id 与 dumpsys 的 camera id 不是同一套编号（MIX 2S 上 morpho 只有
-0/1，dumpsys 报 4 后摄加 1 前摄）。角色解析出的 id 不在 morpho 里时补丁会打到
-不存在的段上，静默无效。`xc_morpho_cam_ids` 负责校验，不存在就报错并展示
-`xc_morpho_cam_summary`。
-
----
-
-## 七、修过的真 bug 与教训
-
-| # | bug | 症状 | 根因 | 教训 |
-|---|---|---|---|---|
-| 1 | `night_prop_patterns` 少一个 `}` | `night_morpho_find` 等函数 command not found，静默返回空 | 函数定义被吞进上层函数，只在子 shell 里定义 | `sh -n` 查不出，要做功能验证 |
-| 2 | HAL 路径只查 `lib64` | 永远找不到相机 HAL | 实测 HAL 在 `lib/` | 用通配符，别写死 |
-| 3 | provider 名写死 `@2.4-service_64` | 永远匹配不到 | 命名跨版本变，且无 `_64` 后缀 | 同上 |
-| 4 | `MODDIR` 推导少一级 | 直接敲 `xcamctl` 时全部函数未定义 | `${0%/*}/..` 只到 `system/` | 别写死模块 ID，验证 `module.prop` 后逐级向上 |
-| 5 | 反引号在双引号里被当命令替换 | 帮助文本显示不全，报 `xcamctl: not found` | `echo "...\`cmd\`..."` 会执行 cmd | 显示命令用单引号 |
-| 6 | 注册表 sensor 数据错 | 模块报 S5KHM6 | 两份注册表都错 | 固件实测才权威 |
-| 7 | `xc_patch_xml_floor` 只覆盖主文件 | 开 HDR 时档位不生效 | 漏了 `_adrc_high` 两份 | 同族配置文件要全覆盖 |
-| 8 | `xc_dt_model` 尾部被拼接坏 | 引用不存在的 `_tag` | 插入代码时接错位置 | 拼接后要功能验证，不能只看语法 |
-| 9 | `RISK_LEVEL` 门控被重写弄丢 | 手动模式绕过默认不改文件 | 替换分支时删掉了门控 | 必须加回归检查 |
-| 10 | 检查器盲点 | 诊断输出被 `sed` 截取，把关键证据滤掉 | 为了报告简洁加了过滤 | 诊断输出不要截取 |
-| 11 | 变量名冲突 | `file|` / `xml-floor|` 补丁静默失效，从未生效 | `xc_backup_file` 与 `xc_write_atomic` 都用 `_src`/`_dst`，POSIX sh 没有 `local` | 函数内变量加前缀 |
-
-反复出现的元教训：
-
-1. 手写 shell 解析器不可靠，用 `bash -n`
-2. `sh -n` 通过不等于函数被正确定义，要做功能验证（source 后 `declare -F`）
-3. 诊断要保留原始数据，别只给解析结果，字段名跨版本会变
-4. 别把实测结论写成代码假设（如写死文件名 `morpho_lowlight4.0.xml`）
-5. "模块不猜"不等于"用户不能选"，自动模式要证据，手动模式让用户决定
-6. 改大文件优先用字面匹配的工具，不用行号。曾用"搜首行加搜末行"决定替换范围，
-   搜不到时索引退化成 0，一次删掉 1092 行（1977 到 885）。边界要先断言内容，
-   不符就退出
-7. 改坏了就从最近一个通过全部门禁的包里恢复（`7z e dist/相机不摆烂-*.zip
-   system/bin/<文件>`），比硬修省事
-8. 负向测试是必须的。功能验证门第一版抓不到 `RISK_LEVEL` 门控被删，
-   因为注释里也含这个词
-
----
-
-## 八、命令清单
-
-```sh
-# 状态与开关
-xcamctl status | enable | disable | set KEY VALUE
-
-# 档位
-xcamctl profiles | resolve | sig | auto | apply [档位] | rollback
-xcamctl fuse reset
-
-# 诊断（只读）
-xcamctl check              判定泛白/噪点成因
-xcamctl night              夜景与进光量、逐颗摄像头、morpho 帧数
-xcamctl cams               全摄像头参数（光圈/焦距/sensor 尺寸）
-xcamctl apk-keys           39 条实证键名检查
-xcamctl night-tune         多帧与降噪调整（自动加手动）
-xcamctl scan sysfs         相机内核节点实况（V4L2 / 闪光灯 / 高通 debugfs）
-xcamctl tuning             厂商 tuning 库盘点
-xcamctl scan [files|keys|props|report]
-xcamctl gcam | diag | dump | overlay build|list|clear
-xcam-iso start|shoot|finish
-```
-
-`night-tune` 的三种取值来源：
-
-```
-① config/night-floors.list 有本机条目（人工决定）→ 用表
-② 否则从设备自身配置推导（本机某摄像头已跑 ≥2 帧即设备自证能力）
-③ 都没有 → 不动，并说明原因
-
-手动指定（任何机型可用，仍受 RISK_LEVEL 门控）：
-    xcamctl night-tune apply 2 3      # mergenumber=2 y_nr_level=3
-    xcamctl night-tune apply 2 -      # 只改帧数
-```
-
-取值上限：`mergenumber ≤ 4`（帧数是设备级能力，可跨摄像头推）；
-`y_nr_level ≤ 5`（降噪是 sensor 特性，前摄 sensor 小所以降噪高，套到主摄会过度涂抹）。
-
----
-
-## 九、待办
-
-**高优先级**
-
-1. P1 键名验证的数据已经拿到（2026-10-28），剩最后一步真机量化。小米 15（`dada`）的
-   `/odm/etc/camera/camxoverridesettings.txt` 原厂 287 键已入库（KEYS.md 五、5.7 原文照录），
-   `profiles/device-dada/overrides.list` 已按实测补齐 13 条日志文件键。缺的是「关日志到底省
-   多少毫秒」——需要机主跑 `xcamctl boot 3` 记基线、`xcamctl apply device-dada`、再测一次。
-   对照组：dada 原厂 `logInfoMask=0x6C5029A`（按 6.3 位表解出 11 个模块 info 全开），
-   polaris 与 thyme 原厂都是 `0x0`。父档 `_base-qcom` 的日志项全走属性形式，而 dada 的
-   4100 余条属性里那些键一条都没有，`prop-if-exists` 逐条跳过——所以只能补在机型档的文件层。
-   历史经过：2026-10-27 先用 K100 Pro Max 的 dumpstate 做过属性层差集、判断收益下调；
-   随后 corot（天玑 9200+）抓到的反证推翻了「新平台砍掉那批键」的说法（明细见 TODO.md 与
-   SUPPORTED.md 4.1）；最终 dada 真机数据显示原厂把日志全开着，收益反而比老的测试机大。
-
-**中优先级**
-
-2. 各机型 sensor 知识库太薄，`xc_sensor_desc` 只收录约 19 个型号
-   （有手工入口 `xcamctl sensor set <id> <型号>` 兜底）
-3. `night-floors.list` 只有 polaris 是实测，其余是推断。想扩大实测覆盖需要拿其他
-   机型固件包读 morpho 配置（已有 MIX 2S、Note 11T Pro；缺 K90/alioth、小米 15/dada）
-4. 三个档位（`perf-camera` 等）在部分世代上存在空档，需要按世代补齐
-
-**低优先级**
-
-5. 开源发布已暂停，先确认能用
-
-**已结案**
-
-- 刷验证包验证改为设备模拟器路线（`tools/sim-device.sh`），不再真机刷包
-- `check-nesting.py` 误报，已从 `build.ps1` 撤下
-- 光圈显示为空：已修（`Facing:` 分界、字段名加下一行取值）
-- `night-tune` scope 端到端：已通过 scope 链路门（28 项）
-- 包内 `system/bin/xcamd`（384,200 字节）已移除：先删掉 `USE_RUST_CORE` 空开关（五处），
-  再把二进制移出包（`build.ps1` 拷贝段、`diagnose.sh` 存在性检查、README 目录树同步），
-  v1.2.2 生效，包体 411 KB → 215 KB。`rust/` 源码保留，想自己编用 `rust/build-android.ps1`
-- 两份 README 已合并：根 `README.md` 留正文，`project-docs/README.md` 改成 18 行指路页
-
----
-
-## 十、交付物
-
-```
-dist/
-├── 相机不摆烂-v1.3.0.zip               正式包（228.7 KB / 115 个文件）
-└── 诊断包/统一验证.zip                  本地门禁内部产物，不对外分发
-```
-
-出包顺序：`pwsh -File build.ps1` → 跑 23 道门禁 → 打包 → 自动跑 verify-zip
-包结构自检（119 项）→ 不过就停。
-
-验证包只给门禁自己用。「验证包结构」那道门在包不存在或比源码旧时会自己调
-`tools/build-verify.ps1` 重建，不需要人工先跑，也不再刷机验证、不再回传报告。
-
----
-
-## 十一、用户偏好
-
-- 要诚实：效果不保证就说不保证，做不到就说做不到
-- 不要只优化测试机：MIX 2S 只用来借鉴，不能当其他机型的默认
-- 不做侵权的事：不内置 GCam，不提取徕卡/小米专有资源
-- 优先"能用"：Rust 跑不了就用 shell
-- 兼容第一：不能因为改配置导致相机打不开
-- 要更新日志，陈述句、不用第二人称、按新增/修复/改进分组
-- 反复要求实测验证，不接受推测当结论
-- 交付文件名不带时间戳
-
----
-
-## 十二、环境备忘
-
-| 项 | 值 |
-|---|---|
-| 真 bash | `D:\Git\bin\bash.exe` |
-| 7-Zip | `D:\7-Zip\7z.exe` |
-| Python | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
-| MIX 2S 固件 | `D:\mix2s刷机包\polaris_images_OS4.0.0.31...\images\` |
-
-PowerShell 对 `${}`、`$rel:`、嵌套中文引号、反引号很容易出错，把 shell 写到文件里
-再执行，不要塞进 PowerShell 字符串。
