@@ -116,80 +116,28 @@ xc_conf() {
 	printf '%s' "$_val"
 }
 
-xc_conf_unlock() {
-	_xcu_lock="$1"
-	rm -f "$_xcu_lock/pid" 2>/dev/null
-	rmdir "$_xcu_lock" 2>/dev/null || rm -rf "$_xcu_lock" 2>/dev/null
-}
-
 xc_conf_set() {
 	[ -n "$XC_CONF_APPLIED" ] || XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
 	_key="${1:-}"
 	_val="${2:-}"
 	xc_conf_key_valid "$_key" || return 1
-	_xc_lf="$(printf '\nX')"
-	_xc_lf="${_xc_lf%X}"
-	_xc_cr="$(printf '\r')"
-	case "$_val" in
-		*"$_xc_lf"*|*"$_xc_cr"*) return 1 ;;
-	esac
-	_dir="$(dirname "$XC_CONF_APPLIED")"
-	mkdir -p "$_dir" 2>/dev/null || return 1
-	_lock="${XC_CONF_APPLIED}.lock"
-	_wait=0
-	while ! mkdir "$_lock" 2>/dev/null; do
-		_owner="$(cat "$_lock/pid" 2>/dev/null)"
-		case "$_owner" in
-			''|*[!0-9]*) ;;
-			*)
-				if ! kill -0 "$_owner" 2>/dev/null; then
-					rm -rf "$_lock" 2>/dev/null
-					continue
-				fi
-				;;
-		esac
-		_wait=$((_wait + 1))
-		[ "$_wait" -lt 10 ] || return 1
-		sleep 1
-	done
-	_writer_pid="$(sh -c 'printf "%s" "$PPID"' 2>/dev/null)"
-	case "$_writer_pid" in
-		''|*[!0-9]*)
-			xc_conf_unlock "$_lock"
-			return 1
-			;;
-	esac
-	printf '%s\n' "$_writer_pid" > "$_lock/pid" 2>/dev/null || {
-		xc_conf_unlock "$_lock"
-		return 1
-	}
 
-	_tmp="${XC_CONF_APPLIED}.tmp.$_writer_pid"
-	if [ -f "$XC_CONF_APPLIED" ]; then
-		awk -v k="$_key" '
-			BEGIN { prefix = k "=" }
-			index($0, prefix) != 1 { print }
-		' "$XC_CONF_APPLIED" > "$_tmp" 2>/dev/null || {
-			rm -f "$_tmp" 2>/dev/null
-			xc_conf_unlock "$_lock"
-			return 1
-		}
+	if [ -n "${MODDIR:-}" ]; then
+		_module_dir="$MODDIR"
+	else
+		_module_dir="$(dirname "$(dirname "$XC_CONF_APPLIED")")"
 	fi
-	printf '%s=%s\n' "$_key" "$_val" >> "$_tmp" 2>/dev/null || {
-		rm -f "$_tmp" 2>/dev/null
-		xc_conf_unlock "$_lock"
+	_helper="$_module_dir/system/bin/xcam-conf-write"
+	[ -f "$_helper" ] || {
+		printf '%s\n' "缺少配置写入 helper：$_helper" >&2
 		return 1
 	}
-	chmod 0644 "$_tmp" 2>/dev/null || true
-	mv -f "$_tmp" "$XC_CONF_APPLIED" 2>/dev/null || {
-		rm -f "$_tmp" 2>/dev/null
-		xc_conf_unlock "$_lock"
-		return 1
-	}
+	sh "$_helper" "$XC_CONF_APPLIED" "$_key" "$_val" || return 1
+
 	_readback="$(xc_conf_read_file "$XC_CONF_APPLIED" "$_key")"
-	xc_conf_unlock "$_lock"
 	[ "$_readback" = "$_val" ]
 }
+
 # --- xc_conf_doc：往 applied.conf 顶部写说明（档位清单与用法）---
 # install / apply / xcamctl set 都会调用，配置重建时说明不丢。
 # 自愈：去掉重复说明块只留第一块。判定＝连续 # 行且含「# 相机不摆烂 —— 运行时配置」标记；
