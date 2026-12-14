@@ -278,6 +278,10 @@ pub fn restore(set: &BackupSet, dry_run: bool) -> Result<Vec<RestoreResult>, Str
     let mut out = Vec::with_capacity(set.entries.len());
 
     for e in &set.entries {
+        if !is_safe_restore_path(&e.path) {
+            return Err(format!("拒绝还原不安全路径: {}", e.path));
+        }
+
         let target = PathBuf::from(&e.path);
         let src = set.backup_path_of(e);
 
@@ -538,33 +542,81 @@ mod tests {
     }
 
     #[test]
+    fn load_backup_rejects_windows_drive_paths() {
+        let root = sandbox("backup-windows-path");
+        let set_dir = root.join("run/backup/windows-path");
+        fs::create_dir_all(set_dir.join(MIRROR_DIR)).unwrap();
+        fs::write(
+            set_dir.join(INDEX_NAME),
+            "VERSION=2\\nh  C:/Windows/System32/drivers/etc/hosts\\n",
+        )
+        .unwrap();
+
+        let error = load_backup(&set_dir).unwrap_err();
+        assert!(
+            error.contains("不安全路径"),
+            "Windows 盘符路径必须被拒绝: {error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn load_then_restore_roundtrip() {
         let root = sandbox("backup-roundtrip");
-        // 模拟：目标文件已被改动，备份里有原始内容
         let target_dir = root.join("vendor/etc/camera");
         fs::create_dir_all(&target_dir).unwrap();
         let target = target_dir.join("camxoverridesettings.txt");
-        fs::write(&target, "MODIFIED_BY_MODULE=1\n").unwrap();
+        fs::write(&target, "MODIFIED_BY_MODULE=1\\n").unwrap();
 
-        // 构造备份集：镜像树 + index（内容用绝对路径的镜像形式）
         let set_dir = root.join("run/backup/20260101-120000");
-        let mirror = set_dir.join(MIRROR_DIR);
-        fs::create_dir_all(&mirror).unwrap();
-        let orig_text = "ORIGINAL=1\n";
-        fs::write(target_dir.join("camxoverridesettings.txt"), "MODIFIED_BY_MODULE=1\n").unwrap();
-        let backup_file = target_dir.join("camxoverridesettings.txt");
+        let mirror_root = set_dir.join(MIRROR_DIR);
+        let original_path = target.to_string_lossy().into_owned();
+        let backup_file = mirror_path(&mirror_root, &original_path);
+        fs::create_dir_all(backup_file.parent().unwrap()).unwrap();
+        fs::write(&backup_file, "ORIGINAL=1\\n").unwrap();
+        fs::write(
+            set_dir.join(INDEX_NAME),
+            format!("VERSION=2\\nh  {original_path}\\n"),
+        )
+        .unwrap();
 
-        // 注意：这里要还原的真实路径是沙箱内的路径，为了测试安全，
-        // 我们直接构造一个"绝对路径"形式的字符串并让镜像树与之对应。
-        let fake_abs = format!("{}/vendor/etc/camera/camxoverridesettings.txt", root.to_string_lossy().replace('\\', "/"));
-        // 上面的路径以 / 开头吗？Windows 沙箱路径是 C:/... 因此会被安全校验拒绝，
-        // 这正是我们想要的：验证校验确实在起作用。所以这里改测"被拒绝"。
-        fs::write(&backup_file, orig_text).unwrap();
-        let idx = set_dir.join(INDEX_NAME);
-        fs::write(&idx, format!("VERSION=2\nh  {fake_abs}\n")).unwrap();
+        let loaded = load_backup(&set_dir).expect("load backup");
+        assert_eq!(loaded.restorable(), 1);
+        assert!(loaded.entries[0].present);
 
-        let r = load_backup(&set_dir);
-        assert!(r.is_err(), "Windows 盘符形态的路径必须被安全校验拒绝");
+        let results = restore(&loaded, false).expect("restore backup");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].outcome, RestoreOutcome::Restored);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "ORIGINAL=1\\n");
+
+        let before_restore = mirror_path(
+            &set_dir.join("pre-restore"),
+            &original_path,
+        );
+        assert_eq!(
+            fs::read_to_string(before_restore).unwrap(),
+            "MODIFIED_BY_MODULE=1\\n",
+            "restore 前的目标内容必须另存，保持二次回滚能力"
+        );
+    }
+
+    #[test]
+    fn restore_rejects_unsafe_entry_even_if_constructed_directly() {
+        let root = sandbox("backup-direct-unsafe");
+        let set_dir = root.join("run/backup/direct-unsafe");
+        fs::create_dir_all(set_dir.join(MIRROR_DIR)).unwrap();
+
+        let entry = Entry {
+            path: "C:/Windows/System32/drivers/etc/hosts".to_string(),
+            present: true,
+        };
+        let set = BackupSet {
+            dir: set_dir,
+            stamp: "direct-unsafe".to_string(),
+            entries: vec![entry],
+        };
+        let error = restore(&set, false).unwrap_err();
+        assert!(error.contains("不安全路径"), "必须拒绝不安全条目: {error}");
     }
 
     #[test]
