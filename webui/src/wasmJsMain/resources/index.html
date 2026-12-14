@@ -10,8 +10,15 @@
     <script>
         (function () {
             var api = window.ksu || window.apatch || window.fpatch;
-            if (api && typeof api.enableEdgeToEdge === "function") {
-                try { api.enableEdgeToEdge(true); } catch (_) {}
+            if (!api) return;
+            try {
+                if (typeof api.enableEdgeToEdge === "function") {
+                    api.enableEdgeToEdge(true);
+                } else if (typeof api.enableInsets === "function") {
+                    api.enableInsets(true);
+                }
+            } catch (error) {
+                console.warn("XCam WebUI: edge-to-edge setup failed", error);
             }
         })();
     </script>
