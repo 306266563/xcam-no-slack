@@ -192,6 +192,7 @@ ui_print ""
 
 # 选择档位：升级时保留上次成功应用的档位。
 _sel="$(cat "$MODDIR/run/state" 2>/dev/null)"
+[ -n "$_sel" ] || _sel="$(xc_conf ACTIVE_PROFILE '')"
 case "$_sel" in
 	''|*/*|*..*|*[!A-Za-z0-9._-]*) _sel="" ;;
 	*) [ -f "$MODDIR/profiles/$_sel/overrides.list" ] || _sel="" ;;
@@ -315,9 +316,7 @@ for _xc_entry in \
 	"DEBUG=false"; do
 	_xc_key="${_xc_entry%%=*}"
 	_xc_value="${_xc_entry#*=}"
-	if ! xc_conf_key_exists "$XC_CONF_APPLIED" "$_xc_key"; then
-		xc_conf_set "$_xc_key" "$_xc_value" || abort "无法初始化配置项：$_xc_key"
-	fi
+	xc_conf_seed "$_xc_key" "$_xc_value" || abort "无法初始化配置项：$_xc_key"
 done
 
 printf '%s' "$_sel" > "$MODDIR/run/state" 2>/dev/null || abort "无法保存当前档位"
