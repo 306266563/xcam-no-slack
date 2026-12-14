@@ -143,10 +143,11 @@ pub struct DeviceEntry {
 
 /// 机型注册表。
 ///
-/// 覆盖范围：骁龙 845 → 骁龙 8 至尊版，全部走高通 CamX 的小米/红米/POCO 机型。
-/// 每个世代一条，`codes` 列出该世代已知的机型代号（含地区版）。
+/// 收录 Qualcomm 与 MediaTek 平台的已知 Xiaomi、Redmi 和 POCO 设备代号。
+/// Qualcomm 条目按 CamX SoC 世代归档；MediaTek 条目用于设备识别与诊断，
+/// 不表示模块能够改写厂商闭源 DWP tuning 数据。没有可靠依据的 sensor 必须标为 unknown。
 ///
-/// ★ 第一梯队（v1 官方支持目标，构建与测试基准）标在 note 里：
+/// ★ 第一梯队（自动化回归基准）标在 note 里：
 ///   polaris  MIX 2S        骁龙845
 ///   alioth   K40 / POCO F3 骁龙870
 ///   xaga     Note 11T Pro  天玑8100（联发科，画质不可调，见其 profile 说明）
@@ -274,6 +275,14 @@ pub const DEVICES: &[DeviceEntry] = &[
         note: "天玑9000+。联发科 Imagiq 链（非 CamX）：tuning 参数表是 dwp 闭源二进制，没有公开覆盖机制，画质参数改不了。本模块在此机型只做诊断留证与降 HAL 日志开销",
     },
     DeviceEntry {
+        codes: &["corot"],
+        name: "REDMI K60 Ultra",
+        platform: "mt6985",
+        soc: "mtk-d9200",
+        sensor: "IMX800",
+        note: "天玑9200+；联发科 Imagiq 链，闭源 DWP tuning 不跨设备修改，模块侧重诊断留证与受支持的运行时操作",
+    },
+    DeviceEntry {
         codes: &["xaga", "xagapro"],
         name: "Redmi Note 11T Pro / K50i",
         platform: "mt6895",
@@ -378,6 +387,15 @@ mod tests {
                 "注册表缺少世代 {s} —— 全系覆盖不完整"
             );
         }
+    }
+
+    #[test]
+    fn corot_resolves_to_mediatek_d9200() {
+        let entry = lookup_by_code("corot").expect("corot must be registered");
+        assert_eq!(entry.platform, "mt6985");
+        assert_eq!(entry.soc, "mtk-d9200");
+        assert_eq!(entry.sensor, "IMX800");
+        assert_eq!(device_tier(entry.platform), "flagship");
     }
 
     /// 第一梯队必须都在注册表里，且笔记里带 ★ 标记（便于 devices 命令展示）。
