@@ -11,6 +11,7 @@
 set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
+[ -s "$SRC/system/bin/xcam-conf-write" ] || { echo "FAIL: missing config writer helper"; exit 1; }
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t xcam)"
 PASS=0
 FAIL=0
