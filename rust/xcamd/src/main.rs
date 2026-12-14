@@ -832,60 +832,60 @@ mod tests {
         assert!(sig.signature().contains("sensor=unknown"));
     }
 
-    /// 选档在真实 profiles 目录上必须选出**机型专属档**（集成检查）。
-    ///
-    /// ⚠ 这个测试第一版是错的：它只断言"选中的档非空"，而路径算错时会
-    ///   静默退回 safe-defaults（它恰好非空），于是测试一直通过却什么都没验证。
-    ///   现在改成断言"必须选中 device-<代号>"，路径错误会立刻暴露。
+    /// 真实机型档位必须解析到有实际指令的最具体有效档。
+    /// 空的设备档只保留继承关系时，应跳过该档并选择有内容的 SoC 档。
     #[test]
-    fn resolve_on_real_profiles_dir_picks_device_profile() {
-        // 目录层级：rust/xcamd -> rust -> 模块根。
-        // 注意是**三次** parent：CARGO_MANIFEST_DIR 指向 rust/xcamd 本身。
+    fn resolve_on_real_profiles_dir_picks_effective_profile() {
         let module_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent() // rust/
+            .parent()
             .unwrap()
-            .parent() // 模块根
+            .parent()
             .unwrap()
             .to_path_buf();
         let profiles = module_root.join("profiles");
         assert!(
             profiles.is_dir(),
-            "找不到 profiles 目录（说明路径层级算错了）: {}",
+            "找不到 profiles 目录: {}",
             profiles.display()
         );
 
-        for (code, plat) in [
-            ("polaris", "sdm845"),
-            ("alioth", "sm8250"),
-            ("xaga", "mt6895"),
-            ("dada", "sm8750"),
+        for (code, platform, expected) in [
+            ("polaris", "sdm845", "device-polaris"),
+            ("alioth", "sm8250", "device-alioth"),
+            ("xaga", "mt6895", "device-xaga"),
+            ("dada", "sm8750", "soc-qcom-8elite"),
         ] {
-            let d = Device {
+            let device = Device {
                 device: code.into(),
-                platform: plat.into(),
+                platform: platform.into(),
                 ..Default::default()
             };
-            let r = profile::resolve(&profiles, &d);
-
-            // 关键断言：必须是机型专属档，不能退回 soc/platform/safe-defaults
+            let resolution = profile::resolve(&profiles, &device);
             assert_eq!(
-                r.chosen,
-                format!("device-{code}"),
-                "{code} 应选中机型专属档。候选: {:?}",
-                r.candidates.iter().map(|c| c.name.as_str()).collect::<Vec<_>>()
+                resolution.chosen,
+                expected,
+                "{code} 应选择 {expected}。候选: {:?}",
+                resolution
+                    .candidates
+                    .iter()
+                    .map(|candidate| (
+                        candidate.name.as_str(),
+                        candidate.is_empty_template
+                    ))
+                    .collect::<Vec<_>>()
             );
 
-            let ov = profile::overrides_path(&profiles, &r.chosen);
-            assert!(ov.is_file(), "{code}: {} 没有 overrides.list", r.chosen);
+            let overrides = profile::overrides_path(&profiles, &resolution.chosen);
+            assert!(overrides.is_file(), "{code}: 缺少 {}", overrides.display());
             assert!(
-                !profile::is_empty_template(&ov),
-                "{code}: 不该选中空模板 {}",
-                r.chosen
+                !profile::is_empty_template(&overrides),
+                "{code}: 不应选择空模板 {}",
+                resolution.chosen
             );
             assert!(
-                profile::count_active_entries(&ov) > 0,
-                "{code}: {} 里没有生效条目",
-                r.chosen
+                profile::count_active_entries(&overrides) > 0,
+                "{code}: {} 没有生效条目",
+                resolution.chosen
             );
         }
     }
