@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HTML="$ROOT/webui/src/wasmJsMain/resources/index.html"
+APP="$ROOT/webui/src/commonMain/kotlin/App.kt"
+FALLBACK="$ROOT/webui/src/wasmJsMain/resources/fallback.js"
+CSS="$ROOT/webui/src/wasmJsMain/resources/styles.css"
+README="$ROOT/README.md"
+
+fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+pass() { printf 'PASS: %s\n' "$1"; }
+has() { grep -Fq "$2" "$1" || fail "$3"; }
+
+has "$HTML" 'api.enableEdgeToEdge(true)' "KernelSU edge-to-edge call"
+has "$HTML" 'api.enableInsets(true)' "APatch insets call"
+has "$APP" 'window.ksu || window.apatch || window.fpatch' "Compose manager bridge discovery"
+has "$APP" 'api.exec(resolvedCommand, "window." + callbackName)' "Compose root shell callback path"
+has "$APP" 'WEBUI_VERSION = "v1.5.0"' "Compose UI version"
+has "$FALLBACK" 'window.ksu || window.apatch || window.fpatch' "fallback manager bridge discovery"
+has "$FALLBACK" 'api.exec(command, "window." + callbackName)' "fallback root shell callback path"
+has "$FALLBACK" 'FALLBACK_VERSION = "v1.5.0"' "fallback UI version"
+has "$FALLBACK" 'unhandledrejection' "WASM promise failure fallback"
+has "$FALLBACK" 'WebAssembly' "WASM runtime fallback"
+has "$HTML" 'fallback.js' "HTML fallback script"
+has "$CSS" 'env(safe-area-inset-top' "fallback top safe area"
+has "$CSS" 'env(safe-area-inset-bottom' "fallback bottom safe area"
+has "$README" 'Magisk' "manager compatibility documentation"
+has "$README" '不提供本模块所需的统一 WebUI Bridge' "Magisk UI limitation documented"
+
+pass "KernelSU/APatch/Fallback bridge and safe-area checks"
