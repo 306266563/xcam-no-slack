@@ -11,7 +11,19 @@ if [ ! -x "$WEBUI/gradlew" ]; then
 fi
 
 cd "$WEBUI"
-./gradlew --no-daemon wasmJsBrowserDistribution
+_attempt=1
+while :; do
+	if ./gradlew --no-daemon wasmJsBrowserDistribution; then
+		break
+	fi
+	if [ "$_attempt" -ge 3 ]; then
+		echo "Miuix WebUI build failed after 3 attempts"
+		exit 1
+	fi
+	echo "Gradle dependency request failed; retrying ($_attempt/3)"
+	sleep $((_attempt * 20))
+	_attempt=$((_attempt + 1))
+done
 
 [ -s "$DIST/index.html" ] || { echo "Miuix WebUI index.html missing: $DIST"; exit 1; }
 [ -s "$DIST/xcam-webui.js" ] || { echo "Miuix WebUI JavaScript bundle missing: $DIST"; exit 1; }
