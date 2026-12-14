@@ -1,0 +1,68 @@
+#!/bin/sh
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+
+MODDIR="$TMP/module"
+mkdir -p "$MODDIR/config" "$MODDIR/run" "$TMP/bin"
+cp "$ROOT/system/bin/xcam_common.sh" "$TMP/xcam_common.sh"
+XC_STAGE=test
+XC_LOG="$TMP/test.log"
+export MODDIR XC_STAGE XC_LOG
+
+cat > "$MODDIR/config/xcam.conf" <<'EOF'
+DEBUG=false
+DEFAULT_ONLY=from-default
+EOF
+
+cat > "$MODDIR/run/applied.conf" <<'EOF'
+# user comment
+DEBUG=true
+DEBUG_EXTRA=keep
+OTHER=old
+DEBUG=false
+EOF
+
+. "$TMP/xcam_common.sh"
+xc_conf_init
+
+fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+pass() { printf 'PASS: %s\n' "$1"; }
+
+[ "$(xc_conf DEFAULT_ONLY)" = "from-default" ] || fail "default config read"
+[ "$(xc_conf DEBUG)" = "false" ] || fail "last existing value read"
+[ "$(xc_conf DEBUG_EXTRA)" = "keep" ] || fail "prefix-collision read"
+[ "$(xc_conf OTHER)" = "old" ] || fail "runtime override read"
+
+xc_conf_set DEBUG true || fail "update existing setting"
+[ "$(xc_conf DEBUG)" = "true" ] || fail "readback after update"
+[ "$(grep -c '^DEBUG=' "$XC_CONF_APPLIED")" -eq 1 ] || fail "duplicate key removal"
+grep -q '^DEBUG_EXTRA=keep$' "$XC_CONF_APPLIED" || fail "preserve prefix-related key"
+grep -q '^# user comment$' "$XC_CONF_APPLIED" || fail "preserve user comment"
+
+xc_conf_set OTHER 'value=with=equals' || fail "write value containing equals"
+[ "$(xc_conf OTHER)" = 'value=with=equals' ] || fail "read value containing equals"
+
+if xc_conf_set 'BAD.KEY' value; then fail "reject invalid key"; fi
+if xc_conf_set 'BAD=KEY' value; then fail "reject equals in key"; fi
+
+_lf="$(printf '\nX')"
+_lf="${_lf%X}"
+_cr="$(printf '\r')"
+if xc_conf_set NEWLINE "before${_lf}after"; then fail "reject newline value"; fi
+if xc_conf_set CARRIAGE "before${_cr}after"; then fail "reject carriage return value"; fi
+
+(xc_conf_set RACE_A one) &
+_pid_a=$!
+(xc_conf_set RACE_B two) &
+_pid_b=$!
+wait "$_pid_a" || fail "first concurrent write"
+wait "$_pid_b" || fail "second concurrent write"
+[ "$(xc_conf RACE_A)" = "one" ] || fail "first concurrent value persisted"
+[ "$(xc_conf RACE_B)" = "two" ] || fail "second concurrent value persisted"
+[ ! -e "${XC_CONF_APPLIED}.lock" ] || fail "writer lock cleaned up"
+[ -z "$(find "$MODDIR/run" -name 'applied.conf.tmp.*' -print -quit)" ] || fail "temporary file cleaned up"
+
+pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and concurrency"
