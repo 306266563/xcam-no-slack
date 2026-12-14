@@ -54,6 +54,7 @@ check sm8550 qcom-8gen2 flagship
 check sm8650 qcom-8gen3 flagship
 check sm8750 qcom-8elite flagship
 check sm8850 qcom-8elite-gen5 flagship
+check SM8850 qcom-8elite-gen5 flagship
 check sm8950 qcom-8elite-gen6 flagship
 check mt6989 mtk-d9300 flagship
 check mt6985 mtk-d9200 flagship
@@ -64,8 +65,10 @@ check msm8996 qcom-820 midrange
 
 XCAM_TEST_PLATFORM=""
 XCAM_TEST_MANUFACTURER="MediaTek"
-export XCAM_TEST_PLATFORM XCAM_TEST_MANUFACTURER
-[ "$(xc_platform)" = "mtk" ] || fail "MediaTek manufacturer fallback"
+XCAM_TEST_SOC_MODEL="MT6985"
+export XCAM_TEST_PLATFORM XCAM_TEST_MANUFACTURER XCAM_TEST_SOC_MODEL
+[ "$(xc_platform)" = "mtk" ] || fail "mixed-case MediaTek manufacturer fallback"
+[ "$(xc_soc_series)" = "mtk-d9200" ] || fail "SoC model fallback when board platform is empty"
 
 XCAM_TEST_MANUFACTURER=""
 XCAM_TEST_PLATFORM="unknown-chip"
