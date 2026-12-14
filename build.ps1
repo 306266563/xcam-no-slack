@@ -40,6 +40,7 @@ $WebRoot = Join-Path $Root 'webroot'
 if (Test-Path $WebRoot) { Remove-Item $WebRoot -Recurse -Force }
 New-Item -ItemType Directory -Path $WebRoot -Force | Out-Null
 Copy-Item (Join-Path $WebUiDist '*') $WebRoot -Recurse -Force
+Get-ChildItem $WebRoot -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue | Remove-Item -Force
 
 # 只保留最新的包，避免 dist 里堆积多个 zip 让人选错
 Get-ChildItem $DistDir -File -Filter '*.zip' -ErrorAction SilentlyContinue |
