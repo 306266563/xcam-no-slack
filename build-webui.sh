@@ -30,5 +30,6 @@ done
 rm -rf "$WEBROOT"
 mkdir -p "$WEBROOT"
 cp -a "$DIST/." "$WEBROOT/"
+find "$WEBROOT" -type f -name '*.map' -delete
 
 echo "Miuix WebUI built: $WEBROOT"
