@@ -60,6 +60,7 @@ if xc_conf_set NEWLINE "before${_lf}after"; then fail "reject newline value"; fi
 if xc_conf_set CARRIAGE "before${_cr}after"; then fail "reject carriage return value"; fi
 
 _pids=""
+: > "$XC_CONF_APPLIED.trace"
 for _n in 1 2 3 4 5 6; do
 	(xc_conf_set "RACE_$_n" "value-$_n") &
 	_pids="$_pids $!"
@@ -68,6 +69,7 @@ for _pid in $_pids; do
 	if ! wait "$_pid"; then
 		printf 'LOCK: %s\n' "$(cat "$XC_CONF_APPLIED.lock/pid" 2>/dev/null || printf none)" >&2
 		cat "$XC_CONF_APPLIED" >&2 || true
+		cat "$XC_CONF_APPLIED.trace" >&2 || true
 		fail "concurrent configuration write (pid=$_pid)"
 	fi
 done
