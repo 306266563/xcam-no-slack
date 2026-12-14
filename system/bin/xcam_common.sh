@@ -90,6 +90,16 @@ xc_conf_key_exists() {
 	awk -v k="$_cf_key" 'index($0, k "=") == 1 { found = 1; exit } END { exit !found }' "$_cf_file" 2>/dev/null
 }
 
+xc_conf_seed() {
+	_key="${1:-}"
+	_val="${2:-}"
+	xc_conf_key_valid "$_key" || return 1
+	if xc_conf_key_exists "$XC_CONF_APPLIED" "$_key"; then
+		return 0
+	fi
+	xc_conf_set "$_key" "$_val"
+}
+
 xc_conf() {
 	_key="${1:-}"
 	_def="${2:-}"
