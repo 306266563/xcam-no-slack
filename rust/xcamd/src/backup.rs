@@ -548,7 +548,7 @@ mod tests {
         fs::create_dir_all(set_dir.join(MIRROR_DIR)).unwrap();
         fs::write(
             set_dir.join(INDEX_NAME),
-            "VERSION=2\\nh  C:/Windows/System32/drivers/etc/hosts\\n",
+            "VERSION=2\nh  C:/Windows/System32/drivers/etc/hosts\n",
         )
         .unwrap();
 
@@ -566,17 +566,17 @@ mod tests {
         let target_dir = root.join("vendor/etc/camera");
         fs::create_dir_all(&target_dir).unwrap();
         let target = target_dir.join("camxoverridesettings.txt");
-        fs::write(&target, "MODIFIED_BY_MODULE=1\\n").unwrap();
+        fs::write(&target, "MODIFIED_BY_MODULE=1\n").unwrap();
 
         let set_dir = root.join("run/backup/20260101-120000");
         let mirror_root = set_dir.join(MIRROR_DIR);
         let original_path = target.to_string_lossy().into_owned();
         let backup_file = mirror_path(&mirror_root, &original_path);
         fs::create_dir_all(backup_file.parent().unwrap()).unwrap();
-        fs::write(&backup_file, "ORIGINAL=1\\n").unwrap();
+        fs::write(&backup_file, "ORIGINAL=1\n").unwrap();
         fs::write(
             set_dir.join(INDEX_NAME),
-            format!("VERSION=2\\nh  {original_path}\\n"),
+            format!("VERSION=2\nh  {original_path}\n"),
         )
         .unwrap();
 
@@ -587,7 +587,7 @@ mod tests {
         let results = restore(&loaded, false).expect("restore backup");
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].outcome, RestoreOutcome::Restored);
-        assert_eq!(fs::read_to_string(&target).unwrap(), "ORIGINAL=1\\n");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "ORIGINAL=1\n");
 
         let before_restore = mirror_path(
             &set_dir.join("pre-restore"),
@@ -595,7 +595,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(before_restore).unwrap(),
-            "MODIFIED_BY_MODULE=1\\n",
+            "MODIFIED_BY_MODULE=1\n",
             "restore 前的目标内容必须另存，保持二次回滚能力"
         );
     }
