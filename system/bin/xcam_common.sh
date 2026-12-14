@@ -117,11 +117,12 @@ xc_conf_set() {
 	_key="${1:-}"
 	_val="${2:-}"
 	xc_conf_key_valid "$_key" || return 1
+	_xc_lf="$(printf '\nX')"
+	_xc_lf="${_xc_lf%X}"
+	_xc_cr="$(printf '\r')"
 	case "$_val" in
-		*'
-'*|*''*) return 1 ;;
+		*"$_xc_lf"*|*"$_xc_cr"*) return 1 ;;
 	esac
-
 	_dir="$(dirname "$XC_CONF_APPLIED")"
 	mkdir -p "$_dir" 2>/dev/null || return 1
 	_lock="${XC_CONF_APPLIED}.lock"
@@ -149,29 +150,20 @@ xc_conf_set() {
 
 	_tmp="${XC_CONF_APPLIED}.tmp.$$"
 	if [ -f "$XC_CONF_APPLIED" ]; then
-		awk -v k="$_key" -v v="$_val" '
+		awk -v k="$_key" '
 			BEGIN { prefix = k "=" }
-			index($0, prefix) == 1 {
-				if (!seen) print prefix v
-				seen = 1
-				next
-			}
-			{ print }
-			END { if (!seen) print prefix v }
+			index($0, prefix) != 1 { print }
 		' "$XC_CONF_APPLIED" > "$_tmp" 2>/dev/null || {
 			rm -f "$_tmp" 2>/dev/null
 			xc_conf_unlock "$_lock"
 			return 1
 		}
-	else
-		printf '%s=%s
-' "$_key" "$_val" > "$_tmp" 2>/dev/null || {
-			rm -f "$_tmp" 2>/dev/null
-			xc_conf_unlock "$_lock"
-			return 1
-		}
 	fi
-
+	printf '%s=%s\n' "$_key" "$_val" >> "$_tmp" 2>/dev/null || {
+		rm -f "$_tmp" 2>/dev/null
+		xc_conf_unlock "$_lock"
+		return 1
+	}
 	chmod 0644 "$_tmp" 2>/dev/null || true
 	mv -f "$_tmp" "$XC_CONF_APPLIED" 2>/dev/null || {
 		rm -f "$_tmp" 2>/dev/null
