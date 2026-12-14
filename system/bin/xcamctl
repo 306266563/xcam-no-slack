@@ -1585,8 +1585,15 @@ xc_cmd_diag() {
 xc_cmd_set() {
 	_k="$1"; _v="$2"
 	[ -z "$_k" ] && { xc_err "用法: xcamctl set KEY VALUE"; return 1; }
-	xc_conf_set "$_k" "$_v"
-	xc_info "已写入运行时配置: $_k=$_v"
+	if ! xc_conf_set "$_k" "$_v"; then
+		xc_err "无法写入运行时配置: $_k。请检查模块目录、run/applied.conf 权限和剩余空间。"
+		return 1
+	fi
+	if [ "$(xc_conf "$_k" '')" != "$_v" ]; then
+		xc_err "配置写入后校验不一致: $_k"
+		return 1
+	fi
+	printf '已写入运行时配置: %s=%s\n' "$_k" "$_v"
 }
 
 # 相机 App 实证键名检查（只读）。清单来自徕卡相机 APK 里提取的真实字面量（见 KEYS.md）。

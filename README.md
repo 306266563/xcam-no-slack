@@ -13,9 +13,13 @@
 
 ## WebUI
 
-The WebView root follows the official Miuix Compose web example's touch contract: `#composeApp` uses `touch-action: none`, allowing Compose pointer input to own the gesture stream. Each page keeps an independent scroll state. The home page uses a single vertically scrolling column, while modules, repository and settings use dedicated lazy lists.
+The primary interface uses the official Miuix Compose components, including its shared glass backdrop layer. The manager is asked to enable edge-to-edge display when its WebUI bridge exposes that API.
 
-The overview layout follows the structure visible in LSPosed Manager's `fragment_home.xml` and `HomeFragment.updateStates`: a compact primary status card, conditional warning card, device-information card, then grouped management entries. The app navigation follows the four destinations shown in LSPosed's `navigation_menu.xml`. The original views have been adapted to Miuix components rather than copied as Android layouts.
+A lightweight HTML/JavaScript fallback is bundled for WebViews that cannot start the Kotlin/Wasm runtime. KernelSU and APatch expose the compatible WebUI bridge; FPatch/FolkPatch work when their WebView exposes the same `window.ksu.exec(command, callback)` API. Other managers require an equivalent WebUI host and root-shell bridge.
+
+The overview follows LSPosed Manager's home-page structure: a primary status panel, conditional warning panel, device-information card and grouped management entries.
+
+Install the complete module ZIP when updating. Replacing only `webroot` does not update `module.prop`, `system/bin/xcamweb`, `system/bin/xcamctl`, or the configuration writer. Mixing front-end and back-end versions can cause stale status and failed settings writes.
 
 
 ## 一、模块做什么

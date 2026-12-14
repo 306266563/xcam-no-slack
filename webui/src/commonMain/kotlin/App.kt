@@ -1,10 +1,13 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -26,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -43,12 +50,14 @@ import kotlin.JsFun
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -58,13 +67,13 @@ import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MODULE_DIR = "/data/adb/modules/xcam_no_slack"
+private const val WEBUI_VERSION = "v1.4.8"
 
 private enum class Page(val title: String) {
     Overview("概览"),
@@ -90,11 +99,20 @@ private data class Feature(
 
 @JsFun(
     """(command, onSuccess, onFailure) => {
-        const api = window.ksu;
+        const api = window.ksu || window.apatch || window.fpatch;
         if (!api || typeof api.exec !== "function") {
-            onFailure("FPatch WebView 接口 window.ksu.exec 不可用");
+            onFailure("当前管理器未提供兼容的 Root Shell WebUI API");
             return;
         }
+        let resolvedCommand = command;
+        try {
+            if (typeof api.moduleInfo === "function") {
+                const info = JSON.parse(api.moduleInfo());
+                if (info && typeof info.moduleDir === "string" && info.moduleDir.startsWith("/data/adb/")) {
+                    resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
+                }
+            }
+        } catch (_) { }
         window.__xcamExecSequence = (window.__xcamExecSequence || 0) + 1;
         const callbackName = "__xcam_exec_" + window.__xcamExecSequence;
         let finished = false;
@@ -109,14 +127,15 @@ private data class Feature(
             finished = true;
             window.clearTimeout(timer);
             delete window[callbackName];
-            if (Number(code) === 0) {
-                onSuccess(String(stdout || ""));
+            const output = String(stdout || "");
+            if (Number(code) === 0 || /^\s*\{[\s\S]*\}\s*$/.test(output)) {
+                onSuccess(output);
             } else {
-                onFailure(String(stderr || stdout || ("Shell 退出码：" + code)));
+                onFailure(String(stderr || output || ("Shell 退出码：" + code)));
             }
         };
         try {
-            api.exec(command, "window." + callbackName);
+            api.exec(resolvedCommand, "window." + callbackName);
         } catch (error) {
             if (finished) return;
             finished = true;
@@ -126,6 +145,9 @@ private data class Feature(
         }
     }""",
 )
+@JsFun("() => { window.__xcamComposeReady = true; }")
+private external fun markComposeReady()
+
 private external fun executeRootCommand(
     command: String,
     onSuccess: (String) -> Unit,
@@ -207,6 +229,7 @@ private fun actionOutput(response: JsonObject): String =
 
 @Composable
 fun XCamApp() {
+    val backdrop = rememberLayerBackdrop()
     val overviewScrollState = rememberScrollState()
     val modulesListState = rememberLazyListState()
     val repositoryListState = rememberLazyListState()
@@ -276,8 +299,8 @@ fun XCamApp() {
                 if (!actionSucceeded(response)) {
                     isBusy = false
                     errorMessage = actionOutput(response)
-                    output = errorMessage
-                    reload()
+                    output = ""
+                    isBusy = false
                     return@request
                 }
                 if (apply) {
@@ -289,13 +312,12 @@ fun XCamApp() {
                             isBusy = false
                             output = actionOutput(applied)
                             errorMessage = if (actionSucceeded(applied)) "" else output
-                            reload()
+                            if (actionSucceeded(applied)) reload()
                         },
                         onFailure = { error ->
                             isBusy = false
                             errorMessage = error
-                            output = error
-                            reload()
+                            output = ""
                         },
                     )
                 } else {
@@ -307,7 +329,7 @@ fun XCamApp() {
             onFailure = { error ->
                 isBusy = false
                 errorMessage = error
-                output = error
+                output = ""
             },
         )
     }
@@ -327,6 +349,7 @@ fun XCamApp() {
     }
 
     LaunchedEffect(Unit) {
+        markComposeReady()
         reload()
     }
 
@@ -362,17 +385,15 @@ fun XCamApp() {
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             GlassTopAppBar(
-                title = page.title,
-                largeTitle = page.title,
+                title = if (page == Page.Overview) "Wake up the camera" else page.title,
+                largeTitle = if (page == Page.Overview) "Wake up the camera" else page.title,
                 subtitle = subtitle,
                 isContentScrolled = currentContentScrolled,
                 expandable = true,
                 scrollBehavior = scrollBehavior,
-                backdrop = null,
-                bandBrush = Brush.verticalGradient(
-                    listOf(MiuixTheme.colorScheme.surface, MiuixTheme.colorScheme.surface),
-                ),
-                defaultWindowInsetsPadding = false,
+                backdrop = backdrop,
+                bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
+                defaultWindowInsetsPadding = true,
             )
         },
         bottomBar = {
@@ -387,7 +408,7 @@ fun XCamApp() {
                         else -> Page.Overview
                     }
                 },
-                backdrop = null,
+                backdrop = backdrop,
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 defaultWindowInsetsPadding = true,
             )
@@ -396,6 +417,7 @@ fun XCamApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
                 .padding(innerPadding),
         ) {
@@ -420,6 +442,7 @@ fun XCamApp() {
                     isBusy = isBusy,
                     listState = modulesListState,
                     scrollModifier = pageScrollModifier,
+                    backdrop = backdrop,
                     onProfileChange = { selectedProfile = it },
                     onAction = ::performAction,
                     onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
@@ -446,6 +469,7 @@ fun XCamApp() {
                     snapshot = snapshot,
                     listState = settingsListState,
                     scrollModifier = pageScrollModifier,
+                    backdrop = backdrop,
                     onToggle = { key, value -> saveSetting(key, value.toString()) },
                     onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
                     onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
@@ -519,7 +543,9 @@ private fun OverviewPage(
                 val statusColor = if (enabled) Color(0xFF236B43) else Color(0xFF686868)
                 val statusFill = if (enabled) Color(0xFFDDF7E5) else Color(0xFFECEDEF)
                 val profile = snapshot.status.string("profile").ifBlank { "未应用" }
-                val versionLine = "${snapshot.status.string("version")} (${snapshot.status.string("versionCode", "0")}) · $profile"
+                val installedVersion = snapshot.status.string("version")
+                val versionCode = snapshot.status.string("versionCode", "0")
+                val versionLine = "$installedVersion ($versionCode)"
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -530,31 +556,85 @@ private fun OverviewPage(
                         contentColor = statusColor,
                     ),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 112.dp),
                     ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.AuthenticityCheck.toImageVector(),
-                            contentDescription = null,
-                            tint = statusColor,
-                            modifier = Modifier.size(24.dp),
-                        )
                         Column(
-                            modifier = Modifier.padding(start = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.align(Alignment.CenterStart),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = if (enabled) "已启用" else "已停用",
-                                fontSize = 16.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = statusColor,
                             )
                             Text(
                                 text = versionLine,
+                                fontSize = 15.sp,
+                                color = statusColor,
+                            )
+                            Text(
+                                text = "当前档位  $profile",
                                 fontSize = 14.sp,
                                 color = statusColor,
+                            )
+                        }
+                        Canvas(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(x = 24.dp)
+                                .size(116.dp),
+                        ) {
+                            val unit = size.minDimension / 100f
+                            val checkColor = statusColor.copy(alpha = 0.55f)
+                            drawCircle(
+                                color = checkColor,
+                                radius = 42f * unit,
+                                center = Offset(size.width / 2f, size.height / 2f),
+                                style = Stroke(width = 7f * unit),
+                            )
+                            val checkPath = Path().apply {
+                                moveTo(27f * unit, 51f * unit)
+                                lineTo(43f * unit, 66f * unit)
+                                lineTo(74f * unit, 34f * unit)
+                            }
+                            drawPath(
+                                path = checkPath,
+                                color = checkColor,
+                                style = Stroke(
+                                    width = 8f * unit,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                if (installedVersion != WEBUI_VERSION) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(16.dp),
+                        colors = CardDefaults.defaultColors(
+                            color = Color(0xFFFFE8E5),
+                            contentColor = Color(0xFF8B302A),
+                        ),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "模块文件版本不一致",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF8B302A),
+                            )
+                            Text(
+                                text = "当前 WebUI $WEBUI_VERSION，模块后端 $installedVersion。请安装完整 ZIP，不要只替换 webroot。",
+                                fontSize = 14.sp,
+                                color = Color(0xFF8B302A),
                             )
                         }
                     }
@@ -656,6 +736,7 @@ private fun ModulesPage(
     isBusy: Boolean,
     listState: LazyListState,
     scrollModifier: Modifier,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onProfileChange: (String) -> Unit,
     onAction: (String, List<String>, Boolean) -> Unit,
     onToggle: (String, Boolean) -> Unit,
@@ -679,7 +760,7 @@ private fun ModulesPage(
                         items = profiles.map { it.id },
                         selectedIndex = selectedIndex,
                         onSelectedIndexChange = { index -> profiles.getOrNull(index)?.let { onProfileChange(it.id) } },
-                        backdrop = null,
+                        backdrop = backdrop,
                         enabled = !isBusy,
                     )
                 } else {
@@ -849,6 +930,7 @@ private fun SettingsPage(
     snapshot: Snapshot?,
     listState: LazyListState,
     scrollModifier: Modifier,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     onToggle: (String, Boolean) -> Unit,
     onRiskChange: (String) -> Unit,
     onBackupChange: (String) -> Unit,
@@ -896,7 +978,7 @@ private fun SettingsPage(
                     items = riskItems,
                     selectedIndex = riskItems.indexOf(settings.string("RISK_LEVEL", "safe")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> riskItems.getOrNull(index)?.let(onRiskChange) },
-                    backdrop = null,
+                    backdrop = backdrop,
                 )
                 SwitchPreference(
                     title = "属性调整",
@@ -927,7 +1009,7 @@ private fun SettingsPage(
                     items = backupItems,
                     selectedIndex = backupItems.indexOf(settings.string("BACKUP_KEEP", "5")).coerceAtLeast(0),
                     onSelectedIndexChange = { index -> backupItems.getOrNull(index)?.let(onBackupChange) },
-                    backdrop = null,
+                    backdrop = backdrop,
                 )
             }
         }

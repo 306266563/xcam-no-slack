@@ -83,22 +83,32 @@ xc_conf() {
 }
 
 xc_conf_set() {
-	# xc_conf_set KEY VALUE —— 写 applied.conf
-	# 就地初始化路径，不调用外部函数：早期调过已删函数，返回 127 在 set -e 下中断安装且无提示。
 	[ -n "$XC_CONF_APPLIED" ] || XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
-	[ -d "$(dirname "$XC_CONF_APPLIED")" ] || mkdir -p "$(dirname "$XC_CONF_APPLIED")" 2>/dev/null
-
 	_key="$1"; _val="$2"
-	if grep -qE "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null; then
-		# 用临时文件重写：sed -i 在部分 toybox 上不可用
-		awk -v k="$_key" -v v="$_val" '
-			$0 ~ "^"k"=" { print k"="v; next } { print }
-		' "$XC_CONF_APPLIED" > "$XC_CONF_APPLIED.tmp" && mv "$XC_CONF_APPLIED.tmp" "$XC_CONF_APPLIED"
-	else
-		printf '%s=%s\n' "$_key" "$_val" >> "$XC_CONF_APPLIED"
-	fi
-}
+	_dir="$(dirname "$XC_CONF_APPLIED")"
+	mkdir -p "$_dir" 2>/dev/null || return 1
+	[ -f "$XC_CONF_APPLIED" ] || : > "$XC_CONF_APPLIED" 2>/dev/null || return 1
 
+	if grep -qE "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null; then
+		_tmp="${XC_CONF_APPLIED}.tmp.$$"
+		awk -v k="$_key" -v v="$_val" '
+			$0 ~ "^"k"=" { print k"="v; next }
+			{ print }
+		' "$XC_CONF_APPLIED" > "$_tmp" 2>/dev/null || {
+			rm -f "$_tmp"
+			return 1
+		}
+		mv -f "$_tmp" "$XC_CONF_APPLIED" 2>/dev/null || {
+			rm -f "$_tmp"
+			return 1
+		}
+	else
+		printf '%s=%s\n' "$_key" "$_val" >> "$XC_CONF_APPLIED" 2>/dev/null || return 1
+	fi
+
+	_readback="$(grep -E "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+	[ "$_readback" = "$_val" ]
+}
 # --- xc_conf_doc：往 applied.conf 顶部写说明（档位清单与用法）---
 # install / apply / xcamctl set 都会调用，配置重建时说明不丢。
 # 自愈：去掉重复说明块只留第一块。判定＝连续 # 行且含「# 相机不摆烂 —— 运行时配置」标记；

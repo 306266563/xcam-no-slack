@@ -415,47 +415,47 @@ ui_action() {
 			else
 				[ -n "$_ui_out" ] || _ui_out="设置写入失败"
 				ui_result false "$_ui_out"
-				return 1
+				return 0
 			fi
 			;;
 		apply)
 			_ui_profile="$1"
-			case "$_ui_profile" in ''|*/*|*..*|*[!A-Za-z0-9._-]*) ui_result false 'Profile 名称无效'; return 2 ;; esac
-			[ -f "$MODDIR/profiles/$_ui_profile/overrides.list" ] || { ui_result false 'Profile 不存在'; return 2; }
+			case "$_ui_profile" in ''|*/*|*..*|*[!A-Za-z0-9._-]*) ui_result false 'Profile 名称无效'; return 0 ;; esac
+			[ -f "$MODDIR/profiles/$_ui_profile/overrides.list" ] || { ui_result false 'Profile 不存在'; return 0; }
 			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" apply "$_ui_profile" 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		auto|rollback|enable|disable|check|diag)
 			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" "$_ui_action" 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		scan)
 			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" scan report 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		overlay)
 			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" overlay list 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		export-logs)
 			_ui_out="$(cmd_logs 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		selftest)
 			_ui_out="$(cmd_selftest 2>&1)"
 			_ui_rc=$?
 			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
-			return "$_ui_rc"
+			return 0
 			;;
 		*) ui_result false "不支持的操作：$_ui_action"; return 2 ;;
 	esac

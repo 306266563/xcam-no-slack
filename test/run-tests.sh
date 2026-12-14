@@ -84,19 +84,15 @@ grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/c
 grep -Fq 'expandable = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏支持 LSPosed 式大标题折叠" || bad "顶栏大标题折叠未启用"
 grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
 
-# The main scrolling tree must not continuously record a full-screen backdrop layer.
-if grep -Fq 'layerBackdrop(' "$SRC/webui/src/commonMain/kotlin/App.kt" || grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
-	bad "滚动内容仍在进行全屏 Backdrop 录制"
-else
-	ok "移除全屏 Backdrop 录制"
-fi
-grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "保留 Miuix Glass Dock 组件" || bad "Glass Dock 丢失"
-grep -Fq 'backdrop = null' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Glass Dock/菜单使用低开销静态材质" || bad "静态材质回退未配置"
-grep -Fq 'bandBrush = Brush.verticalGradient' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用纯色带避免纹理模糊" || bad "顶栏静态材质缺失"
+# The Miuix glass surfaces share a page backdrop source.
+grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复 Miuix Backdrop 图层" || bad "Backdrop 图层缺失"
+grep -Fq '.layerBackdrop(backdrop)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "页面提供玻璃采样源" || bad "Backdrop 采样源缺失"
+grep -Fq 'GlassTopAppBarDefaults.bandBrush' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复顶栏玻璃带材质" || bad "顶栏玻璃带缺失"
+grep -Fq 'backdrop = backdrop' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock 与菜单使用共享玻璃采样" || bad "玻璃采样未接入组件"
 
 # One root-shell call supplies startup state and the FPatch callback is a window property.
 grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
-grep -Fq 'api.exec(command, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
+grep -Fq 'api.exec(resolvedCommand, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
 grep -Fq 'top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix Glass 官方组件库依赖" || bad "Miuix Glass 依赖缺失"
 grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "浮动 Dock 使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
 grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
@@ -105,6 +101,13 @@ for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
 	[ -f "$SRC/webui/src/wasmJsMain/kotlin/webfont/$f" ] && ok "MiSans 字体模块: $f" || bad "缺少 MiSans 字体模块: $f"
 done
 grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "MiSans 字体源已配置" || bad "MiSans 字体源缺失"
+
+# KernelSU/APatch edge-to-edge and non-Wasm fallback.
+grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "启用管理器 Edge-to-Edge" || bad "Edge-to-Edge 调用缺失"
+grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
+[ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
+grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
+grep -Fq 'WEBUI_VERSION = "v1.4.8"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
 grep -Fq 'touch-action: none' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
@@ -117,6 +120,11 @@ done
 grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
 grep -Fq 'modifier = Modifier.size(24.dp)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式 24dp 状态图标" || bad "状态卡图标尺寸不匹配"
 grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
+
+grep -Fq 'window.ksu || window.apatch || window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
+grep -Fq 'resolvedCommand = command.split' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "动态读取管理器模块目录" || bad "模块目录动态解析缺失"
+grep -Fq '配置写入后校验不一致' "$SRC/system/bin/xcamctl" && ok "配置写入包含回读校验" || bad "配置回读校验缺失"
+grep -Fq '无法写入运行时配置' "$SRC/system/bin/xcamctl" && ok "配置写入失败提供原因" || bad "配置写入错误说明缺失"
 
 # Miuix WebAssembly 工程与 FPatch 桥接
 for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt webui/src/wasmJsMain/kotlin/webfont/FontFaceDecl.kt webui/src/wasmJsMain/kotlin/webfont/WebFetch.kt webui/src/wasmJsMain/kotlin/webfont/WebFontPreload.kt webui/src/wasmJsMain/kotlin/webfont/WebFontTheme.kt build-webui.sh normalize-text-files.sh; do
