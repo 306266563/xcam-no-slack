@@ -3,7 +3,7 @@
 
     var root = document.getElementById("fallbackApp");
     var composeRoot = document.getElementById("composeApp");
-    var FALLBACK_VERSION = "v1.4.8";
+    var FALLBACK_VERSION = "v1.5.0";
     var FALLBACK_DIR = "/data/adb/modules/xcam_no_slack";
     var api = window.ksu || window.apatch || window.fpatch || null;
     var state = null;
@@ -59,7 +59,7 @@
             if (completed) return;
             completed = true;
             delete window[callbackName];
-            callback(new Error("Root Shell 请求超时"), null);
+            callback(new Error("管理器 Root Shell 请求超时"), null);
         }, 18000);
         window[callbackName] = function (code, stdout, stderr) {
             if (completed) return;
