@@ -25,7 +25,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 head1 "1. Shell 语法检查"
-for f in customize.sh build-webui.sh normalize-text-files.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
+for f in customize.sh build-webui.sh normalize-text-files.sh service.sh system/bin/xcam_common.sh system/bin/xcam-conf-write system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
 	p="$SRC/$f"
 	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
 	if sh -n "$p" 2>"$TMP/syntax.err"; then
@@ -153,6 +153,7 @@ head1 "3. 配置解析与覆盖优先级"
 MOD="$TMP/mod"
 mkdir -p "$MOD/run" "$MOD/config" "$MOD/system/bin" "$MOD/profiles/test/profile-a"
 cp "$SRC/system/bin/xcam_common.sh" "$MOD/system/bin/"
+cp "$SRC/system/bin/xcam-conf-write" "$MOD/system/bin/"
 cp "$SRC/system/bin/xcam_apply.sh" "$MOD/system/bin/"
 cp "$SRC/config/xcam.conf" "$MOD/config/"
 
