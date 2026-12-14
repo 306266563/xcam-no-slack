@@ -97,6 +97,9 @@ private data class Feature(
     val summary: String,
 )
 
+@JsFun("() => { window.__xcamComposeReady = true; }")
+private external fun markComposeReady()
+
 @JsFun(
     """(command, onSuccess, onFailure) => {
         const api = window.ksu || window.apatch || window.fpatch;
@@ -145,15 +148,11 @@ private data class Feature(
         }
     }""",
 )
-@JsFun("() => { window.__xcamComposeReady = true; }")
-private external fun markComposeReady()
-
 private external fun executeRootCommand(
     command: String,
     onSuccess: (String) -> Unit,
     onFailure: (String) -> Unit,
 )
-
 private fun shellQuote(value: String): String =
     "'" + value.replace("'", "'\\''") + "'"
 
