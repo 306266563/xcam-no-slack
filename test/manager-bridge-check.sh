@@ -26,6 +26,6 @@ has "$HTML" 'fallback.js' "HTML fallback script"
 has "$CSS" 'env(safe-area-inset-top' "fallback top safe area"
 has "$CSS" 'env(safe-area-inset-bottom' "fallback bottom safe area"
 has "$README" 'Magisk' "manager compatibility documentation"
-has "$README" '不提供本模块所需的统一 WebUI Bridge' "Magisk UI limitation documented"
+has "$README" '当前模块没有 Magisk 专属 WebUI Root Shell Bridge' "Magisk UI limitation documented"
 
 pass "KernelSU/APatch/Fallback bridge and safe-area checks"
