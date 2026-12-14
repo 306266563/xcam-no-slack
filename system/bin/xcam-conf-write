@@ -40,23 +40,9 @@ cleanup() {
 }
 while ! mkdir "$lock" 2>/dev/null; do
 	owner="$(cat "$lock/pid" 2>/dev/null)"
-	case "$owner" in
-		''|*[!0-9]*)
-			;;
-		*)
-			if ! kill -0 "$owner" 2>/dev/null; then
-				current_owner="$(cat "$lock/pid" 2>/dev/null)"
-				if [ "$current_owner" = "$owner" ]; then
-					rm -f "$lock/pid" 2>/dev/null
-					rmdir "$lock" 2>/dev/null || true
-					continue
-				fi
-			fi
-			;;
-	esac
 	waited=$((waited + 1))
 	if [ "$waited" -ge 15 ]; then
-		printf '%s\n' "timed out waiting for configuration lock: $lock" >&2
+		printf '%s\n' "timed out waiting for configuration lock: $lock (owner: $owner)" >&2
 		exit 1
 	fi
 	sleep 1
@@ -71,12 +57,12 @@ if [ -f "$conf_file" ]; then
 	awk -v k="$key" '
 		BEGIN { prefix = k "=" }
 		index($0, prefix) != 1 { print }
-	' "$conf_file" > "$tmp" 2>/dev/null || exit 1
+	' "$conf_file" > "$tmp" 2>/dev/null || { printf '%s\n' "failed to create configuration temp file" >&2; exit 1; }
 fi
 
-printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || exit 1
+printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || { printf '%s\n' "failed to append configuration value" >&2; exit 1; }
 chmod 0644 "$tmp" 2>/dev/null || true
-mv -f "$tmp" "$conf_file" 2>/dev/null || exit 1
+mv -f "$tmp" "$conf_file" 2>/dev/null || { printf '%s\n' "failed to replace runtime configuration" >&2; exit 1; }
 
 readback="$(awk -v k="$key" '
 	index($0, k "=") == 1 {
@@ -85,4 +71,4 @@ readback="$(awk -v k="$key" '
 	}
 	END { if (found) printf "%s", value }
 ' "$conf_file" 2>/dev/null)"
-[ "$readback" = "$value" ]
+[ "$readback" = "$value" ] || { printf '%s\n' "configuration readback mismatch for $key" >&2; exit 1; }
