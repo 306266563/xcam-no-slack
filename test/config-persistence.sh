@@ -65,7 +65,11 @@ for _n in 1 2 3 4 5 6; do
 	_pids="$_pids $!"
 done
 for _pid in $_pids; do
-	wait "$_pid" || fail "concurrent configuration write"
+	if ! wait "$_pid"; then
+		printf 'LOCK: %s\n' "$(cat "$XC_CONF_APPLIED.lock/pid" 2>/dev/null || printf none)" >&2
+		cat "$XC_CONF_APPLIED" >&2 || true
+		fail "concurrent configuration write (pid=$_pid)"
+	fi
 done
 for _n in 1 2 3 4 5 6; do
 	[ "$(xc_conf "RACE_$_n")" = "value-$_n" ] || fail "concurrent value $_n persisted"
