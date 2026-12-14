@@ -103,11 +103,13 @@ done
 grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "MiSans 字体源已配置" || bad "MiSans 字体源缺失"
 
 # KernelSU/APatch edge-to-edge and non-Wasm fallback.
-grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "启用管理器 Edge-to-Edge" || bad "Edge-to-Edge 调用缺失"
+grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "KernelSU Edge-to-Edge 入口存在" || bad "KernelSU Edge-to-Edge 调用缺失"
+grep -Fq 'enableInsets(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "APatch Insets 入口存在" || bad "APatch Insets 调用缺失"
+grep -Fq 'FALLBACK_VERSION = "v1.5.0"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
 grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
 [ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
 grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
-grep -Fq 'WEBUI_VERSION = "v1.4.8"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
+grep -Fq 'WEBUI_VERSION = "v1.5.0"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
 awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
