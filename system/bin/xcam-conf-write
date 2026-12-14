@@ -38,9 +38,6 @@ cleanup() {
 	rm -f "$tmp" "$lock/pid" 2>/dev/null
 	rmdir "$lock" 2>/dev/null || true
 }
-trap cleanup 0
-trap 'exit 1' HUP INT TERM
-
 while ! mkdir "$lock" 2>/dev/null; do
 	owner="$(cat "$lock/pid" 2>/dev/null)"
 	case "$owner" in
@@ -66,7 +63,9 @@ while ! mkdir "$lock" 2>/dev/null; do
 done
 
 # This script runs as a separate process; its PID is the lock owner.
-printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || exit 1
+trap cleanup 0
+trap 'exit 1' HUP INT TERM
+printf '%s\n' "$" > "$lock/pid" 2>/dev/null || exit 1
 
 if [ -f "$conf_file" ]; then
 	awk -v k="$key" '
