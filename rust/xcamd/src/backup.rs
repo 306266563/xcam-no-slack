@@ -88,7 +88,7 @@ pub fn mirror_path(mirror_root: &Path, original: &str) -> PathBuf {
 ///
 /// ⚠ 刻意**不用 `std::path::Path::components()`** 做校验：
 ///   那个函数的行为随平台而变 —— 在 Windows 上 `/vendor/x` 会被解析成
-///   "盘符相对路径"，于是合法的 Android 路径被误判为非法（踩过这个坑）。
+///   "盘符相对路径"，于是合法的 Android 路径被误判为非法（避免不同平台解析器产生不同结果）。
 ///   这里按 `/` 手工切分，行为在任何平台上都一致。
 ///
 /// 拒绝清单（宁可误拒，也不放过可疑路径）：
