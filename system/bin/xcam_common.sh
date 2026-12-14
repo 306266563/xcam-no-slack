@@ -63,18 +63,42 @@ xc_conf_init() {
 	XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
 }
 
+xc_conf_key_valid() {
+	case "${1:-}" in
+		''|*[!A-Za-z0-9_]*) return 1 ;;
+		*) return 0 ;;
+	esac
+}
+
+xc_conf_read_file() {
+	_cf_file="$1"
+	_cf_key="$2"
+	[ -f "$_cf_file" ] || return 0
+	awk -v k="$_cf_key" '
+		index($0, k "=") == 1 {
+			value = substr($0, length(k) + 2)
+			found = 1
+		}
+		END { if (found) printf "%s", value }
+	' "$_cf_file" 2>/dev/null
+}
+
+xc_conf_key_exists() {
+	_cf_file="$1"
+	_cf_key="$2"
+	[ -f "$_cf_file" ] || return 1
+	awk -v k="$_cf_key" 'index($0, k "=") == 1 { found = 1; exit } END { exit !found }' "$_cf_file" 2>/dev/null
+}
+
 xc_conf() {
-	# xc_conf KEY [DEFAULT]
-	_key="$1"; _def="$2"
-	_val=""
-	if [ -f "$XC_CONF_APPLIED" ]; then
-		_val="$(grep -E "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
-	fi
-	if [ -z "$_val" ] && [ -f "$XC_CONF_DEFAULT" ]; then
-		_val="$(grep -E "^${_key}=" "$XC_CONF_DEFAULT" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+	_key="${1:-}"
+	_def="${2:-}"
+	xc_conf_key_valid "$_key" || { printf '%s' "$_def"; return 1; }
+	_val="$(xc_conf_read_file "$XC_CONF_APPLIED" "$_key")"
+	if [ -z "$_val" ]; then
+		_val="$(xc_conf_read_file "$XC_CONF_DEFAULT" "$_key")"
 	fi
 	[ -z "$_val" ] && _val="$_def"
-	# 归一化布尔
 	case "$_val" in
 		1|yes|YES|on|ON|true|TRUE) _val="true" ;;
 		0|no|NO|off|OFF|false|FALSE) _val="false" ;;
@@ -82,31 +106,80 @@ xc_conf() {
 	printf '%s' "$_val"
 }
 
+xc_conf_unlock() {
+	_xcu_lock="$1"
+	rm -f "$_xcu_lock/pid" 2>/dev/null
+	rmdir "$_xcu_lock" 2>/dev/null || rm -rf "$_xcu_lock" 2>/dev/null
+}
+
 xc_conf_set() {
 	[ -n "$XC_CONF_APPLIED" ] || XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
-	_key="$1"; _val="$2"
+	_key="${1:-}"
+	_val="${2:-}"
+	xc_conf_key_valid "$_key" || return 1
+	case "$_val" in
+		*'
+'*|*''*) return 1 ;;
+	esac
+
 	_dir="$(dirname "$XC_CONF_APPLIED")"
 	mkdir -p "$_dir" 2>/dev/null || return 1
-	[ -f "$XC_CONF_APPLIED" ] || : > "$XC_CONF_APPLIED" 2>/dev/null || return 1
+	_lock="${XC_CONF_APPLIED}.lock"
+	_wait=0
+	while ! mkdir "$_lock" 2>/dev/null; do
+		_owner="$(cat "$_lock/pid" 2>/dev/null)"
+		case "$_owner" in
+			''|*[!0-9]*) ;;
+			*)
+				if ! kill -0 "$_owner" 2>/dev/null; then
+					rm -rf "$_lock" 2>/dev/null
+					continue
+				fi
+				;;
+		esac
+		_wait=$((_wait + 1))
+		[ "$_wait" -lt 10 ] || return 1
+		sleep 1
+	done
+	printf '%s
+' "$$" > "$_lock/pid" 2>/dev/null || {
+		xc_conf_unlock "$_lock"
+		return 1
+	}
 
-	if grep -qE "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null; then
-		_tmp="${XC_CONF_APPLIED}.tmp.$$"
+	_tmp="${XC_CONF_APPLIED}.tmp.$$"
+	if [ -f "$XC_CONF_APPLIED" ]; then
 		awk -v k="$_key" -v v="$_val" '
-			$0 ~ "^"k"=" { print k"="v; next }
+			BEGIN { prefix = k "=" }
+			index($0, prefix) == 1 {
+				if (!seen) print prefix v
+				seen = 1
+				next
+			}
 			{ print }
+			END { if (!seen) print prefix v }
 		' "$XC_CONF_APPLIED" > "$_tmp" 2>/dev/null || {
-			rm -f "$_tmp"
-			return 1
-		}
-		mv -f "$_tmp" "$XC_CONF_APPLIED" 2>/dev/null || {
-			rm -f "$_tmp"
+			rm -f "$_tmp" 2>/dev/null
+			xc_conf_unlock "$_lock"
 			return 1
 		}
 	else
-		printf '%s=%s\n' "$_key" "$_val" >> "$XC_CONF_APPLIED" 2>/dev/null || return 1
+		printf '%s=%s
+' "$_key" "$_val" > "$_tmp" 2>/dev/null || {
+			rm -f "$_tmp" 2>/dev/null
+			xc_conf_unlock "$_lock"
+			return 1
+		}
 	fi
 
-	_readback="$(grep -E "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+	chmod 0644 "$_tmp" 2>/dev/null || true
+	mv -f "$_tmp" "$XC_CONF_APPLIED" 2>/dev/null || {
+		rm -f "$_tmp" 2>/dev/null
+		xc_conf_unlock "$_lock"
+		return 1
+	}
+	_readback="$(xc_conf_read_file "$XC_CONF_APPLIED" "$_key")"
+	xc_conf_unlock "$_lock"
 	[ "$_readback" = "$_val" ]
 }
 # --- xc_conf_doc：往 applied.conf 顶部写说明（档位清单与用法）---
@@ -314,12 +387,10 @@ xc_soc_series() {
 # 粗判机型世代（用于给 845 这类老机器更贴合的提示）
 # 输出：flagship | midrange | unknown
 xc_device_tier() {
-	case "$(getprop ro.board.platform 2>/dev/null)" in
-		sdm845|msm8998|sm8150|sm8250|sm8350|sm8450|sm8475|sm8550|sm8650|sm8750|sm8850|sm8950)
+	case "$(xc_soc_series)" in
+		qcom-845|qcom-835|qcom-855|qcom-870|qcom-888|qcom-8gen1|qcom-8gen2|qcom-8gen3|qcom-8elite|qcom-8elite-gen5|qcom-8elite-gen6|mtk-d9300|mtk-d9200|mtk-d9000|mtk-d8xxx)
 			printf 'flagship' ;;
-		mt6983|mt6985|mt6989|mt6895|mt6893)
-			printf 'flagship' ;;
-		sm7325|sm7350|mt6877|mt6789|mt6833|sdm7*)
+		qcom-820|qcom-7series|mtk-d6xxx)
 			printf 'midrange' ;;
 		*) printf 'unknown' ;;
 	esac
