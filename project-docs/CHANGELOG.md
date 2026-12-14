@@ -1,5 +1,14 @@
 # 更新日志
 
+## v1.5.0
+
+- 修复升级安装覆盖运行时配置的问题；迁移旧模块的运行状态、日志和备份。
+- 配置写入改为精确键匹配、去重、原子替换和并发写锁，并验证回读结果。
+- KernelSU 与 APatch 分别调用各自提供的 edge-to-edge / Insets 接口。
+- Shell 与 Rust 共用 SoC 世代语义，修复新平台设备档次识别遗漏。
+- CI 增加配置持久性、管理器 Bridge 和平台映射回归检查。
+- 生产包移除 JavaScript source map，保留 WASM 与运行资源。
+
 > **相机不摆烂** ｜ 模块 id `xcam_no_slack` ｜ Magisk · KernelSU · APatch
 >
 > 本文件记录每个版本改了什么、修了什么。
