@@ -32,8 +32,14 @@ $ZipPath = Join-Path $DistDir $ZipName
 $WebUiDir = Join-Path $Root 'webui'
 $WebUiGradle = Join-Path $WebUiDir 'gradlew.bat'
 if (-not (Test-Path $WebUiGradle)) { throw "找不到 Miuix WebUI Gradle Wrapper: $WebUiGradle" }
-& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution
-if ($LASTEXITCODE -ne 0) { throw "Miuix WebUI 编译失败" }
+$Attempt = 0
+do {
+	$Attempt++
+	& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution
+	if ($LASTEXITCODE -eq 0) { break }
+	if ($Attempt -ge 3) { throw "Miuix WebUI 编译连续失败 3 次" }
+	Start-Sleep -Seconds (20 * $Attempt)
+} while ($true)
 $WebUiDist = Join-Path $WebUiDir 'build/dist/wasmJs/productionExecutable'
 if (-not (Test-Path (Join-Path $WebUiDist 'index.html'))) { throw "WebUI 编译产物不完整: $WebUiDist" }
 $WebRoot = Join-Path $Root 'webroot'
