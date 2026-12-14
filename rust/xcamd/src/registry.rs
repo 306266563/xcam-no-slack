@@ -58,9 +58,8 @@ pub fn platform_of(platform_str: &str) -> Platform {
 
 /// SoC 世代标签，用于回退选档。
 ///
-/// ⚠ 顺序极其重要：字符串互相包含，必须把更具体的老平台写在前面的分支。
-///   曾经写错过一次 —— `sdm845` 被通配 `sdm*|msm*` 吃掉，判成了 qcom-8gen1。
-///   下面的测试 `soc_series_is_order_safe` 就是为这个 bug 设的回归测试。
+/// 精确平台必须排在通配分支之前，避免 `sdm845` 被 `sdm*|msm*` 归入错误世代。
+/// `soc_series_is_order_safe` 覆盖此匹配顺序。
 pub fn soc_series(platform_str: &str) -> &'static str {
     let p = platform_str.to_ascii_lowercase();
     let p = p.as_str();
@@ -293,7 +292,7 @@ pub const DEVICES: &[DeviceEntry] = &[
         //   /vendor/lib64/xagaov16a1_mipi_raw_tuning.so  -> 前摄 OV16A1
         //   /vendor/lib64/xagaov02b10_mipi_raw_tuning.so -> 景深 OV02B10
         //   /vendor/lib64/xagagc02m1_mipi_raw_tuning.so  -> 微距 GC02M1
-        // 原先两份注册表都写成 S5KHM6，是错的。
+        // 主摄型号按 vendor tuning 库名对应到 S5KHM2。
         sensor: "S5KHM2",
         note: "★第一梯队(xaga)。天玑8100走联发科Imagiq链（非CamX），dwp参数表闭源，画质不可从外部修改；模块在此机型只提供诊断留证",
     },
