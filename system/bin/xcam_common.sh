@@ -152,13 +152,19 @@ xc_conf_set() {
 		[ "$_wait" -lt 10 ] || return 1
 		sleep 1
 	done
-	printf '%s
-' "$$" > "$_lock/pid" 2>/dev/null || {
+	_writer_pid="$(sh -c 'printf "%s" "$PPID"' 2>/dev/null)"
+	case "$_writer_pid" in
+		''|*[!0-9]*)
+			xc_conf_unlock "$_lock"
+			return 1
+			;;
+	esac
+	printf '%s\n' "$_writer_pid" > "$_lock/pid" 2>/dev/null || {
 		xc_conf_unlock "$_lock"
 		return 1
 	}
 
-	_tmp="${XC_CONF_APPLIED}.tmp.$$"
+	_tmp="${XC_CONF_APPLIED}.tmp.$_writer_pid"
 	if [ -f "$XC_CONF_APPLIED" ]; then
 		awk -v k="$_key" '
 			BEGIN { prefix = k "=" }
