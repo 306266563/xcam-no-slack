@@ -110,8 +110,8 @@ grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "�
 grep -Fq 'WEBUI_VERSION = "v1.4.8"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
-awk '/^#composeApp[[:space:]]*\\{/ { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
-awk '/^#fallbackApp[[:space:]]*\\{/ { in_rule=1 } in_rule && /touch-action:[[:space:]]*pan-y/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "HTML 备用页保留原生纵向滚动" || bad "备用页纵向滚动配置错误"
+awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
+awk 'index($0, "#fallbackApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*pan-y/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "HTML 备用页保留原生纵向滚动" || bad "备用页纵向滚动配置错误"
 if grep -Fq 'min-height: 100dvh' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "Compose 容器存在动态视口高度覆盖"; else ok "Compose 容器使用 WebView 视口高度"; fi
 grep -Fq 'val overviewScrollState = rememberScrollState()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览页使用独立 ScrollState" || bad "概览页 ScrollState 缺失"
 for state in modulesListState repositoryListState diagnosticsListState settingsListState; do
