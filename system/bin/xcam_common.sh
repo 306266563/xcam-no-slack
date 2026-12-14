@@ -313,24 +313,21 @@ xc_oem() {
 # 输出 qcom|mtk|exynos|unknown。MTK 有些天玑的 ro.board.platform 为空或只给 "mtk"，
 # 要多探几个属性，否则正常天玑机会被判 unknown，MTK 专属处理全不触发。
 xc_platform() {
-	_p="$(getprop ro.board.platform 2>/dev/null)"
-	_h="$(getprop ro.hardware 2>/dev/null)"
-	# MTK 专属探测：这些属性只在联发科平台上有值
+	_p="$(getprop ro.board.platform 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_h="$(getprop ro.hardware 2>/dev/null | tr '[:upper:]' '[:lower:]')"
 	_mtk="$(getprop ro.vendor.mediatek.platform 2>/dev/null)$(getprop ro.mediatek.platform 2>/dev/null)"
-	_soc_m="$(getprop ro.soc.manufacturer 2>/dev/null)"
-	_soc_n="$(getprop ro.soc.model 2>/dev/null)"
+	_soc_m="$(getprop ro.soc.manufacturer 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_soc_n="$(getprop ro.soc.model 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_mtk="$(printf '%s' "$_mtk" | tr '[:upper:]' '[:lower:]')"
 
-	# 先看明确的联发科标记（比字符串猜前缀可靠）
 	case "$_mtk$_soc_m" in
-		*[Mm]ediatek*|*[Mm][Tt][Kk]*) printf 'mtk'; return 0 ;;
+		*mediatek*|*mtk*) printf 'mtk'; return 0 ;;
 	esac
 	case "$_soc_n" in
-		[Dd]imensity*|mt[0-9]*) printf 'mtk'; return 0 ;;
+		dimensity*|mt[0-9]*) printf 'mtk'; return 0 ;;
 	esac
 
 	case "$_p$_h" in
-		# 高通两代前缀都要认：sm*（sm8150…sm8750）、sdm*（sdm845/sdm710/sdm660/sdm636）。
-		# 只写 *sm* 会漏掉全部 sdm*（"sdm845" 不含 "sm" 子串），实测整机被判 unknown。
 		*sm*|*sdm*|*msm*|*qcom*|*kona*|*kalama*|*taro*|*cape*|*waipio*|*pineapple*|*sun*|*canoe*|*kaanapali*) printf 'qcom' ;;
 		*mt*|*mtk*|*mediatek*) printf 'mtk' ;;
 		*exynos*|*universal*) printf 'exynos' ;;
@@ -338,37 +335,33 @@ xc_platform() {
 	esac
 }
 
-# 输出 SoC 世代标签（sdm845 -> qcom-845 / sm8550 -> qcom-8gen2）。
-# 顺序敏感：字符串互相包含，更具体的老平台必须排在前面（sdm845 会被 *sm* 当成 8gen1）。
+# SoC 平台串归一化为统一世代标签。
 xc_soc_series() {
 	_p="$(getprop ro.board.platform 2>/dev/null)"
-	[ -z "$_p" ] && _p="$(getprop ro.hardware 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.hardware 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.vendor.mediatek.platform 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.mediatek.platform 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.soc.model 2>/dev/null)"
+	_p="$(printf '%s' "$_p" | tr '[:upper:]' '[:lower:]')"
 	case "$_p" in
-		# --- 骁龙 8 系新旧顺序：先精确的老平台 -------------------------
 		sdm845|sdm845p|sda845)      printf 'qcom-845' ;;
 		msm8998|msm8998p)           printf 'qcom-835' ;;
 		msm8996|msm8996pro)         printf 'qcom-820' ;;
-		# --- 2025+ 世代：平台串之外还有内部代号，两者都认 ---
-		# 实测 Xiaomi 15（dada）报 "sun" 而非 sm8750，只写 sm8750 会退化成字符串。
-		# 代号：sun=SM8750 / pineapple=SM8650 / kalama=SM8550 / taro,waipio=SM8450 /
-		#       cape=SM8475 / kona=SM8250 / lahaina=SM8350 / canoe,kaanapali=SM8850
-		sm8950|sm8950p|glyph)                  printf 'qcom-8elite-gen6' ;;
+		sm8950|sm8950p|glyph)       printf 'qcom-8elite-gen6' ;;
 		sm8850|sm8850p|sm8850_ac|canoe|kaanapali) printf 'qcom-8elite-gen5' ;;
 		sm8750|sm8750p|sun)         printf 'qcom-8elite' ;;
 		sm8650|sm8650p|pineapple)   printf 'qcom-8gen3' ;;
 		sm8550|sm8550p|kalama)      printf 'qcom-8gen2' ;;
 		sm8475|cape|sm8450|taro|waipio) printf 'qcom-8gen1' ;;
 		sm8350|sm8350p|lahaina)     printf 'qcom-888' ;;
-		sm8250|sm8250_ac|sm8250ab|kona)  printf 'qcom-870' ;;
+		sm8250|sm8250_ac|sm8250ab|kona) printf 'qcom-870' ;;
 		sm8150|sm8150p)             printf 'qcom-855' ;;
 		sm7325|sm7350)              printf 'qcom-7series' ;;
-		# --- 联发科 -----------------------------------------------------
 		mt6989)                     printf 'mtk-d9300' ;;
 		mt6985)                     printf 'mtk-d9200' ;;
 		mt6983)                     printf 'mtk-d9000' ;;
 		mt6895|mt6893|mt6877)       printf 'mtk-d8xxx' ;;
 		mt6789|mt6833)              printf 'mtk-d6xxx' ;;
-		# --- 兜底：按前缀粗判，别返回空 --------------------------------
 		sdm*|msm*)                  printf 'qcom-legacy' ;;
 		sm*)                        printf 'qcom-unknown' ;;
 		mt*)                        printf 'mtk-unknown' ;;
