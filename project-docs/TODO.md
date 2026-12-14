@@ -1,11 +1,31 @@
-# 待办与调研清单
+# 待办清单
 
-还没做的事，以及明确不再做的事。原 TODO-v1.0.2.txt / TODO-CAMERA2-TAGS.md 并入本文件。
+## v1.5.0 发布前
 
+- [ ] KernelSU 真机：WASM 主界面、HTML fallback、Root Shell 回调、Insets、导航栏和手势。
+- [ ] APatch 真机：`enableInsets`、安全区域与 Root Shell 回调。
+- [ ] Magisk：安装、覆盖升级、开机服务、操作按钮和 root CLI；明确不提供原生 WebUI Bridge。
+- [ ] FPatch/FolkPatch：按实际发布版本验证脚本和 Bridge。
+- [ ] 统一 Compose 与 SVG 的状态勾选图形，按 LSPosed 原版核对路径和尺寸。
+- [ ] 用真实设备日志补充设备代号、SoC、sensor、系统版本和相机 App 版本的适配记录。
+- [ ] 对各 profile 的拍照、夜景、录像、温控和线程项做 A/B 量化。
+- [ ] 真机验证升级/覆盖安装时的配置、profile、日志、备份迁移与回滚。
+- [ ] 保持 README、SUPPORTED、STATE 和 CHANGELOG 与当前代码及发布 ZIP 一致。
+
+## 后续维护原则
+
+1. 设备专属参数必须有本机配置、厂商资料或可复现的实测依据。
+2. 未知平台不猜测 SoC、sensor 或可调键，回退安全 profile。
+3. 新增机型时同步检查 Rust 注册表、Shell 注册表、profile 继承和测试 fixtures。
+4. 性能改动必须用同一设备、同一系统与相机版本做前后对照；不得把识别成功当作效果验证。
+5. 修改配置文件必须保留备份、原子替换、写后校验和可回滚路径。
+6. 管理器兼容声明分开记录模块脚本、Root Shell Bridge、Insets 和 WASM 能力。
 
 ---
 
-## v1.0.2 待办
+## 历史调查记录
+
+以下内容保留早期调研结论，供查证历史决策。若与当前代码、设备实测或 `project-docs/SUPPORTED.md` 冲突，以当前实现和可复现证据为准。
 
 （原文件 TODO-v1.0.2.txt，已并入本文件）
 
