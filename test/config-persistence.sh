@@ -6,8 +6,9 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 MODDIR="$TMP/module"
-mkdir -p "$MODDIR/config" "$MODDIR/run" "$TMP/bin"
+mkdir -p "$MODDIR/config" "$MODDIR/run" "$MODDIR/system/bin" "$TMP/bin"
 cp "$ROOT/system/bin/xcam_common.sh" "$TMP/xcam_common.sh"
+cp "$ROOT/system/bin/xcam-conf-write" "$MODDIR/system/bin/xcam-conf-write"
 XC_STAGE=test
 XC_LOG="$TMP/test.log"
 export MODDIR XC_STAGE XC_LOG
@@ -58,15 +59,18 @@ _cr="$(printf '\r')"
 if xc_conf_set NEWLINE "before${_lf}after"; then fail "reject newline value"; fi
 if xc_conf_set CARRIAGE "before${_cr}after"; then fail "reject carriage return value"; fi
 
-(xc_conf_set RACE_A one) &
-_pid_a=$!
-(xc_conf_set RACE_B two) &
-_pid_b=$!
-wait "$_pid_a" || fail "first concurrent write"
-wait "$_pid_b" || fail "second concurrent write"
-[ "$(xc_conf RACE_A)" = "one" ] || fail "first concurrent value persisted"
-[ "$(xc_conf RACE_B)" = "two" ] || fail "second concurrent value persisted"
+_pids=""
+for _n in 1 2 3 4 5 6; do
+	(xc_conf_set "RACE_$_n" "value-$_n") &
+	_pids="$_pids $!"
+done
+for _pid in $_pids; do
+	wait "$_pid" || fail "concurrent configuration write"
+done
+for _n in 1 2 3 4 5 6; do
+	[ "$(xc_conf "RACE_$_n")" = "value-$_n" ] || fail "concurrent value $_n persisted"
+done
 [ ! -e "${XC_CONF_APPLIED}.lock" ] || fail "writer lock cleaned up"
 [ -z "$(find "$MODDIR/run" -name 'applied.conf.tmp.*' -print -quit)" ] || fail "temporary file cleaned up"
 
-pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and concurrency"
+pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and six-writer concurrency"
