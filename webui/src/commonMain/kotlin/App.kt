@@ -73,7 +73,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MODULE_DIR = "/data/adb/modules/xcam_no_slack"
-private const val WEBUI_VERSION = "v1.4.8"
+private const val WEBUI_VERSION = "v1.5.0"
 
 private enum class Page(val title: String) {
     Overview("概览"),
@@ -123,7 +123,7 @@ private external fun markComposeReady()
             if (finished) return;
             finished = true;
             delete window[callbackName];
-            onFailure("模块命令执行超时。请检查 FPatch Root Shell 和模块安装状态。");
+            onFailure("模块命令执行超时。请检查管理器 Root Shell Bridge 和模块安装状态。");
         }, 15000);
         window[callbackName] = (code, stdout, stderr) => {
             if (finished) return;
@@ -670,7 +670,7 @@ private fun OverviewPage(
                 Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, insideMargin = PaddingValues(16.dp)) {
                     InfoItem("模块版本", snapshot.status.string("version"))
                     InfoItem("模块版本代码", snapshot.status.string("versionCode", "未知"))
-                    InfoItem("运行环境", "FPatch Root Shell")
+                    InfoItem("运行环境", "管理器 WebUI Bridge")
                     InfoItem("系统版本", "Android ${snapshot.status.string("android", "未知")}")
                     InfoItem("设备", snapshot.status.string("model", "未知"))
                     InfoItem("设备代号", snapshot.status.string("device", "未知"))
