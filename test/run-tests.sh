@@ -110,15 +110,15 @@ grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "�
 grep -Fq 'WEBUI_VERSION = "v1.4.8"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
-grep -Fq 'touch-action: none' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
-if grep -Fq 'touch-action: pan-y' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "浏览器仍可抢占纵向平移手势"; else ok "移除浏览器 pan-y 手势抢占"; fi
+awk '/^#composeApp[[:space:]]*\\{/ { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
+awk '/^#fallbackApp[[:space:]]*\\{/ { in_rule=1 } in_rule && /touch-action:[[:space:]]*pan-y/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "HTML 备用页保留原生纵向滚动" || bad "备用页纵向滚动配置错误"
 if grep -Fq 'min-height: 100dvh' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "Compose 容器存在动态视口高度覆盖"; else ok "Compose 容器使用 WebView 视口高度"; fi
 grep -Fq 'val overviewScrollState = rememberScrollState()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览页使用独立 ScrollState" || bad "概览页 ScrollState 缺失"
 for state in modulesListState repositoryListState diagnosticsListState settingsListState; do
 	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
 done
 grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
-grep -Fq 'modifier = Modifier.size(24.dp)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式 24dp 状态图标" || bad "状态卡图标尺寸不匹配"
+grep -Fq 'val unit = size.minDimension / 100f' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'drawCircle(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式大尺寸圆环勾选标记" || bad "状态卡圆环勾选标记缺失"
 grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
 
 grep -Fq 'window.ksu || window.apatch || window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
