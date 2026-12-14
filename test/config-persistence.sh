@@ -38,6 +38,10 @@ pass() { printf 'PASS: %s\n' "$1"; }
 
 xc_conf_set DEBUG true || fail "update existing setting"
 [ "$(xc_conf DEBUG)" = "true" ] || fail "readback after update"
+xc_conf_seed DEBUG false || fail "seed existing setting"
+[ "$(xc_conf DEBUG)" = "true" ] || fail "seed must preserve existing setting"
+xc_conf_seed ADDED_BY_UPGRADE default-value || fail "seed missing upgrade default"
+[ "$(xc_conf ADDED_BY_UPGRADE)" = "default-value" ] || fail "read seeded upgrade default"
 [ "$(grep -c '^DEBUG=' "$XC_CONF_APPLIED")" -eq 1 ] || fail "duplicate key removal"
 grep -q '^DEBUG_EXTRA=keep$' "$XC_CONF_APPLIED" || fail "preserve prefix-related key"
 grep -q '^# user comment$' "$XC_CONF_APPLIED" || fail "preserve user comment"
