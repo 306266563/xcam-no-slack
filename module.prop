@@ -1,6 +1,6 @@
 id=xcam_no_slack
 name=Wake up the camera
-version=v1.4.8
-versionCode=11408
+version=v1.5.0
+versionCode=11500
 author=SakuraTears,mouya
-description=Let the Xiaomi camera great again!
+description=Device-aware camera tuning, diagnostics, runtime settings, backup and rollback
