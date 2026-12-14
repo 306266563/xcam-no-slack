@@ -157,6 +157,7 @@ if ($bash) {
 		'customize.sh',
 		'service.sh',
 		'system/bin/xcam_common.sh',
+		'system/bin/xcam-conf-write',
 		'system/bin/xcam_apply.sh',
 		'system/bin/xcamctl',
 		'system/bin/xcam-iso'
@@ -207,7 +208,7 @@ try {
 		$extension = [System.IO.Path]::GetExtension($rel).ToLowerInvariant()
 		$leaf = [System.IO.Path]::GetFileName($rel).ToLowerInvariant()
 		$textExtensions = @('.sh', '.prop', '.conf', '.list', '.txt', '.json', '.xml', '.html', '.css', '.js', '.mjs', '.md', '.yml', '.yaml', '.toml', '.properties', '.kt', '.kts', '.gradle', '.map', '.svg')
-		$textNames = @('xcamctl', 'xcam-iso', 'xcamweb', 'xcam-overlay')
+		$textNames = @('xcamctl', 'xcam-iso', 'xcamweb', 'xcam-overlay', 'xcam-conf-write')
 		if (($textExtensions -contains $extension) -or ($textNames -contains $leaf)) {
 			$text = [System.Text.Encoding]::UTF8.GetString($bytes)
 			$text = $text -replace "`r`n", "`n"
