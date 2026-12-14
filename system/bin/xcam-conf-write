@@ -1,0 +1,89 @@
+#!/system/bin/sh
+# Serialize and atomically persist one runtime configuration key.
+set -u
+
+if [ "$#" -ne 3 ]; then
+	printf '%s\n' "usage: xcam-conf-write <file> <key> <value>" >&2
+	exit 2
+fi
+
+conf_file="$1"
+key="$2"
+value="$3"
+
+case "$key" in
+	''|*[!A-Za-z0-9_]*)
+		printf '%s\n' "invalid configuration key" >&2
+		exit 2
+		;;
+esac
+
+_lf="$(printf '\nX')"
+_lf="${_lf%X}"
+_cr="$(printf '\r')"
+case "$value" in
+	*"$_lf"*|*"$_cr"*)
+		printf '%s\n' "configuration values cannot contain line breaks" >&2
+		exit 2
+		;;
+esac
+
+dir="$(dirname "$conf_file")"
+mkdir -p "$dir" 2>/dev/null || exit 1
+lock="${conf_file}.lock"
+tmp="${conf_file}.tmp.$$"
+waited=0
+
+cleanup() {
+	rm -f "$tmp" "$lock/pid" 2>/dev/null
+	rmdir "$lock" 2>/dev/null || true
+}
+trap cleanup 0
+trap 'exit 1' HUP INT TERM
+
+while ! mkdir "$lock" 2>/dev/null; do
+	owner="$(cat "$lock/pid" 2>/dev/null)"
+	case "$owner" in
+		''|*[!0-9]*)
+			;;
+		*)
+			if ! kill -0 "$owner" 2>/dev/null; then
+				current_owner="$(cat "$lock/pid" 2>/dev/null)"
+				if [ "$current_owner" = "$owner" ]; then
+					rm -f "$lock/pid" 2>/dev/null
+					rmdir "$lock" 2>/dev/null || true
+					continue
+				fi
+			fi
+			;;
+	esac
+	waited=$((waited + 1))
+	if [ "$waited" -ge 15 ]; then
+		printf '%s\n' "timed out waiting for configuration lock: $lock" >&2
+		exit 1
+	fi
+	sleep 1
+done
+
+# This script runs as a separate process; its PID is the lock owner.
+printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || exit 1
+
+if [ -f "$conf_file" ]; then
+	awk -v k="$key" '
+		BEGIN { prefix = k "=" }
+		index($0, prefix) != 1 { print }
+	' "$conf_file" > "$tmp" 2>/dev/null || exit 1
+fi
+
+printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || exit 1
+chmod 0644 "$tmp" 2>/dev/null || true
+mv -f "$tmp" "$conf_file" 2>/dev/null || exit 1
+
+readback="$(awk -v k="$key" '
+	index($0, k "=") == 1 {
+		value = substr($0, length(k) + 2)
+		found = 1
+	}
+	END { if (found) printf "%s", value }
+' "$conf_file" 2>/dev/null)"
+[ "$readback" = "$value" ]
