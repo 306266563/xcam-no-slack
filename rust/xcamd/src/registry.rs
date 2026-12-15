@@ -616,6 +616,15 @@ mod tests {
     }
 
     #[test]
+    fn songyuan_is_registered_without_sensor_guessing() {
+        let entry = lookup_by_code("songyuan").expect("songyuan must be registered");
+        assert_eq!(entry.platform, "sm8850");
+        assert_eq!(entry.soc, "qcom-8elite-gen5");
+        assert_eq!(entry.sensor, "unknown");
+        assert!(entry.note.contains("0x9B"));
+    }
+
+    #[test]
     fn corot_resolves_to_mediatek_d9200() {
         let entry = lookup_by_code("corot").expect("corot must be registered");
         assert_eq!(entry.platform, "mt6985");
