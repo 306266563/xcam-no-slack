@@ -11,7 +11,8 @@ cp "$ROOT/system/bin/xcam_common.sh" "$TMP/xcam_common.sh"
 cp "$ROOT/system/bin/xcam-conf-write" "$MODDIR/system/bin/xcam-conf-write"
 XC_STAGE=test
 XC_LOG="$TMP/test.log"
-export MODDIR XC_STAGE XC_LOG
+XC_CONF_WRITE_TRACE=1
+export MODDIR XC_STAGE XC_LOG XC_CONF_WRITE_TRACE
 
 cat > "$MODDIR/config/xcam.conf" <<'EOF'
 DEBUG=false
