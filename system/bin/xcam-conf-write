@@ -1,11 +1,10 @@
 #!/system/bin/sh
-# Serialize and atomically persist one runtime configuration key.
 set -u
 
-if [ "$#" -ne 3 ]; then
+[ "$#" -eq 3 ] || {
 	printf '%s\n' "usage: xcam-conf-write <file> <key> <value>" >&2
 	exit 2
-fi
+}
 
 conf_file="$1"
 key="$2"
@@ -31,45 +30,65 @@ esac
 dir="$(dirname "$conf_file")"
 mkdir -p "$dir" 2>/dev/null || exit 1
 lock="${conf_file}.lock"
-tmp="${lock}/new.conf"
+tmp="${conf_file}.tmp.$$"
 waited=0
+locked=0
+
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
 	printf '%s %s %s\n' "$$" "$1" "$key" >> "${conf_file}.trace"
 }
-trace_write start
 
 cleanup() {
-	trace_write release
-	rm -f "$tmp" "$lock/pid" 2>/dev/null
-	rmdir "$lock" 2>/dev/null || true
+	[ "$locked" -eq 1 ] || return 0
+	owner="$(cat "$lock/pid" 2>/dev/null)"
+	if [ "$owner" = "$$" ]; then
+		rm -f "$tmp" "$lock/pid" 2>/dev/null
+		rmdir "$lock" 2>/dev/null || true
+	else
+		rm -f "$tmp" 2>/dev/null
+	fi
+	locked=0
 }
+
 while ! mkdir "$lock" 2>/dev/null; do
 	owner="$(cat "$lock/pid" 2>/dev/null)"
 	waited=$((waited + 1))
-	if [ "$waited" -ge 15 ]; then
-		printf '%s\n' "timed out waiting for configuration lock: $lock (owner: $owner)" >&2
+	if [ "$waited" -ge 30 ]; then
+		printf '%s\n' "timed out waiting for configuration lock: $lock (owner: ${owner:-unknown})" >&2
 		exit 1
 	fi
 	sleep 1
 done
 
-# This script runs as a separate process; its PID is the lock owner.
-trace_write acquire
+locked=1
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
-	printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || exit 1
+trace_write acquire
+printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || {
+	printf '%s\n' "failed to record configuration lock owner" >&2
+	exit 1
+}
 
 if [ -f "$conf_file" ]; then
 	awk -v k="$key" '
 		BEGIN { prefix = k "=" }
 		index($0, prefix) != 1 { print }
-	' "$conf_file" > "$tmp" 2>/dev/null || { printf '%s\n' "failed to create configuration temp file" >&2; exit 1; }
+	' "$conf_file" > "$tmp" 2>/dev/null || {
+		printf '%s\n' "failed to create configuration temp file: $tmp" >&2
+		exit 1
+	}
 fi
 
-printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || { printf '%s\n' "failed to append configuration value" >&2; exit 1; }
+printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || {
+	printf '%s\n' "failed to append configuration value: $tmp" >&2
+	exit 1
+}
 chmod 0644 "$tmp" 2>/dev/null || true
-mv -f "$tmp" "$conf_file" 2>/dev/null || { printf '%s\n' "failed to replace runtime configuration" >&2; exit 1; }
+if ! mv -f "$tmp" "$conf_file" 2>/dev/null; then
+	printf '%s\n' "failed to replace runtime configuration (temp_exists=$([ -f "$tmp" ] && printf yes || printf no), target_dir=$dir)" >&2
+	exit 1
+fi
 
 readback="$(awk -v k="$key" '
 	index($0, k "=") == 1 {
@@ -78,4 +97,9 @@ readback="$(awk -v k="$key" '
 	}
 	END { if (found) printf "%s", value }
 ' "$conf_file" 2>/dev/null)"
-[ "$readback" = "$value" ] || { printf '%s\n' "configuration readback mismatch for $key" >&2; exit 1; }
+[ "$readback" = "$value" ] || {
+	printf '%s\n' "configuration readback mismatch for $key" >&2
+	exit 1
+}
+trace_write committed
+exit 0
