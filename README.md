@@ -18,8 +18,6 @@
 - 提供相机配置扫描、冲突检查、日志导出、叠加层检查、传感器信息和 A/B 对照工具。
 - 在提供兼容 WebUI Root Shell Bridge 的管理器中显示 Miuix 界面；Kotlin/WASM 无法启动时使用 HTML/JavaScript 降级界面。
 
-模块不替换相机 HAL，不修改启动分区，不上传设备数据。默认风险等级为 `safe`，文件修改项不会在该等级下执行。
-
 ## 管理器支持
 
 | 管理器 | 安装与开机服务 | 图形界面 |
@@ -61,8 +59,6 @@ xcamctl sensor list
 2. 在 KernelSU、APatch 或 Magisk 中刷入。
 3. 重启设备。
 4. 在管理器操作按钮或 root 终端查看状态。
-
-更新时刷入完整 ZIP，不要只替换 `webroot`。升级安装会从旧模块目录迁移运行状态，并保留已有运行时配置、profile、日志和备份；只补充缺失的默认配置项，不覆盖用户已经保存的值。
 
 ## 常用命令
 
@@ -107,8 +103,6 @@ xcamctl rollback
 xcamctl disable
 ```
 
-模块包含备份、回滚与健康检查，但不能替代设备实测和独立备份。
-
 ## 构建与测试
 
 需要 JDK 21 和可用的 Gradle 依赖下载环境。Rust 测试另需 Rust stable 工具链。
@@ -121,7 +115,3 @@ sh test/platform-adapter-check.sh
 cargo test --manifest-path rust/xcamd/Cargo.toml
 sh build.sh
 ```
-
-构建产物位于 `dist/`。CI 检查 Shell 回归、配置持久性、管理器 Bridge、SoC 映射并构建完整 ZIP。
-
-CI 通过只代表自动化测试与构建环境中的结果。KernelSU、APatch、Magisk 和不同系统 WebView 的兼容性仍需对应管理器与设备上的实机验证。
