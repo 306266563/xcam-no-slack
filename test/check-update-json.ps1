@@ -76,12 +76,14 @@ if ($pCode -match '^\d+$') { Ok "versionCode 是纯数字" }
 else { Fail "versionCode 应为纯数字：$pCode" }
 
 # 与上一个 git tag 的 versionCode 比，必须更大（管理器靠它判断有新版）
+# 自己那一版的 tag 不算「上一个」——否则发完 tag 再打包，永远跟自己比相等
 $prevTags = @()
 try { $prevTags = & git -C $Root tag --list 2>$null } catch { $prevTags = @() }
 $maxPrev = 0
 foreach ($t in $prevTags) {
 	$t = "$t".Trim()
 	if (-not $t) { continue }
+	if ($t -eq $pVer) { continue }
 	try {
 		$tv = & git -C $Root show "${t}:module.prop" 2>$null
 		if ($tv) {
@@ -107,9 +109,8 @@ if ($m.Success) {
 	if ($tag -eq $pVer) { Ok "zipUrl 的 tag 与 version 一致 ($tag)" }
 	else { Fail "zipUrl 的 tag 不是当前版本：$tag（应为 $pVer）" }
 
-	# 包名与 build.ps1 的产出一致（显示名 + 版本）
-	$name = ([regex]::Match($prop, '(?m)^name=(.+)$')).Groups[1].Value.Trim()
-	$expectZip = "$name-$pVer.zip"
+	# 包名与 build.ps1 的产出一致（xcam + 版本）
+	$expectZip = "xcam-$pVer.zip"
 	if ($file -eq $expectZip) { Ok "zipUrl 文件名与 build.ps1 产出包名一致 ($file)" }
 	else {
 		# 花名/中文名可能是用户改的，提醒但不判死——只要以 -<version>.zip 结尾

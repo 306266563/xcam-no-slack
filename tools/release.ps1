@@ -46,7 +46,8 @@ if ($VersionCode -ne $expectCode) {
 	Write-Warning "versionCode=$VersionCode 与 version=$Version 不匹配（按规则应为 $expectCode）"
 }
 
-$ZipName = "$Name-$Version.zip"
+# 资产名只用 ASCII：GitHub 会把非 ASCII 文件名剥成 "-vX.Y.Z.zip"，zipUrl 直接 404
+$ZipName = "xcam-$Version.zip"
 $ZipPath = Join-Path $Root "dist\$ZipName"
 $OwnerRepo = '306266563/xcam-no-slack'
 $Tag = $Version

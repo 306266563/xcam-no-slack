@@ -18,14 +18,13 @@ $Version = ([regex]::Match($Prop, '(?m)^version=(.+)$')).Groups[1].Value.Trim()
 $Id      = ([regex]::Match($Prop, '(?m)^id=(.+)$')).Groups[1].Value.Trim()
 if (-not $Version -or -not $Id) { throw "module.prop 缺少 version 或 id" }
 
-# 包名用「模块显示名 + 版本」：
-#   · 用显示名而不是 id —— 用户在文件管理器/管理器列表里一眼能认出来
+# 包名用「xcam + 版本」：
+#   · 不用显示名 —— GitHub Release 资产名只认 ASCII，中文会被管理员（或 API）剥掉
+#     变成 "-vX.Y.Z.zip"，update.json 的 zipUrl 就 404（2026-12-16 实测）
 #   · 不带时间戳 —— 用户实测反馈：一堆同名不同时间的包分不清哪个过了验证。
 #     版本号本身就能区分，改了东西就升版本，不要靠时间戳认包。
 #     重打包会覆盖同名旧包（下面那段先清 dist，再写新的），不留残骸。
-$Name    = ([regex]::Match($Prop, '(?m)^name=(.+)$')).Groups[1].Value.Trim()
-if (-not $Name) { $Name = $Id }
-$ZipName = "$Name-$Version.zip"
+$ZipName = "xcam-$Version.zip"
 $ZipPath = Join-Path $DistDir $ZipName
 
 # 只保留最新的包，避免 dist 里堆积多个 zip 让人选错
