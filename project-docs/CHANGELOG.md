@@ -27,12 +27,13 @@ README 加「7.5 网页界面（WebUI）」一节与目录结构里的 `webroot/
 
 ### 修复
 
-无。
+包名改成纯 ASCII 的 `xcam-vX.Y.Z.zip`：GitHub Release 附件名里的中文会被丢掉，
+`update.json` 的 zipUrl 会 404；README 与 `tools/release.ps1` 同步。
 
 ### 交付
 
 ```
-C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.4.1.zip
+C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\xcam-v1.4.1.zip
 ```
 
 ---
