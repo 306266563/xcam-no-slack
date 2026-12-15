@@ -170,7 +170,7 @@ if [ -f /data/adb/modules/xcam_no_slack/run/installed.marker ]; then
 fi
 
 _left=""
-for _d in /data/adb/modules/xcam* /data/adb/modules_update/xcam*; do
+for _d in /data/adb/modules/xcam_no_slack /data/adb/modules_update/xcam_no_slack; do
 	[ -e "$_d" ] && _left="$_left $_d"
 done
 if [ -n "$_left" ]; then
@@ -178,7 +178,7 @@ if [ -n "$_left" ]; then
 	for _d in $_left; do rm -rf "$_d" 2>/dev/null; done
 fi
 # 清掉 PATH 初始化残留与本脚本
-rm -f /data/adb/modules/xcam*/system/etc/profile.d/xcam.sh 2>/dev/null
+rm -f /data/adb/modules/xcam_no_slack/system/etc/profile.d/xcam.sh 2>/dev/null
 rm -f /data/local/tmp/xcam-cleanup.log.old 2>/dev/null
 rm -f /data/adb/service.d/xcam-cleanup.sh 2>/dev/null
 XCAMEOF

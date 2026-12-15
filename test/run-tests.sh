@@ -11,6 +11,7 @@
 set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
+[ -s "$SRC/system/bin/xcam-conf-write" ] || { echo "FAIL: missing config writer helper"; exit 1; }
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t xcam)"
 PASS=0
 FAIL=0
@@ -24,7 +25,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 head1 "1. Shell 语法检查"
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+for f in customize.sh build-webui.sh normalize-text-files.sh service.sh system/bin/xcam_common.sh system/bin/xcam-conf-write system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcamweb system/bin/xcam-overlay; do
 	p="$SRC/$f"
 	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
 	if sh -n "$p" 2>"$TMP/syntax.err"; then
@@ -35,10 +36,112 @@ for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply
 done
 
 # ---------------------------------------------------------------------------
+head1 "1b. 文本换行规范化不得修改二进制文件"
+NORM_TMP="$TMP/normalize"
+mkdir -p "$NORM_TMP"
+printf 'first\r\nsecond\r\n' > "$NORM_TMP/index.html"
+printf '\000asm\015\377\000\r\n' > "$NORM_TMP/payload.wasm"
+cp "$NORM_TMP/payload.wasm" "$NORM_TMP/payload.original"
+if sh "$SRC/normalize-text-files.sh" "$NORM_TMP" >/dev/null 2>&1; then
+	if printf 'first\nsecond\n' | cmp -s - "$NORM_TMP/index.html"; then
+		ok "HTML 的 CRLF 被规范化为 LF"
+	else
+		bad "HTML 换行规范化失败"
+	fi
+	if cmp -s "$NORM_TMP/payload.original" "$NORM_TMP/payload.wasm"; then
+		ok "WASM 二进制逐字节保持不变"
+	else
+		bad "WASM 二进制内容被修改"
+	fi
+	magic="$(dd if="$NORM_TMP/payload.wasm" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+	[ "$magic" = "0061736d" ] && ok "WASM magic header 保留" || bad "WASM magic header 损坏"
+else
+	bad "文本换行规范化脚本执行失败"
+fi
+
+# ---------------------------------------------------------------------------
 head1 "2. 模块结构完整性"
-for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl; do
+for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl system/bin/xcamweb system/bin/xcam-overlay; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
+# WebUI 与 Shell 接口必须保持一致
+for token in 'ui)       cmd_ui' 'status) ui_status' 'settings) ui_settings' 'profiles) ui_profiles' 'logs) ui_logs'; do
+	grep -Fq "$token" "$SRC/system/bin/xcamweb" && ok "xcamweb 接口: $token" || bad "xcamweb 缺少接口: $token"
+done
+grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "WebUI 使用 FPatch callback API" || bad "FPatch WebView API 缺失"
+grep -Fq 'xc_profile_chain()' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 继承链解析器存在" || bad "缺少 Profile 继承链解析器"
+grep -Fq 'xc_backup_missing()' "$SRC/system/bin/xcam_common.sh" && ok "新建文件备份记录存在" || bad "缺少新建文件备份记录"
+
+# FolkPatch/APatch sources customize.sh into its installer shell. Do not exit that shell.
+if tail -n 3 "$SRC/customize.sh" | grep -Eq '^[[:space:]]*exit([[:space:]]|$)'; then
+	bad "customize.sh 会终止模块安装器宿主 Shell"
+else
+	ok "customize.sh 会正常返回给模块安装器"
+fi
+grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
+
+# The Miuix large title is connected to the active scrollable through its documented nested-scroll contract.
+grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏连接列表滚动事件" || bad "Miuix nestedScroll 连接缺失"
+grep -Fq 'expandable = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏支持 LSPosed 式大标题折叠" || bad "顶栏大标题折叠未启用"
+grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
+
+# The Miuix glass surfaces share a page backdrop source.
+grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复 Miuix Backdrop 图层" || bad "Backdrop 图层缺失"
+grep -Fq '.layerBackdrop(backdrop)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "页面提供玻璃采样源" || bad "Backdrop 采样源缺失"
+grep -Fq 'GlassTopAppBarDefaults.bandBrush' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复顶栏玻璃带材质" || bad "顶栏玻璃带缺失"
+grep -Fq 'backdrop = backdrop' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock 与菜单使用共享玻璃采样" || bad "玻璃采样未接入组件"
+
+# One root-shell call supplies startup state and the FPatch callback is a window property.
+grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
+grep -Fq 'api.exec(resolvedCommand, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
+grep -Fq 'top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix Glass 官方组件库依赖" || bad "Miuix Glass 依赖缺失"
+grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "浮动 Dock 使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
+grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
+grep -Fq 'GlassDropdownPreference(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "菜单选择使用 Miuix GlassDropdownPreference" || bad "GlassDropdownPreference 未接入"
+for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
+	[ -f "$SRC/webui/src/wasmJsMain/kotlin/webfont/$f" ] && ok "MiSans 字体模块: $f" || bad "缺少 MiSans 字体模块: $f"
+done
+grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "MiSans 字体源已配置" || bad "MiSans 字体源缺失"
+
+# KernelSU/APatch edge-to-edge and non-Wasm fallback.
+grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "KernelSU Edge-to-Edge 入口存在" || bad "KernelSU Edge-to-Edge 调用缺失"
+grep -Fq 'enableInsets(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "APatch Insets 入口存在" || bad "APatch Insets 调用缺失"
+grep -Fq 'FALLBACK_VERSION = "v1.5.0"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
+grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
+[ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
+grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
+grep -Fq 'WEBUI_VERSION = "v1.5.0"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
+
+# Compose/Wasm must own touch gestures, matching the official Miuix web example.
+awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
+awk 'index($0, "#fallbackApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*pan-y/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "HTML 备用页保留原生纵向滚动" || bad "备用页纵向滚动配置错误"
+if grep -Fq 'min-height: 100dvh' "$SRC/webui/src/wasmJsMain/resources/styles.css"; then bad "Compose 容器存在动态视口高度覆盖"; else ok "Compose 容器使用 WebView 视口高度"; fi
+grep -Fq 'val overviewScrollState = rememberScrollState()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览页使用独立 ScrollState" || bad "概览页 ScrollState 缺失"
+for state in modulesListState repositoryListState diagnosticsListState settingsListState; do
+	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
+done
+grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
+grep -Fq 'val unit = size.minDimension / 100f' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'drawCircle(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式大尺寸圆环勾选标记" || bad "状态卡圆环勾选标记缺失"
+grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
+
+grep -Fq 'window.ksu || window.apatch || window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
+grep -Fq 'resolvedCommand = command.split' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "动态读取管理器模块目录" || bad "模块目录动态解析缺失"
+grep -Fq '配置写入后校验不一致' "$SRC/system/bin/xcamctl" && ok "配置写入包含回读校验" || bad "配置回读校验缺失"
+grep -Fq '无法写入运行时配置' "$SRC/system/bin/xcamctl" && ok "配置写入失败提供原因" || bad "配置写入错误说明缺失"
+
+# Miuix WebAssembly 工程与 FPatch 桥接
+for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui/gradle/wrapper/gradle-wrapper.jar webui/src/commonMain/kotlin/App.kt webui/src/wasmJsMain/kotlin/Main.wasmJs.kt webui/src/wasmJsMain/kotlin/webfont/FontFaceDecl.kt webui/src/wasmJsMain/kotlin/webfont/WebFetch.kt webui/src/wasmJsMain/kotlin/webfont/WebFontPreload.kt webui/src/wasmJsMain/kotlin/webfont/WebFontTheme.kt build-webui.sh normalize-text-files.sh; do
+	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
+done
+grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"
+grep -Fq 'ComposeViewport' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "WebAssembly Compose 入口" || bad "ComposeViewport 入口缺失"
+grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch 原生 WebView 桥接" || bad "FPatch 桥接缺失"
+if grep -R -q 'from "kernelsu"' "$SRC/webui" "$SRC/webroot" 2>/dev/null; then
+	bad "残留 KernelSU ES Module 导入"
+else
+	ok "未引用 KernelSU 专属 ES Module"
+fi
+
 # module.prop 必需字段
 for key in id name version versionCode author description; do
 	grep -qE "^$key=" "$SRC/module.prop" && ok "module.prop 有 $key" || bad "module.prop 缺 $key"
@@ -50,6 +153,7 @@ head1 "3. 配置解析与覆盖优先级"
 MOD="$TMP/mod"
 mkdir -p "$MOD/run" "$MOD/config" "$MOD/system/bin" "$MOD/profiles/test/profile-a"
 cp "$SRC/system/bin/xcam_common.sh" "$MOD/system/bin/"
+cp "$SRC/system/bin/xcam-conf-write" "$MOD/system/bin/"
 cp "$SRC/system/bin/xcam_apply.sh" "$MOD/system/bin/"
 cp "$SRC/config/xcam.conf" "$MOD/config/"
 
@@ -145,13 +249,14 @@ printf '%s\n' "$orig_xml" > "$fakedir/camera_config.xml"
 # 先备份（模拟 xc_write_atomic 的行为由 xc_patch_override 内部触发）
 xc_patch_override "$fakedir" "camera_config.xml" "numPCRsBeforeStreamOn" "1" >/dev/null 2>&1
 
-bk="$(ls -1dt "$MOD/run/backup"/* 2>/dev/null | head -n 1)"
-if [ -n "$bk" ] && [ -f "$bk/index.txt" ]; then
-	ok "生成了备份索引: $(cat "$bk/index.txt" | head -n1)"
+bk_index="$(grep -lFx "$fakedir/camera_config.xml" "$MOD/run/backup"/*/index.txt 2>/dev/null | head -n 1)"
+if [ -n "$bk_index" ]; then
+	ok "原始文件已登记在备份索引中"
 else
-	bad "未生成备份或索引"
+	bad "未生成原始文件备份索引"
 fi
-if [ -f "$bk/root$fakedir/camera_config.xml" ]; then
+bk="${bk_index%/index.txt}"
+if [ -n "$bk_index" ] && [ -f "$bk/root$fakedir/camera_config.xml" ]; then
 	ok "备份文件镜像到 root/ 树下"
 else
 	bad "备份文件缺失"

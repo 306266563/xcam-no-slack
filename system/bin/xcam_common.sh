@@ -63,18 +63,52 @@ xc_conf_init() {
 	XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
 }
 
-xc_conf() {
-	# xc_conf KEY [DEFAULT]
-	_key="$1"; _def="$2"
-	_val=""
-	if [ -f "$XC_CONF_APPLIED" ]; then
-		_val="$(grep -E "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+xc_conf_key_valid() {
+	case "${1:-}" in
+		''|*[!A-Za-z0-9_]*) return 1 ;;
+		*) return 0 ;;
+	esac
+}
+
+xc_conf_read_file() {
+	_cf_file="$1"
+	_cf_key="$2"
+	[ -f "$_cf_file" ] || return 0
+	awk -v k="$_cf_key" '
+		index($0, k "=") == 1 {
+			value = substr($0, length(k) + 2)
+			found = 1
+		}
+		END { if (found) printf "%s", value }
+	' "$_cf_file" 2>/dev/null
+}
+
+xc_conf_key_exists() {
+	_cf_file="$1"
+	_cf_key="$2"
+	[ -f "$_cf_file" ] || return 1
+	awk -v k="$_cf_key" 'index($0, k "=") == 1 { found = 1; exit } END { exit !found }' "$_cf_file" 2>/dev/null
+}
+
+xc_conf_seed() {
+	_key="${1:-}"
+	_val="${2:-}"
+	xc_conf_key_valid "$_key" || return 1
+	if xc_conf_key_exists "$XC_CONF_APPLIED" "$_key"; then
+		return 0
 	fi
-	if [ -z "$_val" ] && [ -f "$XC_CONF_DEFAULT" ]; then
-		_val="$(grep -E "^${_key}=" "$XC_CONF_DEFAULT" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+	xc_conf_set "$_key" "$_val"
+}
+
+xc_conf() {
+	_key="${1:-}"
+	_def="${2:-}"
+	xc_conf_key_valid "$_key" || { printf '%s' "$_def"; return 1; }
+	_val="$(xc_conf_read_file "$XC_CONF_APPLIED" "$_key")"
+	if [ -z "$_val" ]; then
+		_val="$(xc_conf_read_file "$XC_CONF_DEFAULT" "$_key")"
 	fi
 	[ -z "$_val" ] && _val="$_def"
-	# 归一化布尔
 	case "$_val" in
 		1|yes|YES|on|ON|true|TRUE) _val="true" ;;
 		0|no|NO|off|OFF|false|FALSE) _val="false" ;;
@@ -83,20 +117,24 @@ xc_conf() {
 }
 
 xc_conf_set() {
-	# xc_conf_set KEY VALUE —— 写 applied.conf
-	# 就地初始化路径，不调用外部函数：早期调过已删函数，返回 127 在 set -e 下中断安装且无提示。
 	[ -n "$XC_CONF_APPLIED" ] || XC_CONF_APPLIED="${MODDIR:-.}/run/applied.conf"
-	[ -d "$(dirname "$XC_CONF_APPLIED")" ] || mkdir -p "$(dirname "$XC_CONF_APPLIED")" 2>/dev/null
+	_key="${1:-}"
+	_val="${2:-}"
+	xc_conf_key_valid "$_key" || return 1
 
-	_key="$1"; _val="$2"
-	if grep -qE "^${_key}=" "$XC_CONF_APPLIED" 2>/dev/null; then
-		# 用临时文件重写：sed -i 在部分 toybox 上不可用
-		awk -v k="$_key" -v v="$_val" '
-			$0 ~ "^"k"=" { print k"="v; next } { print }
-		' "$XC_CONF_APPLIED" > "$XC_CONF_APPLIED.tmp" && mv "$XC_CONF_APPLIED.tmp" "$XC_CONF_APPLIED"
+	if [ -n "${MODDIR:-}" ]; then
+		_module_dir="$MODDIR"
 	else
-		printf '%s=%s\n' "$_key" "$_val" >> "$XC_CONF_APPLIED"
+		_module_dir="$(dirname "$(dirname "$XC_CONF_APPLIED")")"
 	fi
+	_helper="$_module_dir/system/bin/xcam-conf-write"
+	[ -f "$_helper" ] || {
+		printf '%s\n' "缺少配置写入 helper：$_helper" >&2
+		return 1
+	}
+	# The helper performs the readback while holding the lock.
+	# Re-reading here would race with the next writer after the helper exits.
+	sh "$_helper" "$XC_CONF_APPLIED" "$_key" "$_val"
 }
 
 # --- xc_conf_doc：往 applied.conf 顶部写说明（档位清单与用法）---
@@ -238,24 +276,21 @@ xc_oem() {
 # 输出 qcom|mtk|exynos|unknown。MTK 有些天玑的 ro.board.platform 为空或只给 "mtk"，
 # 要多探几个属性，否则正常天玑机会被判 unknown，MTK 专属处理全不触发。
 xc_platform() {
-	_p="$(getprop ro.board.platform 2>/dev/null)"
-	_h="$(getprop ro.hardware 2>/dev/null)"
-	# MTK 专属探测：这些属性只在联发科平台上有值
+	_p="$(getprop ro.board.platform 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_h="$(getprop ro.hardware 2>/dev/null | tr '[:upper:]' '[:lower:]')"
 	_mtk="$(getprop ro.vendor.mediatek.platform 2>/dev/null)$(getprop ro.mediatek.platform 2>/dev/null)"
-	_soc_m="$(getprop ro.soc.manufacturer 2>/dev/null)"
-	_soc_n="$(getprop ro.soc.model 2>/dev/null)"
+	_soc_m="$(getprop ro.soc.manufacturer 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_soc_n="$(getprop ro.soc.model 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	_mtk="$(printf '%s' "$_mtk" | tr '[:upper:]' '[:lower:]')"
 
-	# 先看明确的联发科标记（比字符串猜前缀可靠）
 	case "$_mtk$_soc_m" in
-		*[Mm]ediatek*|*[Mm][Tt][Kk]*) printf 'mtk'; return 0 ;;
+		*mediatek*|*mtk*) printf 'mtk'; return 0 ;;
 	esac
 	case "$_soc_n" in
-		[Dd]imensity*|mt[0-9]*) printf 'mtk'; return 0 ;;
+		dimensity*|mt[0-9]*) printf 'mtk'; return 0 ;;
 	esac
 
 	case "$_p$_h" in
-		# 高通两代前缀都要认：sm*（sm8150…sm8750）、sdm*（sdm845/sdm710/sdm660/sdm636）。
-		# 只写 *sm* 会漏掉全部 sdm*（"sdm845" 不含 "sm" 子串），实测整机被判 unknown。
 		*sm*|*sdm*|*msm*|*qcom*|*kona*|*kalama*|*taro*|*cape*|*waipio*|*pineapple*|*sun*|*canoe*|*kaanapali*) printf 'qcom' ;;
 		*mt*|*mtk*|*mediatek*) printf 'mtk' ;;
 		*exynos*|*universal*) printf 'exynos' ;;
@@ -263,37 +298,33 @@ xc_platform() {
 	esac
 }
 
-# 输出 SoC 世代标签（sdm845 -> qcom-845 / sm8550 -> qcom-8gen2）。
-# 顺序敏感：字符串互相包含，更具体的老平台必须排在前面（sdm845 会被 *sm* 当成 8gen1）。
+# SoC 平台串归一化为统一世代标签。
 xc_soc_series() {
 	_p="$(getprop ro.board.platform 2>/dev/null)"
-	[ -z "$_p" ] && _p="$(getprop ro.hardware 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.hardware 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.vendor.mediatek.platform 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.mediatek.platform 2>/dev/null)"
+	[ -n "$_p" ] || _p="$(getprop ro.soc.model 2>/dev/null)"
+	_p="$(printf '%s' "$_p" | tr '[:upper:]' '[:lower:]')"
 	case "$_p" in
-		# --- 骁龙 8 系新旧顺序：先精确的老平台 -------------------------
 		sdm845|sdm845p|sda845)      printf 'qcom-845' ;;
 		msm8998|msm8998p)           printf 'qcom-835' ;;
 		msm8996|msm8996pro)         printf 'qcom-820' ;;
-		# --- 2025+ 世代：平台串之外还有内部代号，两者都认 ---
-		# 实测 Xiaomi 15（dada）报 "sun" 而非 sm8750，只写 sm8750 会退化成字符串。
-		# 代号：sun=SM8750 / pineapple=SM8650 / kalama=SM8550 / taro,waipio=SM8450 /
-		#       cape=SM8475 / kona=SM8250 / lahaina=SM8350 / canoe,kaanapali=SM8850
-		sm8950|sm8950p|glyph)                  printf 'qcom-8elite-gen6' ;;
+		sm8950|sm8950p|glyph)       printf 'qcom-8elite-gen6' ;;
 		sm8850|sm8850p|sm8850_ac|canoe|kaanapali) printf 'qcom-8elite-gen5' ;;
 		sm8750|sm8750p|sun)         printf 'qcom-8elite' ;;
 		sm8650|sm8650p|pineapple)   printf 'qcom-8gen3' ;;
 		sm8550|sm8550p|kalama)      printf 'qcom-8gen2' ;;
 		sm8475|cape|sm8450|taro|waipio) printf 'qcom-8gen1' ;;
 		sm8350|sm8350p|lahaina)     printf 'qcom-888' ;;
-		sm8250|sm8250_ac|sm8250ab|kona)  printf 'qcom-870' ;;
+		sm8250|sm8250_ac|sm8250ab|kona) printf 'qcom-870' ;;
 		sm8150|sm8150p)             printf 'qcom-855' ;;
 		sm7325|sm7350)              printf 'qcom-7series' ;;
-		# --- 联发科 -----------------------------------------------------
 		mt6989)                     printf 'mtk-d9300' ;;
 		mt6985)                     printf 'mtk-d9200' ;;
 		mt6983)                     printf 'mtk-d9000' ;;
 		mt6895|mt6893|mt6877)       printf 'mtk-d8xxx' ;;
 		mt6789|mt6833)              printf 'mtk-d6xxx' ;;
-		# --- 兜底：按前缀粗判，别返回空 --------------------------------
 		sdm*|msm*)                  printf 'qcom-legacy' ;;
 		sm*)                        printf 'qcom-unknown' ;;
 		mt*)                        printf 'mtk-unknown' ;;
@@ -304,12 +335,10 @@ xc_soc_series() {
 # 粗判机型世代（用于给 845 这类老机器更贴合的提示）
 # 输出：flagship | midrange | unknown
 xc_device_tier() {
-	case "$(getprop ro.board.platform 2>/dev/null)" in
-		sdm845|msm8998|sm8150|sm8250|sm8350|sm8450|sm8475|sm8550|sm8650|sm8750|sm8850|sm8950)
+	case "$(xc_soc_series)" in
+		qcom-845|qcom-835|qcom-855|qcom-870|qcom-888|qcom-8gen1|qcom-8gen2|qcom-8gen3|qcom-8elite|qcom-8elite-gen5|qcom-8elite-gen6|mtk-d9300|mtk-d9200|mtk-d9000|mtk-d8xxx)
 			printf 'flagship' ;;
-		mt6983|mt6985|mt6989|mt6895|mt6893)
-			printf 'flagship' ;;
-		sm7325|sm7350|mt6877|mt6789|mt6833|sdm7*)
+		qcom-820|qcom-7series|mtk-d6xxx)
 			printf 'midrange' ;;
 		*) printf 'unknown' ;;
 	esac
@@ -407,7 +436,8 @@ miro|Redmi K80 Pro|sm8750|qcom-8elite|flagship|OV50E|骁龙8至尊版
 pudding,nezha|Xiaomi 17|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5（SM8850-AC，SoC代号canoe/kaanapali）；⚠ 本世代尚无实地验证的参数，先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论
 pandora|Xiaomi 17 Pro|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
 popsicle|Xiaomi 17 Pro Max|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
-xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；走联发科Imagiq链（非CamX），dwp 参数表能读不能改，本模块在此机型只提供诊断留证。注：本机型有两个版本且主摄不同 —— Note 11T Pro 是 64MP（S5KGW1），Pro+ 是 108MP（S5KHM2）；此处填销量更大的 Pro，实际以底尺寸反推为准
+songyuan|REDMI K100 Pro Max|sm8850|qcom-8elite-gen5|flagship|unknown|Snapdragon SM8850-AC / canoe；设备与平台代号已确认。设备档只继承 Gen 5 SoC 档，厂商 camera module 编号 0x9B 不是可确认的 sensor 型号
+xaga,xagapro|Redmi Note 11T Pro / Note 11T Pro+ / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；公开规格资料将 Note 11T Pro 与 Note 11T Pro+ 主摄列为 64MP Samsung S5KGW1。K50i 与地区固件的实际 sensor 仍以本机 Camera2 / vendor 数据为准；不依据 tuning 库文件名推断 sensor
 EOF
 }
 
@@ -1541,8 +1571,8 @@ xc_cam_role_map() {
 				dp[nd] = _p[i]; dx[nd] = _x[i]
 			}
 			# ---- ② 主摄判定：看 sensor 面积，不看光圈 ----
-			# 厂商一定把最大的底放主摄。实测 xaga（Note 11T Pro, MTK）:
-			#   id 0  f/1.89  5.43mm  7.40×5.60mm  面积 41.4 ← 108MP 主摄
+			# 厂商一定把最大的底放主摄。实测 xaga（Redmi Note 11T Pro, MTK）:
+			#   id 0  f/1.89  5.43mm  7.40×5.60mm  面积 41.4 ← 64MP 主摄
 			#   id 4  f/1.79  4.71mm  6.40×4.80mm  面积 30.7 光圈反而更快
 			# 只看光圈的旧规则选了 id 4。
 			mi = 0; best = 0
@@ -2490,60 +2520,98 @@ xc_write_survey() {
 xc_restore_props() {
 	_pf="$(xc_prop_path)"
 	[ -f "$_pf" ] || return 0
+	_rp_failed=0
 	while IFS= read -r _line; do
 		case "$_line" in ''|'#'*) continue ;; esac
 		_key="${_line%%=*}"
 		_val="${_line#*=}"
-		[ -z "$_key" ] && continue
+		[ -n "$_key" ] || continue
 		if [ -z "$_val" ]; then
-			resetprop --delete "$_key" 2>/dev/null
+			resetprop --delete "$_key" 2>/dev/null || _rp_failed=$((_rp_failed + 1))
 		else
-			resetprop -n "$_key" "$_val" 2>/dev/null
+			resetprop -n "$_key" "$_val" 2>/dev/null || _rp_failed=$((_rp_failed + 1))
 		fi
 	done < "$_pf"
-	: > "$_pf"
-	xc_info "属性已回滚"
+	if [ "$_rp_failed" -eq 0 ]; then
+		: > "$_pf"
+		xc_info "属性已回滚"
+		return 0
+	fi
+	xc_warn "有 $_rp_failed 个属性恢复失败，保留属性备份记录: $_pf"
+	return 1
 }
 
 # 原子写文件 + 备份
 xc_backup_file() {
-	# xc_backup_file <abs_path> —— 备份到 run/backup/<时间戳>/，用镜像树保留原始路径
-	# （把 / 替换成 _ 无法反解）。变量名必须与调用方区分：本函数曾与 xc_write_atomic 共用 _src/_dst，
-	# shell 变量是全局的，于是对方的 cp 变成"把原文件复制到备份目录"却返回成功，
-	# 所有 file| / xml-floor| 补丁静默失效。POSIX sh 没有 local，跨函数复用变量名就是地雷。
 	_bk_src="$1"
 	[ -f "$_bk_src" ] || return 1
-	_bk_root="${MODDIR:-.}/run/backup"
-	_bk_dir="$_bk_root/$(date '+%Y%m%d-%H%M%S' 2>/dev/null)"
-	# 时间戳目录内：镜像树 / 与一个记录了原始根路径的元数据文件
-	_bk_dst="$_bk_dir/root${_bk_src}"
-	mkdir -p "$(dirname "$_bk_dst")" 2>/dev/null
-	cp -af "$_bk_src" "$_bk_dst" 2>/dev/null && {
-		printf '%s\n' "$_bk_src" >> "$_bk_dir/index.txt"
-		xc_debug "backup $_bk_src -> $_bk_dst"
-	}
-	# 只保留最近 N 份
-	_bk_keep="$(xc_conf BACKUP_KEEP 5)"
-	ls -1dt "${MODDIR:-.}/run/backup"/* 2>/dev/null | tail -n +$((_bk_keep + 1)) | while IFS= read -r _bk_old; do
-		rm -rf "$_bk_old" 2>/dev/null
+	_bk_moddir="$MODDIR"; [ -n "$_bk_moddir" ] || _bk_moddir=.
+	_bk_root="$_bk_moddir/run/backup"
+	_bk_session="${XC_BACKUP_SESSION:-}"
+	[ -n "$_bk_session" ] || _bk_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
+	_bk_dir="$_bk_root/$_bk_session"
+	for _bk_existing in "$_bk_root"/*; do
+		[ -d "$_bk_existing" ] || continue
+		grep -Fxq "$_bk_src" "$_bk_existing/index.txt" 2>/dev/null && return 0
+		grep -Fxq "$_bk_src" "$_bk_existing/missing.txt" 2>/dev/null && return 0
 	done
+	mkdir -p "$_bk_dir" 2>/dev/null || return 1
+	_bk_dst="$_bk_dir/root$_bk_src"
+	mkdir -p "$(dirname "$_bk_dst")" 2>/dev/null || return 1
+	cp -af "$_bk_src" "$_bk_dst" 2>/dev/null || return 1
+	printf '%s\n' "$_bk_src" >> "$_bk_dir/index.txt" || return 1
+	xc_debug "backup $_bk_src -> $_bk_dst"
+	return 0
+}
+
+xc_backup_missing() {
+	_bm_path="$1"
+	case "$_bm_path" in /*) ;; *) return 1 ;; esac
+	_bm_moddir="$MODDIR"; [ -n "$_bm_moddir" ] || _bm_moddir=.
+	_bm_root="$_bm_moddir/run/backup"
+	_bm_session="${XC_BACKUP_SESSION:-}"
+	[ -n "$_bm_session" ] || _bm_session="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)-$$"
+	_bm_dir="$_bm_root/$_bm_session"
+	for _bm_existing in "$_bm_root"/*; do
+		[ -d "$_bm_existing" ] || continue
+		grep -Fxq "$_bm_path" "$_bm_existing/index.txt" 2>/dev/null && return 0
+		grep -Fxq "$_bm_path" "$_bm_existing/missing.txt" 2>/dev/null && return 0
+	done
+	mkdir -p "$_bm_dir" 2>/dev/null || return 1
+	printf '%s\n' "$_bm_path" >> "$_bm_dir/missing.txt" || return 1
+	return 0
 }
 
 xc_write_atomic() {
-	# xc_write_atomic <src_tmp> <dst_path>
 	_src="$1"; _dst="$2"
 	[ -f "$_src" ] || return 1
-	[ -f "$_dst" ] && xc_backup_file "$_dst"
-	# 优先保持原有 SELinux 上下文
-	_ctx=""
-	if xc_has_cmd ls; then
-		_ctx="$(ls -Zd "$_dst" 2>/dev/null | awk '{print $1}')"
+	_xw_mode=""; _xw_uid=""; _xw_gid=""; _xw_ctx=""
+	if [ -f "$_dst" ]; then
+		_xw_mode="$(stat -c '%a' "$_dst" 2>/dev/null)"
+		_xw_uid="$(stat -c '%u' "$_dst" 2>/dev/null)"
+		_xw_gid="$(stat -c '%g' "$_dst" 2>/dev/null)"
+		_xw_ctx="$(ls -Zd "$_dst" 2>/dev/null | awk '{print $1}')"
 	fi
-	cp -af "$_src" "$_dst" 2>/dev/null || return 1
-	chmod 0644 "$_dst" 2>/dev/null
-	if [ -n "$_ctx" ] && xc_has_cmd chcon; then
-		chcon "$_ctx" "$_dst" 2>/dev/null
+	if [ "${XC_BACKUP_DISABLE:-0}" != "1" ]; then
+		if [ -f "$_dst" ]; then
+			xc_backup_file "$_dst" || return 1
+		else
+			xc_backup_missing "$_dst" || return 1
+		fi
 	fi
+	_xw_tmp="$_dst.xcam-write.$$"
+	rm -f "$_xw_tmp" 2>/dev/null
+	cp -af "$_src" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	if [ -n "$_xw_uid" ] && [ -n "$_xw_gid" ]; then
+		chown "$_xw_uid:$_xw_gid" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	fi
+	if [ -n "$_xw_mode" ]; then
+		chmod "$_xw_mode" "$_xw_tmp" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
+	fi
+	case "$_xw_ctx" in
+		*:* ) command -v chcon >/dev/null 2>&1 && chcon "$_xw_ctx" "$_xw_tmp" 2>/dev/null ;;
+	esac
+	mv -f "$_xw_tmp" "$_dst" 2>/dev/null || { rm -f "$_xw_tmp"; return 1; }
 	return 0
 }
 
