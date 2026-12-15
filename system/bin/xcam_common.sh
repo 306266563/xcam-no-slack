@@ -132,10 +132,9 @@ xc_conf_set() {
 		printf '%s\n' "缺少配置写入 helper：$_helper" >&2
 		return 1
 	}
-	sh "$_helper" "$XC_CONF_APPLIED" "$_key" "$_val" || return 1
-
-	_readback="$(xc_conf_read_file "$XC_CONF_APPLIED" "$_key")"
-	[ "$_readback" = "$_val" ]
+	# The helper performs the readback while holding the lock.
+	# Re-reading here would race with the next writer after the helper exits.
+	sh "$_helper" "$XC_CONF_APPLIED" "$_key" "$_val"
 }
 
 # --- xc_conf_doc：往 applied.conf 顶部写说明（档位清单与用法）---
