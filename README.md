@@ -1,11 +1,13 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.3.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.4.1 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ## 下载与安装
 
-最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `xcam_no_slack-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
+最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `相机不摆烂-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
+
+模块自带 `update.json`，管理器里点模块卡片的「检查更新」即可看到新版并一键下载安装。
 
 源码与更新日志：[仓库主页](https://github.com/306266563/xcam-no-slack) ｜ [CHANGELOG](project-docs/CHANGELOG.md)
 
@@ -390,6 +392,19 @@ xcamctl status
 识别结果、生效状态、实际改动、异常检查。需要较新的管理器
 （Magisk 27+ / KernelSU / APatch），老版本上按钮可能无响应。
 
+### 7.5 网页界面（WebUI）
+
+刷入后包里带一个页面 `webroot/index.html`，能点按钮就不用记命令：
+
+- KernelSU / APatch：模块卡片上会多一个 WebUI 入口，点开就是。
+- Magisk：管理器没有 WebUI，用 KSUWebUI 这类壳打开同一个页面。
+
+页面上有总开关、7 个增强档的开关、档位选择、启用/停用。每次点击都落到
+`xcamctl webui <动作>`（`state` / `toggle` / `profile` / `enable` / `disable`），
+动作名、档位名、开关名都在后端查白名单，页面传不进别的字符串。
+
+没有执行桥的环境下页面只读显示状态，不显示开关 — 不是坏了。
+
 ---
 
 ## 八、风险等级
@@ -620,6 +635,7 @@ xcam_no_slack/
 ├── uninstall.sh                卸载自动还原
 ├── action.sh                   管理器操作按钮入口
 ├── diagnose.sh                 一键诊断
+├── webroot/index.html          网页界面（KernelSU / APatch / KSUWebUI 打开）
 ├── config/
 │   ├── xcam.conf               默认配置
 │   ├── sensor-manual.list      手工指定 sensor 型号（MTK 拿不到型号时用）

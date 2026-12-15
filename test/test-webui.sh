@@ -1,0 +1,135 @@
+#!/system/bin/env bash
+# ============================================================================
+#  WebUI 自检
+# ============================================================================
+#  断言是为了防止这几件踩过的事再犯：
+#    1. 页面不在包里 / 页面调了不存在的后端动作
+#    2. 后端没校验就写配置（任意 KEY 都能被页面改掉）
+#    3. 档位名能带 ../ 穿出 profiles/ 目录
+#    4. 协议行被用户值里的 TAB/换行撑破（页面整块错位）
+#
+#  只读不写：唯一会写的是 toggle 测试里那一次 xc_conf_set。
+#  但测试用的是 ENABLE 之外的开关，并且跑完会还原成原值。
+#  跑完不留痕迹。退出码 0 = 全过，1 = 有断言失败。
+# ============================================================================
+
+set -u
+
+_dir="$(cd "$(dirname "$0")/.." && pwd)"
+MODDIR="$_dir"
+export MODDIR
+# shellcheck disable=SC1091
+. "$_dir/system/bin/xcam_common.sh"
+. "$_dir/system/bin/xcam_apply.sh"
+xc_conf_init
+
+_fail=0
+_pass=0
+
+ok()   { _pass=$((_pass + 1)); printf '  ok   %s\n' "$1"; }
+bad()  { _fail=$((_fail + 1)); printf '  FAIL %s\n' "$1"; }
+
+# 调后端：xcamctl 里 main 会跑完整流程，这里只取 stdout。
+xc_webecho() {
+	MODDIR="$MODDIR" sh "$_dir/system/bin/xcamctl" webui "$@" 2>/dev/null
+}
+
+echo '== 一、页面与入口 =='
+
+if [ -f "$_dir/webroot/index.html" ]; then ok 'webroot/index.html 存在'; else bad 'webroot/index.html 存在'; fi
+
+if grep -q 'xcamctl webui ' "$_dir/webroot/index.html" 2>/dev/null; then
+	ok '页面调 xcamctl webui 后端'
+else
+	bad '页面调 xcamctl webui 后端'
+fi
+
+if grep -q "window.ksu" "$_dir/webroot/index.html" 2>/dev/null && \
+   grep -q "APatch" "$_dir/webroot/index.html" 2>/dev/null; then
+	ok '页面探测 KernelSU 与 APatch 两种执行桥'
+else
+	bad '页面探测 KernelSU 与 APatch 两种执行桥'
+fi
+
+# 页面里不许出现外部资源：离线环境会白屏
+if grep -qE 'src="https?://|href="https?://' "$_dir/webroot/index.html" 2>/dev/null; then
+	bad '页面引用了外部资源（离线会白屏）'
+else
+	ok '页面无外部资源引用'
+fi
+
+echo '== 二、state 输出协议 =='
+
+_st="$(xc_webecho state)"
+if printf '%s\n' "$_st" | grep -q '^@XKV	protocol	1$'; then
+	ok 'state 首行是 protocol 版本'
+else
+	bad 'state 首行是 protocol 版本'
+fi
+
+for _k in enabled profile; do
+	if printf '%s\n' "$_st" | grep -q "^@XKV	${_k}	"; then
+		ok "state 含 $_k"
+	else
+		bad "state 含 $_k"
+	fi
+done
+
+# 每一行都必须是 @XKV 或 @XERR，否则协议被脏数据撑破
+_bad_lines="$(printf '%s\n' "$_st" | grep -vE '^@XKV	' | grep -c .)"
+[ "$_bad_lines" = "0" ] && ok 'state 每行都是 @XKV' || bad 'state 出现非协议行（协议被撑破）'
+
+# 开关行格式必须是 5 段：@XKV switch KEY on|off 说明
+_n_sw="$(printf '%s\n' "$_st" | grep -c '^@XKV	switch	')"
+if [ "$_n_sw" -ge 8 ]; then ok "state 列出 $_n_sw 个开关"; else bad "state 开关数不足（$_n_sw）"; fi
+
+echo '== 三、白名单校验 =='
+
+# 页面不能改任何不在白名单里的键
+_rb="$(xc_webecho toggle DEBUG on)"
+if printf '%s\n' "$_rb" | grep -q '@XERR'; then
+	ok 'toggle 拒绝白名单外的键（DEBUG）'
+else
+	bad 'toggle 拒绝白名单外的键（DEBUG）'
+fi
+
+# ENABLE 是页面按钮管的，不走 toggle
+_rb="$(xc_webecho toggle ENABLE on)"
+if printf '%s\n' "$_rb" | grep -q '@XERR'; then
+	ok 'toggle 拒绝 ENABLE（走 enable/disable）'
+else
+	bad 'toggle 拒绝 ENABLE（走 enable/disable）'
+fi
+
+# 档位名带穿越
+_rb="$(xc_webecho profile ../config)"
+if printf '%s\n' "$_rb" | grep -q '@XERR'; then
+	ok 'profile 拒绝 ../ 路径穿越'
+else
+	bad 'profile 拒绝 ../ 路径穿越'
+fi
+
+_rb="$(xc_webecho profile no-such-profile-xyz)"
+if printf '%s\n' "$_rb" | grep -q '@XERR'; then
+	ok 'profile 拒绝不存在的档位'
+else
+	bad 'profile 拒绝不存在的档位'
+fi
+
+echo '== 四、toggle 真能改到配置（并还原）=='
+
+_before="$(xc_conf ENABLE_FAST_CAMERA false)"
+_out="$(xc_webecho toggle ENABLE_FAST_CAMERA on)"
+_after="$(xc_conf ENABLE_FAST_CAMERA false)"
+if printf '%s\n' "$_out" | grep -q '^@XOK' && [ "$_after" = "true" ]; then
+	ok 'toggle 后配置真的变了'
+else
+	bad "toggle 后配置没变（$_after）"
+fi
+xc_conf_set ENABLE_FAST_CAMERA "$_before"
+[ "$(xc_conf ENABLE_FAST_CAMERA false)" = "$_before" ] && ok '已还原原值' || bad '还原原值失败'
+
+echo ''
+printf '通过 %s 项，失败 %s 项\n' "$_pass" "$_fail"
+[ "$_fail" = "0" ] || exit 1
+exit 0

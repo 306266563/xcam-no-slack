@@ -206,6 +206,12 @@ $gates += NewGate '机型显示' $gateBash @("$R/test/test-model-display.sh") '�
 #     也就是这道门存在的全部理由。
 $gates += NewGate '证据等级' $gateBash @("$R/test/evidence-tier.sh") '档位与证据表脱节、等级拼错、查不到不兜底' $true $false
 
+# 21.6 更新链路门
+#     update.json 与 module.prop 不同步、zipUrl 写错 tag/文件名，模块照跑但
+#     「检查更新」永远看不到新版或下载 404 —— 全是静默失效，必须用门盯住。
+$gates += NewGate '更新链路' 'pwsh' @('-NoProfile','-File',"$Root\test\check-update-json.ps1") 'update.json 与 module.prop 不同步，管理器永远看不到新版' $false $false
+$gates += NewGate 'WebUI' $gateBash @("$R/test/test-webui.sh") 'WebUI 页面不在包内、协议被撑破、白名单失效' $true $false
+
 # 22 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
@@ -255,6 +261,8 @@ $checkPaths = @{
 	'sensor手工表' = "$Root\test\test-sensor-manual.sh"
 	'子命令冒烟' = "$Root\test\test-subcommands.sh"
 	'机型显示'  = "$Root\test\test-model-display.sh"
+	'更新链路'  = "$Root\test\check-update-json.ps1"
+	'WebUI'     = "$Root\test\test-webui.sh"
 	'全盘排查'  = "$Root\test\full-audit.ps1"
 }
 foreach ($k in $checkPaths.Keys) {

@@ -78,6 +78,8 @@ cat <<'EOF'
     xcamctl diag                  采集诊断包（属性、配置清单、指纹、日志）到内部存储
     xcamctl dump                  只打印相机相关属性与关键配置
     xcamctl version               只打印版本号（脚本里取值用）
+    xcamctl webui state|toggle|profile|enable|disable
+                                  WebUI 页面用的机器输出接口（@XKV 协议，一般不用手敲）
     xcam-iso start|shoot|finish   拍摄条件随机化基准（固定 ISO/快门后再做 A/B 对比）
 
   示例
@@ -2339,6 +2341,143 @@ xc_cmd_night_tune() {
 	esac
 }
 
+# ---------------------------------------------------------------------------
+# webui —— WebUI 页面（webroot/index.html）的唯一后端入口。
+#
+#  输出协议与 xcamweb 一致：每行 @XKV key<TAB>value，字段一律由后端拼好，
+#  页面只按 TAB 切分、不解析人读文本。协议撑破 = 页面整块错位，所以值里的
+#  TAB / 换行 / NUL 必须先洗掉。
+#
+#  为什么走 shell 而不是让页面直接执行任意命令：
+#    · 三家管理器的 JS 桥各不相同（KSU 的 ksu.exec、APatch 的 exec、Magisk 没有），
+#      页面不能假定有哪一个；有桥时执行的也只有固定动作名 + 白名单校验过的值。
+#    · 动作白名单、档位名白名单、开关白名单都在这边，页面传不进任意字符串。
+#
+#  用法：
+#    xcamctl webui state                读状态（设备、开关、档位）
+#    xcamctl webui toggle KEY on|off    翻转一个 ENABLE_* 开关
+#    xcamctl webui profile <档位名>     切换并应用档位
+#    xcamctl webui enable|disable       启用 / 停用模块
+# ---------------------------------------------------------------------------
+
+# 洗掉会撑破 @XKV 协议的值：TAB、换行、NUL 一律变空格，再裁掉首尾空格。
+xc_webui_val() {
+	printf '%s' "$1" | tr '\t\n\r' '   '
+}
+
+# 输出一行 @XKV。key 由调用方保证是字面量；value 一律过一遍清洗。
+xc_webui_kv() {
+	printf '@XKV\t%s\t%s\n' "$1" "$(xc_webui_val "$2")"
+}
+
+# WebUI 允许改的开关白名单。和 action.sh 那 7 个可选增强档同一份，
+# 另加 ENABLE（总开关）—— 页面上没有别的入口能改到别处去。
+xc_webui_allowed_key() {
+	case "$1" in
+		ENABLE|ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
+		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+xc_webui_state() {
+	printf '@XKV\tprotocol\t1\n'
+	xc_webui_kv "version" "$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
+	xc_webui_kv "model" "$(xc_model_display 2>/dev/null)"
+	xc_webui_kv "platform" "$(xc_platform 2>/dev/null)"
+	xc_webui_kv "chip" "$(xc_chip_name "$(getprop ro.board.platform 2>/dev/null)" 2>/dev/null)"
+	xc_webui_kv "enabled" "$(xc_conf ENABLE true)"
+	xc_webui_kv "risk" "$(xc_conf RISK_LEVEL safe)"
+	# 当前档位：run/state 里写的是上次 apply 的那个，可能为空（还没应用过）
+	_cur="$(cat "$XC_MODSTATE" 2>/dev/null)"
+	[ -n "$_cur" ] || _cur="$(xc_best_profile 2>/dev/null)"
+	xc_webui_kv "profile" "$_cur"
+	xc_webui_kv "best" "$(xc_best_profile 2>/dev/null)"
+	# 7 个可选增强档 + 总开关
+	for _pair in \
+		"ENABLE:总开关" \
+		"ENABLE_FAST_CAMERA:快速启动" \
+		"ENABLE_NIGHT_MULTIFRAME:夜景多帧" \
+		"ENABLE_PERF_THREAD:HAL 线程优先级" \
+		"ENABLE_PERF_CAMERA:HAL 性能档" \
+		"ENABLE_PERF_THERMAL:抬高降频阈值" \
+		"ENABLE_VIDEO_STABLE:录像稳定" \
+		"ENABLE_MTK_LIVEVIEW:取景叠加参数"
+	do
+		_k="${_pair%%:*}"
+		_d="${_pair#*:}"
+		_v="$(xc_conf "$_k" false)"
+		case "$_v" in true|TRUE|1|yes|on) _v="true" ;; *) _v="false" ;; esac
+		printf '@XKV\tswitch\t%s\t%s\t%s\n' "$_k" "$_v" "$(xc_webui_val "$_d")"
+	done
+	# 档位清单：只列有自有条目的，空壳世代基底不列（和 profiles 命令一致）
+	for _p in "$MODDIR"/profiles/*/; do
+		[ -d "$_p" ] || continue
+		_n="${_p%/}"; _n="${_n##*/}"
+		case "$_n" in _base-*|platform-*|soc-*|device-*) continue ;; esac
+		grep -vcE '^[[:space:]]*(#|$)' "$_p/overrides.list" 2>/dev/null | grep -q '^0$' && continue
+		_desc="$(head -n 1 "$_p/README" 2>/dev/null)"
+		printf '@XKV\tprofile_item\t%s\t%s\n' "$_n" "$(xc_webui_val "$_desc")"
+	done
+	# 最近一条日志，页面上留一行「上次干了什么」
+	xc_webui_kv "last" "$(tail -n 1 "$(xc_logfile)" 2>/dev/null)"
+}
+
+xc_cmd_webui() {
+	_act="${1:-state}"
+	shift 2>/dev/null
+	case "$_act" in
+		state)
+			xc_webui_state
+			;;
+		toggle)
+			_k="$1"; _on="$2"
+			if ! xc_webui_allowed_key "$_k" || [ "$_k" = "ENABLE" ]; then
+				xc_err "webui: 开关不允许: $_k" 2>/dev/null
+				printf '@XERR\t开关不允许: %s\n' "$(xc_webui_val "$_k")"
+				return 1
+			fi
+			case "$_on" in
+				on|true|1) _v="true" ;;
+				off|false|0) _v="false" ;;
+				*) printf '@XERR\t值必须是 on 或 off\n'; return 1 ;;
+			esac
+			xc_conf_set "$_k" "$_v"
+			xc_info "webui: $_k -> $_v"
+			xc_cmd_apply >/dev/null 2>&1 || true
+			printf '@XOK\ttoggle\t%s\t%s\n' "$_k" "$_v"
+			;;
+		profile)
+			_p="$1"
+			if [ -z "$_p" ] || [ ! -f "$MODDIR/profiles/$_p/overrides.list" ]; then
+				printf '@XERR\t档位不存在: %s\n' "$(xc_webui_val "$_p")"
+				return 1
+			fi
+			case "$_p" in
+				*/*|*..*) printf '@XERR\t非法档位名\n'; return 1 ;;
+			esac
+			if xc_cmd_apply "$_p" >/dev/null 2>&1; then
+				printf '@XOK\tprofile\t%s\n' "$_p"
+			else
+				printf '@XERR\t应用档位失败: %s\n' "$(xc_webui_val "$_p")"
+				return 1
+			fi
+			;;
+		enable)
+			xc_cmd_enable >/dev/null 2>&1
+			printf '@XOK\tenabled\n'
+			;;
+		disable)
+			xc_cmd_disable >/dev/null 2>&1
+			printf '@XOK\tdisabled\n'
+			;;
+		*)
+			printf '@XERR\t未知动作: %s\n' "$(xc_webui_val "$_act")"
+			return 1
+			;;
+	esac
+}
+
 main() {
 	_cmd="$1"; shift 2>/dev/null
 	case "$_cmd" in
@@ -2374,6 +2513,7 @@ main() {
 		fuse)     case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
 		evidence) shift; xc_evidence_apply "$@" ;;
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;
+		webui)    xc_cmd_webui "$@" ;;
 		help|--help|-h|"") xc_usage ;;
 		*) xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;
 	esac

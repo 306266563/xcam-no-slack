@@ -6,6 +6,64 @@
 
 ---
 
+## [1.4.1] - 2026-12-16
+
+### 新增
+
+`webroot/index.html` 网页界面：总开关、7 个增强档开关、档位选择、启用 / 停用，
+不用记命令。KernelSU / APatch 在模块卡片上直接点开；Magisk 用 KSUWebUI 这类壳打开同一个页面。
+
+`xcamctl webui <动作>`（`state` / `toggle` / `profile` / `enable` / `disable`）作为页面唯一的后端，
+输出 `@XKV key<TAB>value` 机器格式；开关名、档位名都在后端查白名单，页面传不进任意字符串。
+
+新增门禁 `test/test-webui.sh` 并接入 `test/run-gates.ps1`（「WebUI」），覆盖页面入包、
+协议不被脏数据撑破、白名单拦截、toggle 真能改到配置。
+
+### 修改
+
+`module.prop` 版本改为 v1.4.1（versionCode 11401）；`update.json` 同步。
+
+README 加「7.5 网页界面（WebUI）」一节与目录结构里的 `webroot/`。
+
+### 修复
+
+无。
+
+### 交付
+
+```
+C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.4.1.zip
+```
+
+---
+
+## [1.4.0] - 2026-12-15
+
+### 新增
+
+模块根目录新增 `update.json`，`module.prop` 新增 `updateJson` 指向它，管理器里可检查更新并一键下载安装。
+
+新增 `tools/release.ps1`：读 `module.prop` 的版本号，同步 `update.json`、出包、打 tag、建 Release、推送。
+
+新增门禁 `test/check-update-json.ps1` 并接入 `test/run-gates.ps1`（「更新链路」），核对 `update.json` 与 `module.prop` 的版本、`versionCode`、`zipUrl` 一致。
+
+### 修改
+
+`module.prop` 版本改为 v1.4.0（versionCode 11400）。
+
+README 安装段补管理器内检查更新的说明；Release 附件名与打包名统一为 `相机不摆烂-vX.Y.Z.zip`。
+
+### 修复
+
+无。
+
+### 交付
+
+```
+C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.4.0.zip
+```
+
+---
 ## [1.3.0] - 2026-12-09
 
 ### 新增

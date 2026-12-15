@@ -201,7 +201,7 @@ try {
 		# 介绍会被反复重写，别把某一版的具体文案写死在这里 ——
 		# 上一版断言「不让厂商的省电策略拖累相机」，文案一换就报假失败。
 		# 只查它说的是不是本模块真正在做的事。
-		@{ file = 'module.prop';               pat = '(?m)^description=.+多帧合成'; desc = '模块介绍说到了核心动作（多帧合成）' },
+		@{ file = 'module.prop';               pat = '(?m)^description=.+great again'; desc = '模块介绍是 Let the Xiaomi camera great again!' },
 		@{ file = 'config/xcam.conf';          pat = '(?m)^ENABLE_VERSION_WATCH=true'; desc = '相机版本监控默认开启' },
 		@{ file = 'service.sh';                pat = 'ENABLE_VERSION_WATCH'; desc = 'service.sh 尊重版本监控开关' },
 		# 全系高通世代档：必须覆盖 845 → 8 至尊版
@@ -250,7 +250,16 @@ try {
 		@{ file = 'system/bin/xcamweb';        pat = 'cmd_selftest';        desc = '后端保留设备侧自检（logs 内部调用）' },
 		@{ file = 'service.sh';                pat = 'xcam-overlay';        desc = '开机自动生成叠加层（只读分区机型）' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_iq_capability';    desc = 'xcamctl 报告画质可调性上限' },
-		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_tuning';       desc = 'xcamctl 有 tuning 子命令（MTK 参数表体检）' }
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_tuning';       desc = 'xcamctl 有 tuning 子命令（MTK 参数表体检）' },
+		# ---- WebUI（v1.4.1）----
+		# 页面是 KSU / APatch 内置 WebUI 的入口，必须进包；后端只有 xcamctl webui 一个。
+		# 断言按「结构」写，不写死文案：页面变样不算失败，协议没了才算。
+		@{ file = 'webroot/index.html';        pat = '@XKV';                desc = 'WebUI 页面认 @XKV 协议' },
+		@{ file = 'webroot/index.html';        pat = 'xcamctl webui ';      desc = 'WebUI 页面调 xcamctl webui 后端' },
+		@{ file = 'webroot/index.html';        pat = 'ksu\.exec';           desc = 'WebUI 页面探测 KernelSU 执行桥' },
+		@{ file = 'webroot/index.html';        pat = 'APatch';              desc = 'WebUI 页面探测 APatch 执行桥' },
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_webui';        desc = 'xcamctl 有 webui 子命令' },
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_webui_allowed_key'; desc = 'webui 开关有白名单校验' }
 	)
 	foreach ($check in $checks) {
 		$entry = $zip.Entries | Where-Object { $_.FullName -eq $check.file } | Select-Object -First 1

@@ -79,7 +79,8 @@ $Include = @(
 	'diagnose.sh',
 	'config',
 	'profiles',
-	'system'
+	'system',
+	'webroot'
 )
 
 foreach ($item in $Include) {

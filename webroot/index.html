@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>相机不摆烂</title>
+<style>
+  :root{
+    --bg:#0d0d0f; --fg:#f2f2f7; --sub:#9a9aa3; --line:rgba(255,255,255,.10);
+    --card:rgba(255,255,255,.06); --card2:rgba(255,255,255,.03);
+    --accent:#3ddc97; --danger:#ff6b6b; --warn:#ffca3a;
+    --radius:22px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f2f2f7; --fg:#111; --sub:#6b6b73; --line:rgba(0,0,0,.08);
+           --card:rgba(255,255,255,.75); --card2:rgba(255,255,255,.5); }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+    padding:18px 14px calc(86px + env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{font-size:26px;margin:2px 0 2px;letter-spacing:-.4px}
+  .sub{color:var(--sub);font-size:13px}
+  .card{
+    background:var(--card); border:1px solid var(--line);
+    border-radius:var(--radius); padding:14px 16px; margin:12px 0;
+    backdrop-filter:blur(20px) saturate(160%); -webkit-backdrop-filter:blur(20px) saturate(160%);
+  }
+  .card h2{font-size:13px;font-weight:600;letter-spacing:.3px;color:var(--sub);margin:0 0 10px;text-transform:none}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px}
+  .kv b{font-weight:500;color:var(--sub)}
+  .kv span{text-align:right;word-break:break-word}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid var(--line)}
+  .row:first-of-type{border-top:none;padding-top:4px}
+  .row .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .row .t strong{font-weight:500;font-size:15px}
+  .row .t em{font-style:normal;font-size:12px;color:var(--sub)}
+  /* 开关 — iOS 风格 */
+  .sw{flex:0 0 auto;position:relative;width:51px;height:31px;border-radius:31px;border:none;padding:0;
+      background:rgba(120,120,128,.35);transition:background .22s cubic-bezier(.4,0,.2,1);cursor:pointer}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;
+      background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.28);transition:transform .22s cubic-bezier(.4,0,.2,1)}
+  .sw[aria-checked="true"]{background:var(--accent)}
+  .sw[aria-checked="true"]::after{transform:translateX(20px)}
+  .sw:disabled{opacity:.45;cursor:default}
+  /* 档位胶囊 */
+  .chips{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;
+    padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--card2);
+    color:var(--fg);font:inherit;cursor:pointer;transition:transform .12s ease, background .2s}
+  .chip:active{transform:scale(.985)}
+  .chip b{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+  .chip i{font-style:normal;font-size:12px;color:var(--sub);line-height:1.35}
+  .chip[aria-current="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .chip[aria-current="true"] b::after{content:"当前";font-size:11px;font-weight:600;color:var(--accent);
+      border:1px solid var(--accent);border-radius:999px;padding:0 6px;line-height:1.5}
+  .btn{width:100%;padding:13px;border-radius:16px;border:1px solid var(--line);background:var(--card);
+       color:var(--fg);font:inherit;font-weight:600;cursor:pointer;margin-top:8px;transition:transform .12s}
+  .btn:active{transform:scale(.985)}
+  .btn.danger{color:var(--danger)}
+  .btn.primary{background:var(--accent);color:#0a1f15;border-color:transparent}
+  .note{font-size:12px;color:var(--sub);line-height:1.55;margin-top:10px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;margin-left:8px}
+  .badge.ok{background:rgba(61,220,151,.16);color:var(--accent)}
+  .badge.off{background:rgba(120,120,128,.22);color:var(--sub)}
+  .badge.risk{background:rgba(255,107,107,.16);color:var(--danger)}
+  #toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,14px);opacity:0;pointer-events:none;
+    background:rgba(28,28,32,.94);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;
+    max-width:calc(100vw - 40px);text-align:center;transition:opacity .25s, transform .25s;z-index:9}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #toast.err{background:rgba(150,30,30,.94)}
+  .loading{opacity:.5;pointer-events:none}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+</style>
+</head>
+<body>
+
+<h1>相机不摆烂</h1>
+<div class="sub" id="headline">读取中…</div>
+
+<div class="card" id="devcard">
+  <h2>设备</h2>
+  <div id="devkv"></div>
+</div>
+
+<div class="card">
+  <h2>开关</h2>
+  <div id="switches"></div>
+  <div class="note">每项都有代价，说明在档位里。改完会自动重新应用一次。</div>
+</div>
+
+<div class="card">
+  <h2>档位</h2>
+  <div class="chips" id="chips"></div>
+  <div class="note">点一个档位就切过去并立即应用。高风险档要先放开 RISK_LEVEL。</div>
+</div>
+
+<div class="card">
+  <h2>模块</h2>
+  <button class="btn primary" id="en">启用</button>
+  <button class="btn danger" id="dis">停用并回滚</button>
+  <div class="note" id="lastlog"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var bridges = [];
+  function bridgeExec(cmd, cb){
+    // KernelSU / APatch 的 WebUI 可能提供不同入口；都没有时 cb 收不到结果。
+    if (window.ksu && typeof ksu.exec === "function") { bridges.push("ksu"); return ksu.exec(cmd, cb); }
+    if (window.APatch && typeof APatch.exec === "function") { bridges.push("apatch"); return APatch.exec(cmd, cb); }
+    if (typeof window.exec === "function") { bridges.push("exec"); return window.exec(cmd, cb); }
+    return false;
+  }
+  function bridgeNote(){
+    if (bridges.length) return "";
+    return "（没检测到执行桥：页面只显示状态。KernelSU / APatch 内置 WebUI 或带命令执行能力的壳能点。）";
+  }
+
+  var $ = function(id){ return document.getElementById(id); };
+  function toast(msg, isErr){
+    var t = $("toast"); t.textContent = msg; t.className = isErr ? "show err" : "show";
+    clearTimeout(toast._t); toast._t = setTimeout(function(){ t.className = ""; }, 2600);
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function kv(k, v){ return '<div class="kv"><b>' + esc(k) + '</b><span>' + esc(v || "—") + '</span></div>'; }
+
+  // 解析 @XKV 行。协议：@XKV<TAB>kind<TAB>...，页面只按 TAB 切，不解析人读文本。
+  function parse(out){
+    var st = { switches: [], profiles: [] };
+    String(out || "").split("\n").forEach(function(line){
+      if (line.indexOf("@XKV\t") !== 0) return;
+      var p = line.split("\t");
+      var kind = p[1];
+      if (kind === "switch") {
+        st.switches.push({ key: p[2], on: p[3] === "true", desc: p[4] || "" });
+      } else if (kind === "profile_item") {
+        st.profiles.push({ name: p[2], desc: p[3] || "" });
+      } else if (kind === "protocol") {
+        st.protocol = p[2];
+      } else if (kind) {
+        st[kind] = p[2] || "";
+      }
+    });
+    return st;
+  }
+
+  var state = { switches: [], profiles: [] };
+
+  function render(){
+    $("headline").textContent = (state.model || "未知机型") +
+      (state.chip ? " · " + state.chip : "") +
+      (state.enabled === "true" ? " · 运行中" : " · 已停用");
+    $("devkv").innerHTML =
+      kv("机型", state.model) + kv("平台", state.platform) + kv("芯片", state.chip) +
+      kv("版本", state.version) + kv("档位", state.profile) +
+      kv("风险", state.risk);
+    $("lastlog").textContent = state.last ? ("上次记录：" + state.last) : bridgeNote();
+
+    // 开关
+    var box = $("switches");
+    box.innerHTML = "";
+    state.switches.forEach(function(s){
+      var row = document.createElement("div"); row.className = "row";
+      var t = document.createElement("div"); t.className = "t";
+      t.innerHTML = '<strong>' + esc(s.key.replace(/^ENABLE_?/, "") || "总开关来") + '</strong><em>' + esc(s.desc) + '</em>';
+      var b = document.createElement("button");
+      b.className = "sw"; b.setAttribute("role", "switch");
+      b.setAttribute("aria-checked", s.on ? "true" : "false");
+      b.setAttribute("aria-label", s.desc || s.key);
+      b.onclick = function(){ toggle(s); };
+      row.appendChild(t); row.appendChild(b); box.appendChild(row);
+    });
+
+    // 档位
+    var c = $("chips"); c.innerHTML = "";
+    state.profiles.forEach(function(p){
+      var el = document.createElement("button");
+      el.className = "chip"; el.type = "button";
+      el.setAttribute("aria-current", p.name === state.profile ? "true" : "false");
+      el.innerHTML = "<b>" + esc(p.name) + "</b><i>" + esc(p.desc) + "</i>";
+      el.onclick = function(){ pick(p.name); };
+      c.appendChild(el);
+    });
+  }
+
+  function refresh(){
+    document.body.classList.add("loading");
+    var ok = bridgeExec("xcamctl webui state", function(out){
+      state = parse(out); render(); document.body.classList.remove("loading");
+    });
+    if (!ok) { document.body.classList.remove("loading"); render(); toast(bridgeNote(), true); }
+  }
+
+  function run(args, okMsg){
+    document.body.classList.add("loading");
+    var ok = bridgeExec("xcamctl webui " + args, function(out){
+      document.body.classList.remove("loading");
+      var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
+      if (err) toast(err.replace(/^@XERR\t/, ""), true);
+      else { toast(okMsg); refresh(); }
+    });
+    if (!ok) { document.body.classList.remove("loading"); toast(bridgeNote(), true); }
+  }
+
+  function toggle(s){
+    run("toggle " + s.key + " " + (s.on ? "off" : "on"), (s.desc || s.key) + (s.on ? " 已关" : " 已开"));
+  }
+  function pick(name){ run("profile " + name, "已切到 " + name); }
+  $("en").onclick = function(){ run("enable", "已启用"); };
+  $("dis").onclick = function(){ run("disable", "已停用并回滚"); };
+
+  refresh();
+})();
+</script>
+</body>
+</html>

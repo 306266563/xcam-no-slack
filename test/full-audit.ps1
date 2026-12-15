@@ -237,7 +237,7 @@ $md = @()
 # 只有 build.ps1 的 $Include 会被打进 zip。仓库根的 README.md / LICENSE 是给代码托管首页
 # 看的，不在这份清单里、不会进包，也不算模块文件 —— 所以 .md 按真打包清单查。
 $packList = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
-	'config','profiles','system')
+	'config','profiles','system','webroot')
 foreach ($p in $packList) {
 	if (-not (Test-Path $p)) { continue }
 	if ((Get-Item $p).PSIsContainer) {
