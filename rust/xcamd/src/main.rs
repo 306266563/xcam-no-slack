@@ -849,11 +849,12 @@ mod tests {
             profiles.display()
         );
 
-        for (code, platform, expected) in [
-            ("polaris", "sdm845", "device-polaris"),
-            ("alioth", "sm8250", "device-alioth"),
-            ("xaga", "mt6895", "device-xaga"),
-            ("dada", "sm8750", "soc-qcom-8elite"),
+        for (code, platform, expected, inherited) in [
+            ("polaris", "sdm845", "device-polaris", false),
+            ("alioth", "sm8250", "device-alioth", false),
+            ("xaga", "mt6895", "device-xaga", false),
+            ("dada", "sm8750", "soc-qcom-8elite", false),
+            ("songyuan", "sm8850", "soc-qcom-8elite-gen5", true),
         ] {
             let device = Device {
                 device: code.into(),
@@ -882,11 +883,24 @@ mod tests {
                 "{code}: 不应选择空模板 {}",
                 resolution.chosen
             );
-            assert!(
-                profile::count_active_entries(&overrides) > 0,
-                "{code}: {} 没有生效条目",
-                resolution.chosen
-            );
+            if inherited {
+                let base_file = profiles.join(&resolution.chosen).join("base");
+                let base = std::fs::read_to_string(&base_file)
+                    .unwrap_or_else(|e| panic!("{code}: 无法读取继承关系 {}: {e}", base_file.display()));
+                let parent = base.trim();
+                let parent_overrides = profile::overrides_path(&profiles, parent);
+                assert!(parent_overrides.is_file(), "{code}: 缺少继承档 {}", parent_overrides.display());
+                assert!(
+                    profile::count_active_entries(&parent_overrides) > 0,
+                    "{code}: SoC 档与父档均无有效条目"
+                );
+            } else {
+                assert!(
+                    profile::count_active_entries(&overrides) > 0,
+                    "{code}: {} 没有生效条目",
+                    resolution.chosen
+                );
+            }
         }
     }
 
