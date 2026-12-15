@@ -36,11 +36,12 @@ locked=0
 
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
-	printf '%s %s %s\n' "$$" "$1" "$key" >> "${conf_file}.trace"
+	printf '%s %s %s conf=%s lock=%s\n' "$" "$1" "$key" "$conf_file" "$lock" >> "${conf_file}.trace"
 }
 
 cleanup() {
 	[ "$locked" -eq 1 ] || return 0
+	trace_write cleanup
 	owner="$(cat "$lock/pid" 2>/dev/null)"
 	if [ "$owner" = "$$" ]; then
 		rm -f "$tmp" "$lock/pid" 2>/dev/null
@@ -52,6 +53,7 @@ cleanup() {
 }
 
 while ! mkdir "$lock" 2>/dev/null; do
+	trace_write wait
 	owner="$(cat "$lock/pid" 2>/dev/null)"
 	waited=$((waited + 1))
 	if [ "$waited" -ge 30 ]; then
