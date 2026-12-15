@@ -1,4 +1,4 @@
-# device-xaga —— Redmi Note 11T Pro / K50i（xaga，mt6895 天玑8100，主摄 S5KHM6 1.08 亿）
+# device-xaga —— Redmi Note 11T Pro / K50i（xaga，mt6895 天玑8100，主摄 S5KGW1 64MP）
 # 只做 MTK 上确定有效的省开销项: MTK 相机栈是 mtkcam HAL + Imagiq，没有 camxoverridesettings.txt，成像策略在 dwp/tuning 二进制里。
 # 生效方式：xcamd 开流前 setprop 写入，rollback 还原原值；prop-if-exists 保证本机没有的键自动跳过。
 
@@ -20,7 +20,7 @@ prop-if-exists|debug.cam.drawid|0
 prop|persist.vendor.camera.disablePDAF|0
 
 # ---------- 比调参更值得做的三件事 ----------
-# 1) 108MP 模式别开: S5KHM6 日常九合一输出 12MP，108MP 是单像素进光量骤降，暗光噪点明显变差，像素尺寸决定、算法补不了。
+# 1) 64MP 全像素模式别开: S5KHM6 日常九合一输出 12MP，108MP 是单像素进光量下降，暗光噪点明显变差，像素尺寸决定、算法补不了。
 # 2) GCam 能不能用看 Camera2 能力，跑 xcamctl gcam 看实测结论；MTK 的移植成功率明显低于高通。
 # 3) 专业模式手动压 ISO 加长快门，是物理上最有效的降噪手段。
 

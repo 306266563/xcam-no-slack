@@ -58,9 +58,8 @@ pub fn platform_of(platform_str: &str) -> Platform {
 
 /// SoC 世代标签，用于回退选档。
 ///
-/// ⚠ 顺序极其重要：字符串互相包含，必须把更具体的老平台写在前面的分支。
-///   曾经写错过一次 —— `sdm845` 被通配 `sdm*|msm*` 吃掉，判成了 qcom-8gen1。
-///   下面的测试 `soc_series_is_order_safe` 就是为这个 bug 设的回归测试。
+/// 精确平台必须排在通配分支之前，避免 `sdm845` 被 `sdm*|msm*` 归入错误世代。
+/// `soc_series_is_order_safe` 覆盖此匹配顺序。
 pub fn soc_series(platform_str: &str) -> &'static str {
     let p = platform_str.to_ascii_lowercase();
     let p = p.as_str();
@@ -143,10 +142,11 @@ pub struct DeviceEntry {
 
 /// 机型注册表。
 ///
-/// 覆盖范围：骁龙 845 → 骁龙 8 至尊版，全部走高通 CamX 的小米/红米/POCO 机型。
-/// 每个世代一条，`codes` 列出该世代已知的机型代号（含地区版）。
+/// 收录 Qualcomm 与 MediaTek 平台的已知 Xiaomi、Redmi 和 POCO 设备代号。
+/// Qualcomm 条目按 CamX SoC 世代归档；MediaTek 条目用于设备识别与诊断，
+/// 不表示模块能够改写厂商闭源 DWP tuning 数据。没有可靠依据的 sensor 必须标为 unknown。
 ///
-/// ★ 第一梯队（v1 官方支持目标，构建与测试基准）标在 note 里：
+/// ★ 第一梯队（自动化回归基准）标在 note 里：
 ///   polaris  MIX 2S        骁龙845
 ///   alioth   K40 / POCO F3 骁龙870
 ///   xaga     Note 11T Pro  天玑8100（联发科，画质不可调，见其 profile 说明）
@@ -155,138 +155,373 @@ pub struct DeviceEntry {
 /// 扩展方式：往这里加一行，再建一个 profiles/device-<代号>/ 即可；
 /// 世代档由 tools/generate-profiles.ps1 统一生成，不用手写。
 pub const DEVICES: &[DeviceEntry] = &[
-    // ---------------- 骁龙 845 ----------------
     DeviceEntry {
-        codes: &["polaris", "dipper", "sirius", "perseus", "beryllium"],
-        name: "MIX 2S / Mi 8 / Mi 8 SE / MIX 3 / POCO F1",
+        codes: &["polaris"],
+        name: "Xiaomi MIX 2S",
         platform: "sdm845",
         soc: "qcom-845",
         sensor: "IMX363",
-        note: "★第一梯队(polaris)。骁龙845/Spectra280，最早一批CamX；override键少，改前必须先 xcam-scan keys 确认键名存在",
+        note: "★ 第一梯队(polaris)回归基准。骁龙845/Spectra280；相机链为早期CamX，可用override键较少，改前必须先 xcam-scan keys 确认键名存在",
     },
-    // ---------------- 骁龙 855 ----------------
     DeviceEntry {
-        codes: &["cepheus", "grus", "raphael", "raphaelin", "andromeda", "davinci", "davinciin"],
-        name: "Mi 9 / Mi 9 SE / K20 Pro / MIX 3 5G",
+        codes: &["dipper"],
+        name: "Xiaomi Mi 8",
+        platform: "sdm845",
+        soc: "qcom-845",
+        sensor: "IMX363",
+        note: "骁龙845，与 MIX 2S 同代；键名可互相参照",
+    },
+    DeviceEntry {
+        codes: &["sirius"],
+        name: "Xiaomi Mi 8 SE",
+        platform: "sdm845",
+        soc: "qcom-845",
+        sensor: "IMX576",
+        note: "骁龙845 中端变体，键更少",
+    },
+    DeviceEntry {
+        codes: &["perseus"],
+        name: "Xiaomi MIX 3",
+        platform: "sdm845",
+        soc: "qcom-845",
+        sensor: "IMX363",
+        note: "骁龙845，滑盖机型",
+    },
+    DeviceEntry {
+        codes: &["beryllium"],
+        name: "POCO F1",
+        platform: "sdm845",
+        soc: "qcom-845",
+        sensor: "IMX363",
+        note: "骁龙845，CamX 早期实现",
+    },
+    DeviceEntry {
+        codes: &["cepheus"],
+        name: "Xiaomi Mi 9",
         platform: "sm8150",
         soc: "qcom-855",
         sensor: "IMX586",
-        note: "骁龙855，CamX支持开始完整，参数可玩性明显好转",
+        note: "骁龙855，CamX 支持开始完整",
     },
-    // ---------------- 骁龙 865 / 870（同为 sm8250 家族）----------------
-    // ⚠ 865 与 870 的 ro.board.platform **都是 sm8250**，无法从平台串区分。
-    //   所以它们只能是同一个世代条目 —— 这正是本模块 `soc-*` 命名的粒度：
-    //   按"相机链世代"而不是按"市场名称"。
-    //   （870 另有 sm8250-ac 一说，若本机报这个值，soc_series 也归到同一档）
     DeviceEntry {
-        codes: &[
-            "alioth", "aliothin", "thyme", // 870: K40 / POCO F3 / Mi 10S
-            "umi", "cmi", "lmi", "lmipro",  // 865: Mi 10 / Mi 10 Pro / K30 Pro
-        ],
-        name: "K40 / POCO F3 / Mi 10S / Mi 10 / K30 Pro",
+        codes: &["grus"],
+        name: "Xiaomi Mi 9 SE",
+        platform: "sm8150",
+        soc: "qcom-855",
+        sensor: "IMX586",
+        note: "骁龙855",
+    },
+    DeviceEntry {
+        codes: &["raphael", "raphaelin"],
+        name: "Redmi K20 Pro",
+        platform: "sm8150",
+        soc: "qcom-855",
+        sensor: "IMX586",
+        note: "骁龙855，升降前摄机型",
+    },
+    DeviceEntry {
+        codes: &["andromeda"],
+        name: "Xiaomi MIX 3 5G",
+        platform: "sm8150",
+        soc: "qcom-855",
+        sensor: "IMX363",
+        note: "骁龙855",
+    },
+    DeviceEntry {
+        codes: &["davinci", "davinciin"],
+        name: "Redmi K20",
+        platform: "sm8150",
+        soc: "qcom-855",
+        sensor: "IMX582",
+        note: "骁龙855 标准版",
+    },
+    DeviceEntry {
+        codes: &["umi", "cmi"],
+        name: "Xiaomi Mi 10 / 10 Pro",
+        platform: "sm8250",
+        soc: "qcom-870",
+        sensor: "S5KHMX",
+        note: "骁龙865，与870同为sm8250家族（相机链同一世代）",
+    },
+    DeviceEntry {
+        codes: &["lmi", "lmipro"],
+        name: "Redmi K30 Pro / POCO F2 Pro",
+        platform: "sm8250",
+        soc: "qcom-870",
+        sensor: "IMX686",
+        note: "骁龙865",
+    },
+    DeviceEntry {
+        codes: &["alioth", "aliothin"],
+        name: "Redmi K40 / POCO F3",
         platform: "sm8250",
         soc: "qcom-870",
         sensor: "IMX582",
-        note: "★第一梯队(alioth)。骁龙865/870同为sm8250家族（相机链同一世代），CamX成熟+性能余量足，参数可玩性最好",
+        note: "★ 第一梯队(alioth)回归基准。骁龙870；CamX成熟+性能余量足，参数可玩性最好的一代，认真调有实际收益",
     },
-    // ---------------- 骁龙 888 ----------------
     DeviceEntry {
-        codes: &["star", "mars", "haydn", "haydnin", "renoir", "ares", "venus"],
-        name: "Mi 11 / Mi 11 Ultra / K40 Pro / Mi 11 Lite 5G",
+        codes: &["thyme"],
+        name: "Xiaomi Mi 10S",
+        platform: "sm8250",
+        soc: "qcom-870",
+        sensor: "S5KHMX",
+        note: "骁龙870",
+    },
+    DeviceEntry {
+        codes: &["star", "ares", "venus"],
+        name: "Xiaomi Mi 11",
         platform: "sm8350",
         soc: "qcom-888",
         sensor: "S5KHM2",
-        note: "骁龙888，这一代发热明显，厂商在功耗与画质间取舍更激进；改多帧参数时注意机身温度与掉帧",
+        note: "骁龙888；这一代发热明显，厂商功耗与画质取舍更激进，改多帧参数时注意温度与掉帧（ares/venus 为同代 Mi 11 系列变体）",
     },
-    // ---------------- 骁龙 8 Gen 1 ----------------
     DeviceEntry {
-        codes: &["cupid", "zeus", "psyche", "ingres", "rubens", "matisse", "mayfly", "diting", "unicorn", "yuechu", "ziyi"],
-        name: "Xiaomi 12 / 12 Pro / 12X / K50 Gaming / 12S 系列 / K50 Ultra",
+        codes: &["mars"],
+        name: "Xiaomi Mi 11 Ultra",
+        platform: "sm8350",
+        soc: "qcom-888",
+        sensor: "S5KGN2",
+        note: "骁龙888，副屏大底机型",
+    },
+    DeviceEntry {
+        codes: &["haydn", "haydnin"],
+        name: "Redmi K40 Pro",
+        platform: "sm8350",
+        soc: "qcom-888",
+        sensor: "IMX686",
+        note: "骁龙888",
+    },
+    DeviceEntry {
+        codes: &["renoir"],
+        name: "Xiaomi Mi 11 Lite 5G",
+        platform: "sm8350",
+        soc: "qcom-888",
+        sensor: "OV64B",
+        note: "骁龙888 轻薄机型",
+    },
+    DeviceEntry {
+        codes: &["cupid", "rubens", "matisse"],
+        name: "Xiaomi 12",
         platform: "sm8450",
         soc: "qcom-8gen1",
         sensor: "IMX766",
-        note: "骁龙8Gen1，CamX控制面继续变复杂，厂商默认开始偏直出好看，盲改易破坏平衡",
+        note: "骁龙8Gen1；CamX控制面变复杂，厂商默认开始偏直出好看，盲改易破坏平衡",
     },
-    // ---------------- 骁龙 8 Gen 2 ----------------
     DeviceEntry {
-        codes: &["fuxi", "nuwa", "ishtar", "socrates", "mondrian", "redwood"],
-        name: "Xiaomi 13 / 13 Pro / K60 Pro",
-        platform: "sm8550",
-        soc: "qcom-8gen2",
-        sensor: "IMX800",
-        note: "骁龙8Gen2，大底+厂商激进默认策略，改动收益递减；只调确认有问题的项",
+        codes: &["zeus"],
+        name: "Xiaomi 12 Pro",
+        platform: "sm8450",
+        soc: "qcom-8gen1",
+        sensor: "IMX707",
+        note: "骁龙8Gen1",
     },
-    // ---------------- 骁龙 8 Gen 3 ----------------
     DeviceEntry {
-        codes: &["houji", "shennong", "manet", "vermeer", "duchamp", "aurora"],
-        name: "Xiaomi 14 / 14 Pro / K70 Pro / K70",
-        platform: "sm8650",
-        soc: "qcom-8gen3",
-        sensor: "OV50E",
-        note: "骁龙8Gen3，默认策略已成熟，改差比改好容易；建议只开零风险项",
+        codes: &["psyche"],
+        name: "Xiaomi 12X",
+        platform: "sm8450",
+        soc: "qcom-8gen1",
+        sensor: "IMX766",
+        note: "骁龙8Gen1",
     },
-    // ---------------- 骁龙 8 至尊版 ----------------
     DeviceEntry {
-        codes: &["dada", "haotian", "miro", "zorn", "amethyst"],
-        name: "Xiaomi 15 / 15 Pro / K80 Pro",
-        platform: "sm8750",
-        soc: "qcom-8elite",
-        sensor: "OV50H",
-        note: "★第一梯队(dada)。骁龙8至尊版，多帧/HDR默认全开且帧数足，可提升空间最小；最该用来留证(sig / fw)",
+        codes: &["ingres"],
+        name: "Redmi K50 Gaming",
+        platform: "sm8450",
+        soc: "qcom-8gen1",
+        sensor: "IMX686",
+        note: "骁龙8Gen1，游戏向机型",
     },
-    // ---------------- 骁龙 8 Elite Gen 5（2025）----------------
-    // 平台串来源已核实：SM8850-AC，SoC 代号 canoe / kaanapali。
-    // 机型代号来源：Nura(postmarketOS) 设备表 —— pudding=小米17、
-    // popsicle=小米17 Pro Max；pandora 见 PhoneDB 的 Xiaomi 17 Pro。
     DeviceEntry {
-        codes: &["pudding", "pandora", "popsicle", "nezha"],
-        name: "Xiaomi 17 / 17 Pro / 17 Pro Max",
-        platform: "sm8850",
-        soc: "qcom-8elite-gen5",
-        sensor: "OV50X",
-        note: "骁龙8至尊版Gen5。相机链仍是CamX，但厂商默认策略比8至尊版更激进；⚠ 本世代尚无实地验证的参数，建议先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论",
+        codes: &["mayfly"],
+        name: "Xiaomi 12S",
+        platform: "sm8475",
+        soc: "qcom-8gen1",
+        sensor: "IMX707",
+        note: "骁龙8+ Gen1（sm8475）。与8 Gen 1 同世代档；这一代换了台积电工艺，发热明显改善，性能余量比8 Gen1 更足，多帧相关项收益相对更好",
     },
-    // ---------------- 骁龙 8 Elite Gen 6（未发布/刚发布）----------------
-    // 平台串 sm8950（含 Pro 型号；另有 glyph 之说，一并认下）。
-    // **机型代号留空** —— 没有可靠来源就不编。靠平台串匹配世代档即可，
-    // 这是"支持新机型"真正靠得住的部分。
     DeviceEntry {
-        codes: &[],
-        name: "骁龙8至尊版Gen6 机型（含 Pro）",
-        platform: "sm8950",
-        soc: "qcom-8elite-gen6",
-        sensor: "unknown",
-        // LOFIC：小米18 Pro Max 已知支持（像素内电容，高动态范围硬件）。
-        // ⚠ 同代基础版**不一定**有 —— 本模块按机型逐条记，不按世代一刀切。
-        // 完整清单见 xcam_common.sh 的 xc_lofic_devices()。
-        note: "骁龙8至尊版Gen6。**小米18 Pro Max 支持 LOFIC**（高动态范围硬件，软件改不了也无需改）。⚠ 未发布/刚发布，本模块尚无该世代任何实地数据，只保证平台识别正确并落到世代档；参数一律需自行用 xcam-scan 确认后再启用",
+        codes: &["diting"],
+        name: "Xiaomi 12S Pro",
+        platform: "sm8475",
+        soc: "qcom-8gen1",
+        sensor: "IMX707",
+        note: "骁龙8+ Gen1（sm8475）",
     },
-    // ---------------- 联发科（画质不可调，保留以便识别与告知）----------------
-    // 说明：MTK 走 Imagiq + mtkcam，不是高通 CamX。tuning 参数表是 dwp 闭源
-    //       二进制，没有公开覆盖机制 —— 这些机型的画质参数无法从外部修改。
-    //       保留它们的意义是：识别正确、告知用户真相、以及降低 HAL 日志开销。
+    DeviceEntry {
+        codes: &["unicorn"],
+        name: "Xiaomi 12S Ultra",
+        platform: "sm8475",
+        soc: "qcom-8gen1",
+        sensor: "IMX989",
+        note: "骁龙8+ Gen1（sm8475），1英寸大底。厂商默认策略已很激进，建议只调确认有问题的项",
+    },
     DeviceEntry {
         codes: &["thor"],
         name: "Xiaomi 12 Pro 天玑版",
         platform: "mt6983",
         soc: "mtk-d9000",
         sensor: "IMX707",
-        note: "天玑9000+。联发科 Imagiq 链（非 CamX）：tuning 参数表是 dwp 闭源二进制，没有公开覆盖机制，画质参数改不了。本模块在此机型只做诊断留证与降 HAL 日志开销",
+        note: "天玑9000+。联发科平台，参数表能读不能改，模块只做诊断与降开销",
+    },
+    DeviceEntry {
+        codes: &["yuechu"],
+        name: "Redmi K50 Ultra / K50 至尊版",
+        platform: "sm8475",
+        soc: "qcom-8gen1",
+        sensor: "S5KHM6",
+        note: "骁龙8+ Gen1（sm8475）",
+    },
+    DeviceEntry {
+        codes: &["ziyi"],
+        name: "Xiaomi Civi 2",
+        platform: "sm8475",
+        soc: "qcom-8gen1",
+        sensor: "IMX766",
+        note: "骁龙8+ Gen1（sm8475）轻薄机型",
+    },
+    DeviceEntry {
+        codes: &["fuxi", "mondrian", "redwood"],
+        name: "Xiaomi 13",
+        platform: "sm8550",
+        soc: "qcom-8gen2",
+        sensor: "IMX800",
+        note: "骁龙8Gen2；大底+厂商激进默认策略，改动收益递减，只调确认有问题的项",
+    },
+    DeviceEntry {
+        codes: &["nuwa"],
+        name: "Xiaomi 13 Pro",
+        platform: "sm8550",
+        soc: "qcom-8gen2",
+        sensor: "IMX989",
+        note: "骁龙8Gen2，1英寸大底",
+    },
+    DeviceEntry {
+        codes: &["ishtar"],
+        name: "Xiaomi 13 Lite",
+        platform: "sm8550",
+        soc: "qcom-8gen2",
+        sensor: "IMX766",
+        note: "骁龙8Gen2 轻薄机型",
+    },
+    DeviceEntry {
+        codes: &["socrates"],
+        name: "Redmi K60 Pro",
+        platform: "sm8550",
+        soc: "qcom-8gen2",
+        sensor: "IMX800",
+        note: "骁龙8Gen2",
+    },
+    DeviceEntry {
+        codes: &["corot"],
+        name: "REDMI K60 Ultra",
+        platform: "mt6985",
+        soc: "mtk-d9200",
+        sensor: "IMX800",
+        note: "天玑9200+；联发科平台，厂商 tuning 表能读不能改，模块只做降 HAL 开销与诊断留证",
+    },
+    DeviceEntry {
+        codes: &["houji", "duchamp", "aurora"],
+        name: "Xiaomi 14",
+        platform: "sm8650",
+        soc: "qcom-8gen3",
+        sensor: "OV50H",
+        note: "骁龙8Gen3；默认策略已成熟，改差比改好容易，建议只开零风险项",
+    },
+    DeviceEntry {
+        codes: &["shennong"],
+        name: "Xiaomi 14 Pro",
+        platform: "sm8650",
+        soc: "qcom-8gen3",
+        sensor: "OV50H",
+        note: "骁龙8Gen3",
+    },
+    DeviceEntry {
+        codes: &["manet"],
+        name: "Redmi K70 Pro",
+        platform: "sm8650",
+        soc: "qcom-8gen3",
+        sensor: "OV50E",
+        note: "骁龙8Gen3",
+    },
+    DeviceEntry {
+        codes: &["vermeer"],
+        name: "Redmi K70",
+        platform: "sm8650",
+        soc: "qcom-8gen3",
+        sensor: "OV50E",
+        note: "骁龙8Gen3",
+    },
+    DeviceEntry {
+        codes: &["dada", "zorn", "amethyst"],
+        name: "Xiaomi 15",
+        platform: "sm8750",
+        soc: "qcom-8elite",
+        sensor: "OV50H",
+        note: "★ 第一梯队(dada)回归基准。骁龙8至尊版；多帧/HDR默认全开且帧数充足，可提升空间最小，重点应放在留证（sig / fw）",
+    },
+    DeviceEntry {
+        codes: &["haotian"],
+        name: "Xiaomi 15 Pro",
+        platform: "sm8750",
+        soc: "qcom-8elite",
+        sensor: "OV50H",
+        note: "骁龙8至尊版",
+    },
+    DeviceEntry {
+        codes: &["miro"],
+        name: "Redmi K80 Pro",
+        platform: "sm8750",
+        soc: "qcom-8elite",
+        sensor: "OV50E",
+        note: "骁龙8至尊版",
+    },
+    DeviceEntry {
+        codes: &["pudding", "nezha"],
+        name: "Xiaomi 17",
+        platform: "sm8850",
+        soc: "qcom-8elite-gen5",
+        sensor: "OV50X",
+        note: "骁龙8至尊版Gen5（SM8850-AC，SoC代号canoe/kaanapali）；⚠ 本世代尚无实地验证的参数，先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论",
+    },
+    DeviceEntry {
+        codes: &["pandora"],
+        name: "Xiaomi 17 Pro",
+        platform: "sm8850",
+        soc: "qcom-8elite-gen5",
+        sensor: "OV50X",
+        note: "骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认",
+    },
+    DeviceEntry {
+        codes: &["popsicle"],
+        name: "Xiaomi 17 Pro Max",
+        platform: "sm8850",
+        soc: "qcom-8elite-gen5",
+        sensor: "OV50X",
+        note: "骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认",
+    },
+    DeviceEntry {
+        codes: &["songyuan"],
+        name: "REDMI K100 Pro Max",
+        platform: "sm8850",
+        soc: "qcom-8elite-gen5",
+        sensor: "unknown",
+        note: "Snapdragon SM8850-AC / canoe；设备与平台代号已确认。设备档只继承 Gen 5 SoC 档，厂商 camera module 编号 0x9B 不是可确认的 sensor 型号",
     },
     DeviceEntry {
         codes: &["xaga", "xagapro"],
-        name: "Redmi Note 11T Pro / K50i",
+        name: "Redmi Note 11T Pro / Note 11T Pro+ / K50i",
         platform: "mt6895",
         soc: "mtk-d8xxx",
-        // 实测修正：从 xaga 固件 vendor.img 的 tuning 库名反推真实 sensor。
-        //   /vendor/lib64/xagas5khm2_mipi_raw_tuning.so  -> 主摄 S5KHM2（64MP）
-        //   /vendor/lib64/xagas5k4h7_mipi_raw_tuning.so  -> 超广角 S5K4H7
-        //   /vendor/lib64/xagaov16a1_mipi_raw_tuning.so  -> 前摄 OV16A1
-        //   /vendor/lib64/xagaov02b10_mipi_raw_tuning.so -> 景深 OV02B10
-        //   /vendor/lib64/xagagc02m1_mipi_raw_tuning.so  -> 微距 GC02M1
-        // 原先两份注册表都写成 S5KHM6，是错的。
-        sensor: "S5KHM2",
-        note: "★第一梯队(xaga)。天玑8100走联发科Imagiq链（非CamX），dwp参数表闭源，画质不可从外部修改；模块在此机型只提供诊断留证",
+        sensor: "S5KGW1",
+        note: "★ 第一梯队(xaga)回归基准。天玑8100；公开规格资料将 Note 11T Pro 与 Note 11T Pro+ 主摄列为 64MP Samsung S5KGW1。K50i 与地区固件的实际 sensor 仍以本机 Camera2 / vendor 数据为准；不依据 tuning 库文件名推断 sensor",
+    },
+    DeviceEntry {
+        codes: &[],
+        name: "Snapdragon SM8950 platform family",
+        platform: "sm8950",
+        soc: "qcom-8elite-gen6",
+        sensor: "unknown",
+        note: "平台世代识别条目；目前没有可确认的设备代号或传感器型号。仅提供 SoC 档回退，不代表机型参数经过实测",
     },
 ];
 
@@ -378,6 +613,24 @@ mod tests {
                 "注册表缺少世代 {s} —— 全系覆盖不完整"
             );
         }
+    }
+
+    #[test]
+    fn songyuan_is_registered_without_sensor_guessing() {
+        let entry = lookup_by_code("songyuan").expect("songyuan must be registered");
+        assert_eq!(entry.platform, "sm8850");
+        assert_eq!(entry.soc, "qcom-8elite-gen5");
+        assert_eq!(entry.sensor, "unknown");
+        assert!(entry.note.contains("0x9B"));
+    }
+
+    #[test]
+    fn corot_resolves_to_mediatek_d9200() {
+        let entry = lookup_by_code("corot").expect("corot must be registered");
+        assert_eq!(entry.platform, "mt6985");
+        assert_eq!(entry.soc, "mtk-d9200");
+        assert_eq!(entry.sensor, "IMX800");
+        assert_eq!(device_tier(entry.platform), "flagship");
     }
 
     /// 第一梯队必须都在注册表里，且笔记里带 ★ 标记（便于 devices 命令展示）。

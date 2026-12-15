@@ -1,0 +1,42 @@
+name: XCam validation and package
+
+on:
+  push:
+    branches:
+      - master
+      - hardening/**
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run regression tests
+        run: |
+          sh test/run-tests.sh
+          sh test/config-persistence.sh
+          sh test/manager-bridge-check.sh
+          sh test/platform-adapter-check.sh
+          cargo test --manifest-path rust/xcamd/Cargo.toml
+      - name: Build WebUI and module ZIP
+        run: sh build.sh
+      - name: Upload flashable module
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcam-no-slack-v1.5.0
+          path: dist/xcam_no_slack-v1.5.0.zip
+          if-no-files-found: error
+          retention-days: 5

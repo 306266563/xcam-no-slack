@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 相机不摆烂 - 安装脚本。刷入时检测环境、写初始配置、设权限。
+# Wake up the camera - 安装脚本。刷入时检测环境、写初始配置、设权限。
 # 流程：环境检测 -> 配置扫描 -> 权限设置 -> 状态写入 -> 自检
 SKIPUNZIP=0
 
@@ -11,13 +11,21 @@ if ! command -v abort >/dev/null 2>&1; then
 	abort() { printf '!! %s\n' "$1" >&2; exit 1; }
 fi
 if ! command -v set_perm >/dev/null 2>&1; then
-	set_perm() { chmod "$4" "$1" 2>/dev/null; chown "$1:$2" "$1" 2>/dev/null; }
+	set_perm() {
+		chown "$2:$3" "$1" 2>/dev/null || return 1
+		chmod "$4" "$1" 2>/dev/null
+	}
 fi
 if ! command -v set_perm_recursive >/dev/null 2>&1; then
 	set_perm_recursive() {
-		chmod "$4" "$1" 2>/dev/null
-		[ -n "$5" ] && find "$1" -type f -exec chmod "$5" {} + 2>/dev/null
-		chown -R "$1:$2" "$1" 2>/dev/null
+		_sp_path="$1"
+		_sp_owner="$2"
+		_sp_group="$3"
+		_sp_dir_mode="$4"
+		_sp_file_mode="$5"
+		chown -R "$_sp_owner:$_sp_group" "$_sp_path" 2>/dev/null || return 1
+		find "$_sp_path" -type d -exec chmod "$_sp_dir_mode" {} + 2>/dev/null || return 1
+		find "$_sp_path" -type f -exec chmod "$_sp_file_mode" {} + 2>/dev/null
 	}
 fi
 
@@ -39,6 +47,19 @@ if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
 	abort "找不到模块目录"
 fi
 export MODDIR
+
+_XC_OLD_MODULE_DIR="/data/adb/modules/xcam_no_slack"
+if [ "$MODDIR" != "$_XC_OLD_MODULE_DIR" ] &&
+   [ -f "$_XC_OLD_MODULE_DIR/module.prop" ] &&
+   [ -d "$_XC_OLD_MODULE_DIR/run" ]; then
+	mkdir -p "$MODDIR/run" 2>/dev/null
+	for _xc_old_item in "$_XC_OLD_MODULE_DIR"/run/* "$_XC_OLD_MODULE_DIR"/run/.[!.]*; do
+		[ -e "$_xc_old_item" ] || continue
+		_xc_old_name="${_xc_old_item##*/}"
+		[ -e "$MODDIR/run/$_xc_old_name" ] && continue
+		cp -a "$_xc_old_item" "$MODDIR/run/$_xc_old_name" 2>/dev/null
+	done
+fi
 
 # 识别当前管理器（Magisk / KernelSU / APatch）
 _XC_MANAGER="unknown"
@@ -83,7 +104,7 @@ xc_conf_init
 
 # UI 输出（MIUIX 风格，简洁陈述句）
 ui_print ""
-ui_print "相机不摆烂 $(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+ui_print "Wake up the camera $(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
 ui_print ""
 
 # 1. 环境信息
@@ -169,11 +190,19 @@ if [ "$_have_dir" = "0" ]; then
 fi
 ui_print ""
 
-# 选择档位
-if [ -f "$MODDIR/profiles/safe-runtime/overrides.list" ]; then
-	_sel="safe-runtime"
-else
-	_sel="$(xc_best_profile)"
+# 选择档位：升级时保留上次成功应用的档位。
+_sel="$(cat "$MODDIR/run/state" 2>/dev/null)"
+[ -n "$_sel" ] || _sel="$(xc_conf ACTIVE_PROFILE '')"
+case "$_sel" in
+	''|*/*|*..*|*[!A-Za-z0-9._-]*) _sel="" ;;
+	*) [ -f "$MODDIR/profiles/$_sel/overrides.list" ] || _sel="" ;;
+esac
+if [ -z "$_sel" ]; then
+	if [ -f "$MODDIR/profiles/safe-runtime/overrides.list" ]; then
+		_sel="safe-runtime"
+	else
+		_sel="$(xc_best_profile)"
+	fi
 fi
 ui_print "应用档位：${_sel}"
 
@@ -266,27 +295,40 @@ chmod 0755 "$MODDIR/customize.sh" "$MODDIR/service.sh" 2>/dev/null || true
 chmod 0755 "$MODDIR/system/bin/"* 2>/dev/null || true
 chmod 0755 "$MODDIR/system/etc/profile.d/xcam.sh" 2>/dev/null || true
 
-# 5. 写入初始状态
+# 5. 初始化运行状态并保留已有设置
 ui_print "写入配置"
 printf '%s' "$(date 2>/dev/null)" > "$MODDIR/run/installed.marker" 2>/dev/null
-printf '%s' "$_sel" > "$MODDIR/run/state" 2>/dev/null
-cat > "$MODDIR/run/applied.conf" <<EOF
-ENABLE=true
-ENABLE_PROPS=true
-ENABLE_XML=true
-ENABLE_LIB=false
-ENABLE_VERSION_WATCH=true
-ENABLE_AUTO_CHECK=true
-RISK_LEVEL=safe
-ACTIVE_PROFILE=$_sel
-EOF
-
 XC_CONF_APPLIED="$MODDIR/run/applied.conf"
+export XC_CONF_APPLIED
+[ -f "$XC_CONF_APPLIED" ] || : > "$XC_CONF_APPLIED" 2>/dev/null || abort "无法创建运行时配置"
+
+for _xc_entry in \
+	"ENABLE=true" \
+	"ENABLE_PROPS=true" \
+	"ENABLE_XML=true" \
+	"ENABLE_LIB=false" \
+	"ENABLE_VERSION_WATCH=true" \
+	"ENABLE_AUTO_CHECK=true" \
+	"ENABLE_FUSE=true" \
+	"RISK_LEVEL=safe" \
+	"FUSE_FAIL_LIMIT=3" \
+	"BACKUP_KEEP=5" \
+	"DEBUG=false"; do
+	_xc_key="${_xc_entry%%=*}"
+	_xc_value="${_xc_entry#*=}"
+	xc_conf_seed "$_xc_key" "$_xc_value" || abort "无法初始化配置项：$_xc_key"
+done
+
+printf '%s' "$_sel" > "$MODDIR/run/state" 2>/dev/null || abort "无法保存当前档位"
+if [ "$(xc_conf ACTIVE_PROFILE '')" != "$_sel" ]; then
+	xc_conf_set ACTIVE_PROFILE "$_sel" || abort "无法保存当前档位配置"
+fi
 command -v xc_conf_doc >/dev/null 2>&1 && xc_conf_doc
 ui_print "  档位：${_sel}"
+ui_print "  已有配置与备份已保留"
 ui_print "  重启后自动生效"
 ui_print ""
-
+ 
 # 6. 命令行工具
 ui_print "安装命令"
 mkdir -p /data/adb/xcam/bin 2>/dev/null
@@ -366,4 +408,3 @@ ui_print ""
 ui_print "安装完成，请重启设备"
 ui_print ""
 
-exit 0

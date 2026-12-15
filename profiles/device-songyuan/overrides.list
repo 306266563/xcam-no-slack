@@ -1,4 +1,5 @@
 # device-songyuan —— REDMI K100 Pro Max（songyuan，sm8850/canoe，四摄全 hardware level 3）
+# XCAM_EMPTY_TEMPLATE
 # 本档不含自有指令: SM8850 的 CamX 键尚未逐条验证，拿到实际输出前不写猜测性键名。
 # 生效方式：继承 _base-qcom → soc-qcom-8elite-gen5，无本档自有写入。
 

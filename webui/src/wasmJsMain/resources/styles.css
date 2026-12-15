@@ -1,0 +1,267 @@
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #f5f5f5;
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    font-family: system-ui, "MiSans", "Noto Sans CJK SC", sans-serif;
+}
+
+#composeApp {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    touch-action: none;
+    background: #f5f5f5;
+}
+
+#fallbackApp[hidden] {
+    display: none;
+}
+
+#fallbackApp {
+    position: fixed;
+    z-index: 10000;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 20px) 20px calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + 104px);
+    box-sizing: border-box;
+    background: #f5f5f5;
+    color: #171717;
+    -webkit-overflow-scrolling: touch;
+}
+
+.fallback-header {
+    padding: 8px 4px 20px;
+}
+
+.fallback-header h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 1.18;
+    font-weight: 650;
+}
+
+.fallback-header p {
+    margin: 6px 0 0;
+    color: #777;
+    font-size: 14px;
+}
+
+.fallback-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.fallback-label {
+    margin: 6px 4px -2px;
+    color: #898ca0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.fallback-card {
+    border-radius: 23px;
+    background: #fff;
+    padding: 18px;
+}
+
+.fallback-status {
+    position: relative;
+    min-height: 104px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    background: #ddf7e5;
+    color: #236b43;
+}
+
+.fallback-status.is-disabled {
+    background: #eceff0;
+    color: #686868;
+}
+
+.fallback-status-copy {
+    position: relative;
+    z-index: 1;
+    max-width: 78%;
+}
+
+.fallback-status-title {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 5px;
+}
+
+.fallback-status-sub {
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.fallback-status-mark {
+    position: absolute;
+    right: -22px;
+    top: 50%;
+    width: 118px;
+    height: 118px;
+    transform: translateY(-50%);
+    opacity: .55;
+}
+
+.fallback-warning {
+    background: #ffe8e5;
+    color: #8b302a;
+}
+
+.fallback-item {
+    padding: 11px 0;
+    border-bottom: 1px solid rgba(0,0,0,.055);
+}
+
+.fallback-item:last-child {
+    border-bottom: 0;
+}
+
+.fallback-item small {
+    display: block;
+    margin-bottom: 3px;
+    color: #858585;
+    font-size: 12px;
+}
+
+.fallback-item strong {
+    font-size: 15px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.fallback-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 0;
+    border-bottom: 1px solid rgba(0,0,0,.055);
+}
+
+.fallback-row:last-child {
+    border-bottom: 0;
+}
+
+.fallback-row-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.fallback-row-title {
+    font-size: 16px;
+    font-weight: 550;
+}
+
+.fallback-row-summary {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #858585;
+}
+
+.fallback-switch, .fallback-action {
+    border: 0;
+    border-radius: 999px;
+    min-height: 36px;
+    padding: 8px 14px;
+    background: #e8e8e8;
+    color: #333;
+    font: inherit;
+    font-size: 13px;
+}
+
+.fallback-switch[aria-checked="true"] {
+    color: #fff;
+    background: #3478e5;
+}
+
+.fallback-action.primary {
+    color: #fff;
+    background: #3478e5;
+}
+
+.fallback-action:disabled, .fallback-switch:disabled {
+    opacity: .45;
+}
+
+.fallback-select {
+    width: 100%;
+    min-height: 46px;
+    margin-top: 8px;
+    border: 0;
+    border-radius: 14px;
+    padding: 0 12px;
+    background: #f2f2f2;
+    color: #222;
+    font: inherit;
+}
+
+.fallback-output {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #555;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.fallback-dock {
+    position: fixed;
+    z-index: 10001;
+    left: 16px;
+    right: 16px;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + 10px);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.7);
+    border-radius: 32px;
+    background: rgba(255,255,255,.86);
+    box-shadow: 0 5px 25px rgba(0,0,0,.08);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+}
+
+.fallback-dock button {
+    border: 0;
+    min-height: 60px;
+    border-radius: 26px;
+    background: transparent;
+    color: #222;
+    font: inherit;
+    font-size: 12px;
+}
+
+.fallback-dock button[aria-current="page"] {
+    color: #3478e5;
+    background: rgba(0,0,0,.08);
+}
+
+.fallback-dock button span {
+    display: block;
+    font-size: 22px;
+    line-height: 1.4;
+}
+
+.fallback-note {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #888;
+}

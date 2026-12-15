@@ -1,7 +1,7 @@
 #!/bin/sh
-# strip-ai-style.sh —— 去掉代码里不会渲染的 markdown 痕迹
-# 处理两类: 行内粗体 ** 在终端与脚本里没有任何渲染，纯噪音（已确认全在注释或字符串字面量里，移除不影响语法）；过长的装饰符串（如重复的 ─────）压到最小集。
-# 只处理会打进包的文件与测试脚本，不动 docs/（那里 markdown 有效）。
+# normalize-shell-markup.sh — remove non-rendering Markdown markup from shell sources
+# 处理两类内容：移除 shell 注释和字符串中的 Markdown 粗体标记；压缩过长的装饰分隔线。只处理不会影响脚本语义的格式噪声。
+# 只处理会打进包的脚本与测试文件，不修改 Markdown 文档。
 set -e
 cd "$(dirname "$0")/.."
 

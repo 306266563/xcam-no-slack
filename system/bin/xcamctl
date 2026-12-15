@@ -401,18 +401,36 @@ xc_cmd_apply() {
 	[ -z "$_p" ] && _p="$(cat "$XC_MODSTATE" 2>/dev/null)"
 	[ -z "$_p" ] && _p="$(xc_best_profile)"
 	case "$_p" in
-		*/*|*..*) xc_err "非法 profile 名: $_p"; return 1 ;;
+		*/*|*..*|*[!A-Za-z0-9._-]*) xc_err "非法 profile 名: $_p"; return 1 ;;
 	esac
-	# thermal 记账在每次 apply 开头清空：perf-thermal 与 video-stable 都会
-	# 抬同一个 set_point，靠这份账保证只按最大的那档生效，不叠加。
+	_XC_APPLIED_LAYERS="|"
 	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
-	xc_apply_profile "$_p"
-	# 叠加用户打开的可选增强档
-	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
-	# thermal 记账统一落盘：同一文件只按最大的抬高量改一次，不叠加
-	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
-	# 两个 thermal 档都开着时说明白最终按哪档算，省得用户看着温度猜
+	if ! xc_apply_profile "$_p"; then
+		xc_warn "Profile 应用失败，执行回滚"
+		xc_rollback
+		return 1
+	fi
+	if command -v xc_apply_enhancements >/dev/null 2>&1 && ! xc_apply_enhancements; then
+		xc_warn "增强档应用失败，执行回滚"
+		xc_rollback
+		return 1
+	fi
+	if command -v xc_thermal_commit >/dev/null 2>&1 && ! xc_thermal_commit; then
+		xc_warn "thermal 配置提交失败，执行回滚"
+		xc_rollback
+		return 1
+	fi
+	if [ "$(xc_conf ENABLE_XML true)" = "true" ] && [ "$(xc_conf RISK_LEVEL safe)" != "safe" ]; then
+		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcam-overlay" build || {
+			xc_warn "Overlay 生成失败"
+			xc_rollback
+			return 1
+		}
+	else
+		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcam-overlay" clear >/dev/null 2>&1
+	fi
 	command -v xc_thermal_summary >/dev/null 2>&1 && xc_thermal_summary
+	return 0
 }
 
 xc_cmd_rollback() { xc_rollback; }
@@ -1567,8 +1585,15 @@ xc_cmd_diag() {
 xc_cmd_set() {
 	_k="$1"; _v="$2"
 	[ -z "$_k" ] && { xc_err "用法: xcamctl set KEY VALUE"; return 1; }
-	xc_conf_set "$_k" "$_v"
-	xc_info "已写入运行时配置: $_k=$_v"
+	if ! xc_conf_set "$_k" "$_v"; then
+		xc_err "无法写入运行时配置: $_k。请检查模块目录、run/applied.conf 权限和剩余空间。"
+		return 1
+	fi
+	if [ "$(xc_conf "$_k" '')" != "$_v" ]; then
+		xc_err "配置写入后校验不一致: $_k"
+		return 1
+	fi
+	printf '已写入运行时配置: %s=%s\n' "$_k" "$_v"
 }
 
 # 相机 App 实证键名检查（只读）。清单来自徕卡相机 APK 里提取的真实字面量（见 KEYS.md）。

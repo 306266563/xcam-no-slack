@@ -55,208 +55,219 @@ export XC_LOG
 xc_conf_init
 
 # 叠加层的根：Magisk 会把这个目录下的结构叠加到真实路径
-OVERLAY_ROOT="$MODDIR/system/vendor"
 
 overlay_path_of() {
-	# /vendor/etc/camera/x.txt -> <OVERLAY_ROOT>/etc/camera/x.txt
-	# （Magisk 的 system/vendor 叠加对应真实的 /vendor）
 	_p="$1"
 	case "$_p" in
-		/vendor/*)   printf '%s%s' "$OVERLAY_ROOT" "${_p#/vendor}" ;;
-		/odm/*)      printf '%s%s' "$OVERLAY_ROOT" "${_p#/odm}" ;;
-		/system/*)   printf '%s%s' "$OVERLAY_ROOT" "${_p#/system}" ;;
-		*)           printf '' ;;
+		/vendor/*) printf '%s/vendor%s' "$MODDIR/system" "$(printf '%s' "$_p" | sed 's|^/vendor||')" ;;
+		/odm/*) printf '%s/odm%s' "$MODDIR/system" "$(printf '%s' "$_p" | sed 's|^/odm||')" ;;
+		/system/*) printf '%s/system%s' "$MODDIR/system" "$(printf '%s' "$_p" | sed 's|^/system||')" ;;
+		*) return 1 ;;
 	esac
 }
+
+profile_layers() {
+	_ovl_profile="$1"
+	_ovl_tmp="$MODDIR/run/.overlay-layers.$$"
+	_ovl_seen="|"
+	: > "$_ovl_tmp" || return 1
+	_ovl_chain="$(xc_profile_chain "$_ovl_profile")" || { rm -f "$_ovl_tmp"; return 1; }
+	while IFS= read -r _ovl_layer; do
+		[ -n "$_ovl_layer" ] || continue
+		case "$_ovl_seen" in *"|$_ovl_layer|"*) continue ;; esac
+		printf '%s\n' "$_ovl_layer" >> "$_ovl_tmp"
+		_ovl_seen="$_ovl_seen$_ovl_layer|"
+	done <<EOF
+$_ovl_chain
+EOF
+	for _ovl_pair in \
+		"ENABLE_PERF_THREAD:perf-thread" \
+		"ENABLE_PERF_THERMAL:perf-thermal" \
+		"ENABLE_VIDEO_STABLE:video-stable" \
+		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
+		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
+		"ENABLE_FAST_CAMERA:fast-camera" \
+		"ENABLE_PERF_CAMERA:perf-camera"; do
+		_ovl_key="${_ovl_pair%%:*}"
+		_ovl_name="${_ovl_pair#*:}"
+		[ "$(xc_conf "$_ovl_key" false)" = true ] || continue
+		_ovl_child="$(xc_profile_chain "$_ovl_name")" || continue
+		while IFS= read -r _ovl_layer; do
+			[ -n "$_ovl_layer" ] || continue
+			case "$_ovl_seen" in *"|$_ovl_layer|"*) continue ;; esac
+			printf '%s\n' "$_ovl_layer" >> "$_ovl_tmp"
+			_ovl_seen="$_ovl_seen$_ovl_layer|"
+		done <<EOF
+$_ovl_child
+EOF
+	done
+	cat "$_ovl_tmp"
+	rm -f "$_ovl_tmp"
+}
+
+overlay_file_rule() {
+	_ovl_rest="${1#*|}"
+	_ovl_dir="${_ovl_rest%%|*}"; _ovl_rest="${_ovl_rest#*|}"
+	_ovl_glob="${_ovl_rest%%|*}"; _ovl_rest="${_ovl_rest#*|}"
+	_ovl_key="${_ovl_rest%%|*}"; _ovl_val="${_ovl_rest#*|}"
+	[ -d "$_ovl_dir" ] || { _ovl_skipped=$((_ovl_skipped + 1)); return 0; }
+	xc_can_write "$_ovl_dir" && return 0
+	for _ovl_src in "$_ovl_dir"/$_ovl_glob; do
+		[ -f "$_ovl_src" ] || continue
+		_ovl_dst="$(overlay_path_of "$_ovl_src")" || { _ovl_skipped=$((_ovl_skipped + 1)); continue; }
+		mkdir -p "$(dirname "$_ovl_dst")" || return 1
+		if [ ! -f "$_ovl_dst" ]; then
+			cp -af "$_ovl_src" "$_ovl_dst" || return 1
+		fi
+		_ovl_tmp="$_ovl_dst.xcam.tmp"
+		if grep -qE "name=\"$_ovl_key\"" "$_ovl_dst" 2>/dev/null; then
+			sed -E "s#(name=\"$_ovl_key\"[^>]*value=\")[^\"]*#\1$_ovl_val#" "$_ovl_dst" > "$_ovl_tmp" || return 1
+		elif grep -qE "^[[:space:]]*$_ovl_key=" "$_ovl_dst" 2>/dev/null; then
+			sed -E "s#^[[:space:]]*$_ovl_key=.*#$_ovl_key=$_ovl_val#" "$_ovl_dst" > "$_ovl_tmp" || return 1
+		else
+			case "$_ovl_dst" in *.xml|*.json) _ovl_skipped=$((_ovl_skipped + 1)); rm -f "$_ovl_tmp"; continue ;; esac
+			cp -af "$_ovl_dst" "$_ovl_tmp" || return 1
+			printf '\n%s=%s\n' "$_ovl_key" "$_ovl_val" >> "$_ovl_tmp"
+		fi
+		[ -s "$_ovl_tmp" ] || { rm -f "$_ovl_tmp"; _ovl_skipped=$((_ovl_skipped + 1)); continue; }
+		mv -f "$_ovl_tmp" "$_ovl_dst" || return 1
+		_ovl_changed=$((_ovl_changed + 1))
+	done
+	return 0
+}
+
+overlay_xml_rule() {
+	_ovl_rest="${1#*|}"
+	_ovl_tag="${_ovl_rest%%|*}"; _ovl_rest="${_ovl_rest#*|}"
+	_ovl_min="${_ovl_rest%%|*}"
+	if [ "$_ovl_rest" = "${_ovl_rest#*|}" ]; then _ovl_scope=""; else _ovl_scope="${_ovl_rest#*|}"; fi
+	[ "$_ovl_min" = auto ] && _ovl_min="$(xc_night_floor "$_ovl_tag" 2>/dev/null)"
+	case "$_ovl_min" in ''|*[!0-9]*) _ovl_skipped=$((_ovl_skipped + 1)); return 0 ;; esac
+	case "$_ovl_scope" in
+		''|all|全部) _ovl_cam="" ;;
+		main|主摄) _ovl_cam="$(xc_cam_id_of_role 主摄 2>/dev/null)" ;;
+		wide|超广角) _ovl_cam="$(xc_cam_id_of_role 超广角 2>/dev/null)" ;;
+		tele|长焦) _ovl_cam="$(xc_cam_id_of_role 长焦 2>/dev/null)" ;;
+		front|前置) _ovl_cam="$(xc_cam_id_of_role 前置 2>/dev/null)" ;;
+		*[!0-9]*) _ovl_skipped=$((_ovl_skipped + 1)); return 0 ;;
+		*) _ovl_cam="$_ovl_scope" ;;
+	esac
+	_ovl_dev="$(xc_device_code 2>/dev/null)"
+	_ovl_files="$(xc_morpho_find_all 2>/dev/null)"
+	[ -n "$_ovl_dev" ] && [ -n "$_ovl_files" ] || { _ovl_skipped=$((_ovl_skipped + 1)); return 0; }
+	for _ovl_src in $_ovl_files; do
+		[ -f "$_ovl_src" ] || continue
+		_ovl_dir="$(dirname "$_ovl_src")"
+		xc_can_write "$_ovl_dir" && continue
+		_ovl_dst="$(overlay_path_of "$_ovl_src")" || continue
+		mkdir -p "$(dirname "$_ovl_dst")" || return 1
+		[ -f "$_ovl_dst" ] || cp -af "$_ovl_src" "$_ovl_dst" || return 1
+		xc_patch_xml_floor "$_ovl_dst" "$_ovl_dev" "$_ovl_tag" "$_ovl_min" "$_ovl_cam"
+		case "$?" in 0) _ovl_changed=$((_ovl_changed + 1)) ;; *) _ovl_skipped=$((_ovl_skipped + 1)) ;; esac
+	done
+	return 0
+}
+
 
 # ---------------------------------------------------------------------------
 # 生成叠加层
 # ---------------------------------------------------------------------------
 cmd_build() {
-	_prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
-	[ -z "$_prof" ] && _prof="$(cat "$MODDIR/run/applied.conf" 2>/dev/null | grep '^ACTIVE_PROFILE=' | cut -d= -f2)"
-	if [ -z "$_prof" ]; then
-		_prof="$(xc_best_profile)"
-		printf '未找到已应用的档位，改用推荐档: %s\n' "$_prof"
+	_ovl_profile="$(cat "$MODDIR/run/state" 2>/dev/null)"
+	[ -n "$_ovl_profile" ] || _ovl_profile="$(xc_conf ACTIVE_PROFILE '')"
+	[ -n "$_ovl_profile" ] || _ovl_profile="$(xc_best_profile)"
+	if [ "$(xc_conf ENABLE_XML true)" != true ] || [ "$(xc_conf RISK_LEVEL safe)" = safe ]; then
+		rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+		rm -f "$MODDIR/run/overlay.stamp"
+		printf 'Overlay 已关闭。\n'
+		return 0
 	fi
-	_ov="$MODDIR/profiles/$_prof/overrides.list"
-	[ -f "$_ov" ] || { printf '错误: 档位不存在: %s\n' "$_prof"; exit 1; }
-
-	printf '== 生成叠加层 ==\n'
-	printf '档位: %s\n' "$_prof"
-
-	if [ "$(xc_conf ENABLE_XML true)" != "true" ]; then
-		printf '⚠ ENABLE_XML=false，配置文件补丁已关闭，不生成叠加层。\n'
-		printf '  （属性注入不受影响，仍会生效）\n'
-		exit 0
+	_ovl_layers="$(profile_layers "$_ovl_profile")" || return 1
+	[ -n "$_ovl_layers" ] || return 1
+	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+	_ovl_changed=0
+	_ovl_skipped=0
+	_ovl_failed=0
+	XC_BACKUP_DISABLE=1
+	export XC_BACKUP_DISABLE
+	while IFS= read -r _ovl_layer; do
+		[ -n "$_ovl_layer" ] || continue
+		_ovl_file="$(xc_profile_file "$_ovl_layer")" || { _ovl_failed=1; continue; }
+		while IFS= read -r _ovl_line; do
+			_ovl_line="$(printf '%s' "$_ovl_line" | tr -d '\r')"
+			case "$_ovl_line" in ''|'#'*) continue ;; esac
+			case "${_ovl_line%%|*}" in
+				file) overlay_file_rule "$_ovl_line" || _ovl_failed=1 ;;
+				xml-floor-auto) overlay_xml_rule "$_ovl_line" || _ovl_failed=1 ;;
+				thermal-raise) _ovl_skipped=$((_ovl_skipped + 1)) ;;
+			esac
+		done < "$_ovl_file"
+	done <<EOF
+$_ovl_layers
+EOF
+	unset XC_BACKUP_DISABLE
+	if [ "$_ovl_failed" -ne 0 ]; then
+		rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+		rm -f "$MODDIR/run/overlay.stamp"
+		xc_err "Overlay 生成失败，已清除不完整结果"
+		return 1
 	fi
-
-	_n_file=0; _n_skip=0; _n_new=0
-	while IFS= read -r _line; do
-		case "$_line" in ''|'#'*) continue ;; esac
-		_kind="${_line%%|*}"
-		[ "$_kind" = "file" ] || continue
-
-		_rest="${_line#*|}"
-		_dir="${_rest%%|*}"; _rest="${_rest#*|}"
-		_glob="${_rest%%|*}"; _rest="${_rest#*|}"
-		_key="${_rest%%|*}"; _val="${_rest#*|}"
-
-		for _f in "$_dir"/$_glob; do
-			# 原文件不存在时，Magisk 叠加仍可创建新文件 —— 这对
-			# "厂商没提供 camxoverridesettings.txt 但 HAL 会读"的
-			# 情况很有用，所以这里不跳过，而是新建。
-			_dst="$(overlay_path_of "$_f")"
-			if [ -z "$_dst" ]; then
-				printf '  ⚠ 无法映射到叠加路径，跳过: %s\n' "$_f"
-				_n_skip=$((_n_skip + 1))
-				continue
-			fi
-
-			mkdir -p "$(dirname "$_dst")" 2>/dev/null
-
-			# 幂等：叠加层里已存在就基于它改，不存在就从原文件拷一份
-			if [ ! -f "$_dst" ]; then
-				if [ -f "$_f" ]; then
-					cp -f "$_f" "$_dst" 2>/dev/null || {
-						printf '  ✗ 拷贝失败: %s\n' "$_f"
-						_n_skip=$((_n_skip + 1))
-						continue
-					}
-				else
-					# 原文件不存在：新建一个只含我们要写的键的文件
-					: > "$_dst"
-					_n_new=$((_n_new + 1))
-				fi
-			fi
-
-			# 就地改值（与 apply 引擎同样的三种格式识别）
-			_tmp="$_dst.xcam.tmp"
-			if grep -qE "name=\"${_key}\"" "$_dst" 2>/dev/null; then
-				sed -E "s#(name=\"${_key}\"[^>]*value=\")[^\"]*#\1${_val}#" "$_dst" > "$_tmp" 2>/dev/null
-			elif grep -qE "^[[:space:]]*${_key}=" "$_dst" 2>/dev/null; then
-				sed -E "s#^[[:space:]]*${_key}=.*#${_key}=${_val}#" "$_dst" > "$_tmp" 2>/dev/null
-			else
-				case "$_dst" in
-					*.xml|*.json)
-						# XML/JSON 不追加键（会破坏结构），只报告
-						printf '  ⚠ %s 里没有键 %s，且 XML/JSON 不追加，跳过\n' "$(basename "$_dst")" "$_key"
-						rm -f "$_tmp"; _n_skip=$((_n_skip + 1)); continue
-						;;
-				esac
-				cp -f "$_dst" "$_tmp" 2>/dev/null
-				# 追加前查重，防止反复 build 堆积重复行
-				if tail -n 20 "$_dst" 2>/dev/null | grep -qE "^[[:space:]]*${_key}="; then
-					rm -f "$_tmp"; continue
-				fi
-				printf '\n%s=%s\n' "$_key" "$_val" >> "$_tmp"
-			fi
-
-			if [ -s "$_tmp" ]; then
-				mv -f "$_tmp" "$_dst" 2>/dev/null
-				printf '  ✅ %s : %s=%s\n' "$(basename "$_dst")" "$_key" "$_val"
-				_n_file=$((_n_file + 1))
-			else
-				# sed 无输出 = 该文件里没有这个键，保留原样
-				rm -f "$_tmp"
-				printf '  · %s : 无键 %s（未改动）\n' "$(basename "$_dst")" "$_key"
-			fi
-		done
-	done < "$_ov"
-
-	printf '\n'
-	if [ "$_n_file" -eq 0 ]; then
-		printf '结果: 没有产生任何叠加文件。\n'
-		printf '原因通常是：该档位的 file| 条目对应的文件在本机不存在，\n'
-		printf '或键不在文件里。跑 `xcam-scan keys` 看真实有哪些键。\n'
-		exit 0
+	if [ "$_ovl_changed" -eq 0 ]; then
+		rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+		rm -f "$MODDIR/run/overlay.stamp"
+		printf '无可用 Overlay 条目，跳过 %s 项。\n' "$_ovl_skipped"
+		return 0
 	fi
-
-	printf '结果: 生成 %s 处改动（其中新建文件 %s 个，跳过 %s 处）\n' "$_n_file" "$_n_new" "$_n_skip"
-	printf '叠加目录: %s\n' "$OVERLAY_ROOT"
-	printf '\n'
-	printf '⚠ 需要重启一次才生效 —— 叠加挂载发生在启动阶段，无法热生效。\n'
-	printf '  重启后原分区仍然只读未动，但 HAL 会读到叠加后的版本。\n'
-	printf '  想撤销：xcam-overlay clear 后重启。\n'
-	printf '\n'
-
-	# 确认模块目录在 Magisk 的挂载范围内
-	if [ -d "$MODDIR/system/vendor" ]; then
-		printf '✅ 叠加层位置正确（Magisk 会自动挂载 system/vendor 下的结构）\n'
-	else
-		printf '⚠ 未创建 system/vendor 目录，叠加不会生效\n'
-	fi
+	printf '%s|%s|%s\n' "$_ovl_profile" "$(date '+%s' 2>/dev/null)" "$_ovl_changed" > "$MODDIR/run/overlay.stamp"
+	printf 'Overlay 已生成：%s 个补丁，跳过 %s 项。\n' "$_ovl_changed" "$_ovl_skipped"
+	printf '重启后生效。\n'
+	return 0
 }
 
 # ---------------------------------------------------------------------------
 # 列出叠加层内容
 # ---------------------------------------------------------------------------
 cmd_list() {
-	if [ ! -d "$OVERLAY_ROOT" ]; then
-		printf '叠加层为空（还没生成过）。执行: xcam-overlay build\n'
-		return 0
-	fi
-	printf '== 叠加层内容 ==\n'
-	printf '目录: %s\n\n' "$OVERLAY_ROOT"
-	_n=0
-	find "$OVERLAY_ROOT" -type f 2>/dev/null | while IFS= read -r _f; do
-		_rel="${_f#$OVERLAY_ROOT}"
-		_sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
-		# 原文件是否还在（能对比说明没破坏原分区）
-		_orig=""
-		case "$_rel" in
-			/etc/*) _orig="/vendor$_rel"; [ -f "$_orig" ] || _orig="/odm$_rel" ;;
-		esac
-		_origst="原文件不存在"
-		[ -n "$_orig" ] && [ -f "$_orig" ] && _origst="原文件仍在: $_orig"
-		printf '  %-46s %6s B   %s\n' "$_rel" "$_sz" "$_origst"
+	_found=0
+	for _root in "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"; do
+		[ -d "$_root" ] || continue
+		find "$_root" -type f 2>/dev/null | while IFS= read -r _file; do
+			_rel="$(printf '%s' "$_file" | sed "s|^$MODDIR/system/||")"
+			printf '%s\n' "$_rel"
+		done
+		_found=1
 	done
-	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
-	printf '\n共 %s 个叠加文件\n' "$_n"
+	[ "$_found" = 1 ] || printf 'Overlay 为空。\n'
 }
 
-# ---------------------------------------------------------------------------
-# 清除叠加层
-# ---------------------------------------------------------------------------
 cmd_clear() {
-	if [ ! -d "$OVERLAY_ROOT" ]; then
-		printf '叠加层本来就是空的。\n'
-		return 0
-	fi
-	_n=$(find "$OVERLAY_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ')
-	rm -rf "$OVERLAY_ROOT" 2>/dev/null
-	printf '已清除叠加层（%s 个文件）。\n' "$_n"
-	printf '⚠ 需要重启后原配置才真正恢复（叠加挂载在启动时建立）。\n'
+	_count=0
+	for _root in "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"; do
+		[ -d "$_root" ] || continue
+		_n="$(find "$_root" -type f 2>/dev/null | wc -l | tr -d ' ')"
+		case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+		_count=$((_count + _n))
+	done
+	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system"
+	rm -f "$MODDIR/run/overlay.stamp"
+	printf 'Overlay 已清除（%s 个文件）。重启后完全卸载。\n' "$_count"
 }
 
 # ---------------------------------------------------------------------------
 # 对比某个叠加文件与原文件
 # ---------------------------------------------------------------------------
 cmd_diff() {
-	_rel="$1"
-	[ -n "$_rel" ] || { printf '用法: xcam-overlay diff <相对路径，如 etc/camera/x.txt>\n'; return 1; }
-	# 只接受相对路径，防止穿越
-	case "$_rel" in
-		/*|*..*) printf '拒绝: 只接受不含 .. 的相对路径\n'; return 1 ;;
+	_ovl_rel="$1"
+	case "$_ovl_rel" in
+		vendor/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		odm/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		system/*) _ovl_new="$MODDIR/system/$_ovl_rel"; _ovl_old="/$_ovl_rel" ;;
+		*) printf '路径需使用 vendor/、odm/ 或 system/ 开头。\n'; return 2 ;;
 	esac
-	_new="$OVERLAY_ROOT/$_rel"
-	[ -f "$_new" ] || { printf '叠加层里没有: %s\n' "$_new"; return 1; }
-	_old=""
-	for _c in "/vendor/$_rel" "/odm/$_rel" "/system/$_rel"; do
-		[ -f "$_c" ] && { _old="$_c"; break; }
-	done
-	if [ -z "$_old" ]; then
-		printf '原文件不存在（这是叠加层新建的文件），内容如下:\n\n'
-		cat "$_new"
-		return 0
-	fi
-	printf '原文件 : %s\n叠加文件: %s\n\n' "$_old" "$_new"
-	if command -v diff >/dev/null 2>&1; then
-		diff -u "$_old" "$_new" && printf '（内容相同）\n'
-	else
-		printf '原文件行数: %s\n叠加文件行数: %s\n' \
-			"$(wc -l < "$_old" | tr -d ' ')" "$(wc -l < "$_new" | tr -d ' ')"
-	fi
+	case "$_ovl_rel" in *..*|/*) printf '非法路径。\n'; return 2 ;; esac
+	[ -f "$_ovl_new" ] || { printf '找不到 Overlay 文件：%s\n' "$_ovl_new"; return 1; }
+	[ -f "$_ovl_old" ] || { printf '原文件不存在：%s\n' "$_ovl_old"; return 1; }
+	diff -u "$_ovl_old" "$_ovl_new" 2>/dev/null
 }
 
 case "${1:-}" in

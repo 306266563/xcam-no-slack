@@ -36,6 +36,9 @@ xc_best_profile() {
 }
 
 xc_apply_profile() {
+	_xc_requested_profile="$1"
+	[ -n "${_XC_APPLIED_LAYERS:-}" ] || _XC_APPLIED_LAYERS="|"
+	case "$_XC_APPLIED_LAYERS" in *"|$_xc_requested_profile|"*) return 0 ;; esac
 	# 确保 applied.conf 顶部始终有那段"档位怎么选"的说明。
 	# 幂等：已存在说明就不重复写。这样用户换档位后打开文件仍能看到指引。
 	command -v xc_conf_doc >/dev/null 2>&1 && XC_CONF_APPLIED="${XC_CONF_APPLIED:-${MODDIR:-.}/run/applied.conf}" xc_conf_doc
@@ -340,8 +343,10 @@ xc_apply_profile() {
 
 	# 摘要只由最外层调用打印；继承链每层各打一遍会重复。
 	if [ "$_XC_DEPTH" = "1" ]; then
-		printf '%s' "$_prof" > "$XC_MODSTATE"
-		xc_conf_set ACTIVE_PROFILE "$_prof"
+		if [ "${XC_APPLY_NO_STATE:-0}" != "1" ]; then
+			printf '%s' "$_prof" > "$XC_MODSTATE"
+			xc_conf_set ACTIVE_PROFILE "$_prof"
+		fi
 		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
 		# 计数只算本档，不包含继承条目，所以在带继承的档位上要说明。
 		printf '\n'
@@ -378,42 +383,123 @@ xc_apply_profile() {
 			command -v xc_fuse_reset >/dev/null 2>&1 && xc_fuse_reset
 		fi
 	fi
+	_XC_APPLIED_LAYERS="$_XC_APPLIED_LAYERS$1|"
 	_XC_DEPTH=$((_XC_DEPTH - 1))
 	return 0
 }
 
-xc_rollback() {
-	_broot="${MODDIR:-.}/run/backup"
-	_restored=0
-	# 取最近一份备份。目录结构为 <stamp>/root/<原始绝对路径>
-	_last="$(ls -1dt "$_broot"/* 2>/dev/null | head -n 1)"
-	if [ -n "$_last" ] && [ -d "$_last/root" ]; then
-		# 用 index.txt 精确还原（避免触碰未备份过的文件）
-		if [ -f "$_last/index.txt" ]; then
-			while IFS= read -r _orig; do
-				case "$_orig" in
-					/*) ;;
-					*) continue ;;
-				esac
-				_bak="$_last/root$_orig"
-				[ -f "$_bak" ] || { xc_warn "备份缺失，跳过: $_orig"; continue; }
-				if [ -d "$(dirname "$_orig")" ]; then
-					cp -af "$_bak" "$_orig" 2>/dev/null && {
-						chmod 0644 "$_orig" 2>/dev/null
-						xc_info "还原 $_orig"
-						_restored=$((_restored + 1))
-					}
-				else
-					xc_warn "目标目录不存在，跳过: $_orig"
-				fi
-			done < "$_last/index.txt"
-		else
-			xc_warn "备份缺少 index.txt，无法安全还原: $_last"
+
+xc_profile_file() {
+	_xc_pf_name="$1"
+	case "$_xc_pf_name" in ''|*/*|*..*|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	for _xc_pf_candidate in "$MODDIR/profiles/$_xc_pf_name/overrides.list" "$MODDIR/config/profiles/$_xc_pf_name/overrides.list"; do
+		if [ -f "$_xc_pf_candidate" ]; then printf '%s' "$_xc_pf_candidate"; return 0; fi
+	done
+	return 1
+}
+
+xc_profile_chain() {
+	_xc_chain_current="$1"
+	_xc_chain_tmp="$MODDIR/run/.profile-chain.$$"
+	_xc_chain_seen=":"
+	: > "$_xc_chain_tmp" || return 1
+	while [ -n "$_xc_chain_current" ]; do
+		case "$_xc_chain_current" in ''|*/*|*..*|*[!A-Za-z0-9._-]*)
+			xc_err "非法 profile 名: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1 ;;
+		esac
+		case "$_xc_chain_seen" in *":$_xc_chain_current:"*)
+			xc_err "profile 继承循环: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1 ;;
+		esac
+		_xc_chain_path="$(xc_profile_file "$_xc_chain_current")" || {
+			xc_err "profile 不存在: $_xc_chain_current"
+			rm -f "$_xc_chain_tmp"
+			return 1
+		}
+		printf '%s\n' "$_xc_chain_current" >> "$_xc_chain_tmp"
+		_xc_chain_seen="$_xc_chain_seen$_xc_chain_current:"
+		_xc_chain_base="$(dirname "$_xc_chain_path")/base"
+		_xc_chain_current=""
+		if [ -f "$_xc_chain_base" ]; then
+			_xc_chain_current="$(awk 'NF && $1 !~ /^#/ {gsub(/\r/, ""); print $1; exit}' "$_xc_chain_base")"
 		fi
+	done
+	awk '{ line[NR]=$0 } END { for (i=NR; i>0; i--) print line[i] }' "$_xc_chain_tmp"
+	rm -f "$_xc_chain_tmp"
+}
+
+
+xc_rollback() {
+	_broot="$MODDIR/run/backup"
+	_seen="$MODDIR/run/.rollback-seen.$$"
+	_restored=0
+	_removed=0
+	_failed=0
+	: > "$_seen" || return 1
+	if [ -d "$_broot" ]; then
+		for _dir in "$_broot"/*; do
+			[ -d "$_dir" ] || continue
+			if [ -f "$_dir/index.txt" ]; then
+				while IFS= read -r _orig; do
+					case "$_orig" in /*) ;; *) _failed=$((_failed + 1)); continue ;; esac
+					grep -Fxq "$_orig" "$_seen" 2>/dev/null && continue
+					printf '%s\n' "$_orig" >> "$_seen"
+					_bak="$_dir/root$_orig"
+					if [ ! -f "$_bak" ]; then
+						xc_warn "备份缺失，保留回滚记录: $_orig"
+						_failed=$((_failed + 1))
+						continue
+					fi
+					if [ -d "$(dirname "$_orig")" ] && cp -af "$_bak" "$_orig" 2>/dev/null; then
+						_restored=$((_restored + 1))
+						xc_info "还原 $_orig"
+					else
+						xc_warn "还原失败，保留备份: $_orig"
+						_failed=$((_failed + 1))
+					fi
+				done < "$_dir/index.txt"
+			fi
+			if [ -f "$_dir/missing.txt" ]; then
+				while IFS= read -r _orig; do
+					case "$_orig" in /*) ;; *) _failed=$((_failed + 1)); continue ;; esac
+					grep -Fxq "$_orig" "$_seen" 2>/dev/null && continue
+					printf '%s\n' "$_orig" >> "$_seen"
+					if [ -e "$_orig" ]; then
+						if rm -f "$_orig" 2>/dev/null; then
+							_removed=$((_removed + 1))
+						else
+							xc_warn "新建文件删除失败: $_orig"
+							_failed=$((_failed + 1))
+						fi
+					fi
+				done < "$_dir/missing.txt"
+			fi
+		done
 	fi
-	xc_restore_props
-	xc_info "回滚完成，还原文件 $_restored 个"
-	return 0
+	rm -f "$_seen"
+	xc_restore_props || _failed=$((_failed + 1))
+	rm -rf "$MODDIR/system/vendor" "$MODDIR/system/odm" "$MODDIR/system/system" 2>/dev/null
+	rm -f "$MODDIR/run/overlay.stamp" "$MODDIR/run/pending_check" 2>/dev/null
+	: > "$MODDIR/run/thermal.applied" 2>/dev/null
+	if [ "${XC_ROLLBACK_KEEP_ENABLED:-0}" != "1" ]; then
+		xc_conf_set ENABLE false
+		: > "$MODDIR/disable"
+	fi
+	rm -f "$XC_MODSTATE" 2>/dev/null
+	if [ -f "$MODDIR/run/applied.conf" ]; then
+		awk '!/^ACTIVE_PROFILE=/' "$MODDIR/run/applied.conf" > "$MODDIR/run/applied.conf.tmp" &&
+			mv -f "$MODDIR/run/applied.conf.tmp" "$MODDIR/run/applied.conf"
+	fi
+	if [ "$_failed" -eq 0 ]; then
+		rm -rf "$_broot" 2>/dev/null
+		xc_info "回滚完成：还原文件 $_restored 个，移除新建文件 $_removed 个"
+		return 0
+	fi
+	xc_err "回滚未完全成功（$_failed 项失败）；模块已停用，备份保留在 $_broot"
+	return 1
 }
 
 # 应用"可选增强档"里被打开的项。开关在 config/xcam.conf / run/applied.conf 里，默认全关，
@@ -422,9 +508,6 @@ xc_rollback() {
 # 每个档位按 prop-if-exists / 目录探测方式写，本机没对应键或文件时自动跳过并计入跳过数，不假成功。
 xc_apply_enhancements() {
 	_any=0
-	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
-	# 都抬同一个 set_point，靠这份账保证"只按最大的那档生效"，不叠加。
-	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
 	for _pair in \
 		"ENABLE_PERF_THREAD:perf-thread" \
 		"ENABLE_PERF_THERMAL:perf-thermal" \
@@ -438,15 +521,18 @@ xc_apply_enhancements() {
 		_prof="${_pair#*:}"
 		[ "$(xc_conf "$_key" false)" = "true" ] || continue
 		[ -f "${MODDIR:-.}/profiles/$_prof/overrides.list" ] || {
-			xc_warn "增强档 $(_key) 已开，但找不到档位文件 $(_prof)"
+			xc_warn "增强档 $_key 已开，但找不到档位文件 $_prof"
 			continue
 		}
 		xc_info "应用增强档（来自 $_key）: $_prof"
-		xc_apply_profile "$_prof"
+		XC_APPLY_NO_STATE=1
+		if ! xc_apply_profile "$_prof"; then
+			unset XC_APPLY_NO_STATE
+			return 1
+		fi
+		unset XC_APPLY_NO_STATE
 		_any=1
 	done
-	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。
-	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	[ "$_any" = "1" ] || xc_debug "没有打开的可选增强档"
 	return 0
 }

@@ -28,6 +28,26 @@ if (-not $Name) { $Name = $Id }
 $ZipName = "$Name-$Version.zip"
 $ZipPath = Join-Path $DistDir $ZipName
 
+# Build the WebAssembly UI from the upstream Miuix Compose components.
+$WebUiDir = Join-Path $Root 'webui'
+$WebUiGradle = Join-Path $WebUiDir 'gradlew.bat'
+if (-not (Test-Path $WebUiGradle)) { throw "找不到 Miuix WebUI Gradle Wrapper: $WebUiGradle" }
+$Attempt = 0
+do {
+	$Attempt++
+	& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution
+	if ($LASTEXITCODE -eq 0) { break }
+	if ($Attempt -ge 3) { throw "Miuix WebUI 编译连续失败 3 次" }
+	Start-Sleep -Seconds (20 * $Attempt)
+} while ($true)
+$WebUiDist = Join-Path $WebUiDir 'build/dist/wasmJs/productionExecutable'
+if (-not (Test-Path (Join-Path $WebUiDist 'index.html'))) { throw "WebUI 编译产物不完整: $WebUiDist" }
+$WebRoot = Join-Path $Root 'webroot'
+if (Test-Path $WebRoot) { Remove-Item $WebRoot -Recurse -Force }
+New-Item -ItemType Directory -Path $WebRoot -Force | Out-Null
+Copy-Item (Join-Path $WebUiDist '*') $WebRoot -Recurse -Force
+Get-ChildItem $WebRoot -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue | Remove-Item -Force
+
 # 只保留最新的包，避免 dist 里堆积多个 zip 让人选错
 Get-ChildItem $DistDir -File -Filter '*.zip' -ErrorAction SilentlyContinue |
 	Where-Object { $_.FullName -ne $ZipPath } | Remove-Item -Force -ErrorAction SilentlyContinue
@@ -79,7 +99,8 @@ $Include = @(
 	'diagnose.sh',
 	'config',
 	'profiles',
-	'system'
+	'system',
+	'webroot'
 )
 
 foreach ($item in $Include) {
@@ -136,6 +157,7 @@ if ($bash) {
 		'customize.sh',
 		'service.sh',
 		'system/bin/xcam_common.sh',
+		'system/bin/xcam-conf-write',
 		'system/bin/xcam_apply.sh',
 		'system/bin/xcamctl',
 		'system/bin/xcam-iso'
@@ -181,18 +203,16 @@ try {
 	Get-ChildItem $Stage -Recurse -File -Force | ForEach-Object {
 		# zip 内路径必须用正斜杠，且是相对 stage 根的路径 —— Magisk 靠这个结构识别模块
 		$rel = $_.FullName.Substring($stageFull.Length).TrimStart('\') -replace '\\', '/'
-		# 强制 LF：Android sh 不接受 CRLF
+		# Normalize known text assets only. Never decode/re-encode WASM or other binary files.
 		$bytes = [System.IO.File]::ReadAllBytes($_.FullName)
-		$text  = $null
-		$isText = $false
-		try {
+		$extension = [System.IO.Path]::GetExtension($rel).ToLowerInvariant()
+		$leaf = [System.IO.Path]::GetFileName($rel).ToLowerInvariant()
+		$textExtensions = @('.sh', '.prop', '.conf', '.list', '.txt', '.json', '.xml', '.html', '.css', '.js', '.mjs', '.md', '.yml', '.yaml', '.toml', '.properties', '.kt', '.kts', '.gradle', '.map', '.svg')
+		$textNames = @('xcamctl', 'xcam-iso', 'xcamweb', 'xcam-overlay', 'xcam-conf-write')
+		if (($textExtensions -contains $extension) -or ($textNames -contains $leaf)) {
 			$text = [System.Text.Encoding]::UTF8.GetString($bytes)
-			# 简单启发式：不含 NUL 就按文本处理
-			$isText = ($text.IndexOf([char]0) -lt 0)
-		} catch { $isText = $false }
-		if ($isText) {
 			$text = $text -replace "`r`n", "`n"
-			# 不写 BOM，避免 sh 把 BOM 当成命令的一部分
+			# Do not add a BOM; Android sh must see the first byte as a command.
 			$bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text)
 		}
 		$entry = $zip.CreateEntry($rel, [System.IO.Compression.CompressionLevel]::Optimal)

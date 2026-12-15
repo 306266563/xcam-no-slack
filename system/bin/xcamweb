@@ -1,34 +1,5 @@
 #!/system/bin/sh
-# ============================================================================
-#  xcamweb —— 日志收集与自检工具
-#
-#  现状说明：早期配过一个网页界面（system/bin/webui/），那个目录和当初只服务
-#    它的五个 CGI 接口（status / profiles / apply / toggle / verify）都已删除 ——
-#    全仓零调用方，输出是 @XRUN/@XKV 的机器格式，本来也不是给人直接读的。
-#    日常请用 xcamctl。本脚本现在只剩两条命令：
-#      xcamweb selftest    xcamctl logs 抓日志时自动调一次
-#      xcamweb logs        抓日志打包
-#
-#  设计原则（安全关键）：
-#    这类工具最容易出的漏洞是"把传入的值拼进 shell 命令执行"，
-#    那等于给任意页面开了 root 后门。所以本脚本：
-#      · 只接受固定的子命令白名单，用法参数一律做字符白名单校验
-#      · 档位名只允许 [A-Za-z0-9._-]，且必须真实存在于 profiles/ 目录
-#      · 不 eval、不用 sh -c 执行任何传入的字符串
-#
-#  输出格式：区段标记 + h() 转义过的值，供调用方按标记解析。
-#    @XRUN <命令>     开始
-#    @XOK / @XERR     结束状态
-#    @XKV key<TAB>value   键值（调用方只按 TAB 切分，不解析人类可读文本）
-#
-#  用法：
-#    xcamweb selftest        设备侧自检（logs 抓日志时会自动调一次）
-#    xcamweb logs            抓日志打包
-# ============================================================================
 
-# 定位模块目录：验证 module.prop + 逐级向上找。
-# 不写死模块 ID —— 写死的话模块改名或装到诊断包 ID 下时，会 source 失败，
-# 导致所有 xc_* 函数未定义（表现为"找不到某某文件"这类假故障）。
 if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
 	_d="$(cd "${0%/*}" 2>/dev/null && pwd)"
 	[ -n "$_d" ] || _d="$PWD"
@@ -55,10 +26,6 @@ export XC_LOG
 . "$MODDIR/system/bin/xcam_apply.sh"
 xc_conf_init
 
-# ---------------------------------------------------------------------------
-# h() 转义：把值里的 TAB/换行/NUL 去掉，避免破坏分段解析。
-# 这是为了保证协议不被撑破，不是安全边界。
-# ---------------------------------------------------------------------------
 h() {
 	printf '%s' "$1" | tr -d '\t\n\r\000'
 }
@@ -67,22 +34,11 @@ kv() { printf '@XKV\t%s\t%s\n' "$(h "$1")" "$(h "$2")"; }
 ok() { printf '@XOK\t%s\n' "$(h "$1")"; }
 err() { printf '@XERR\t%s\n' "$(h "$1")"; }
 
-# ---------------------------------------------------------------------------
-# selftest —— 设备侧自检
-#
-# 作用：当任何命令读不到状态时，
-# 需要能区分三种完全不同的原因：
-#   1. 脚本没有执行权限（装了但跑不起来）
-#   2. 脚本能跑但缺依赖文件（模块安装不完整）
-#   3. 脚本本身正常
-# 这个命令把答案直接给出来，附上可复制的修复命令。
-# ---------------------------------------------------------------------------
 cmd_selftest() {
 	printf '@XRUN\tselftest\n'
 	kv self_time "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
 	kv self_moddir "$MODDIR"
 
-	# 1) 模块目录与关键文件
 	if [ -d "$MODDIR" ]; then kv self_moddir_exists "1"; else kv self_moddir_exists "0"; fi
 	_missing=""
 	for _f in module.prop customize.sh service.sh \
@@ -95,11 +51,9 @@ cmd_selftest() {
 	else
 		kv self_files "missing:$_missing"
 	fi
-	# 档位是否挂上
 	_nprof=$(ls -1 "$MODDIR/profiles" 2>/dev/null | wc -l | tr -d ' ')
 	kv self_profiles "${_nprof:-0}"
 
-	# 2) 执行权限（这是"装了但没反应"最常见的原因）
 	_x_ok=1
 	_x_bad=""
 	for _f in system/bin/xcamctl system/bin/xcamweb system/bin/xcam-scan \
@@ -114,14 +68,12 @@ cmd_selftest() {
 		kv self_exec_perm "bad:$_x_bad"
 	fi
 
-	# 3) 基础命令是否可用
 	_cmds=""
 	for _c in getprop resetprop dumpsys sha256sum zip; do
 		if command -v "$_c" >/dev/null 2>&1; then _cmds="$_cmds $_c:yes"; else _cmds="$_cmds $_c:no"; fi
 	done
 	kv self_commands "$_cmds"
 
-	# 4) 库函数是否真能加载（脚本语法/依赖问题会在这里暴露）
 	if ( . "$MODDIR/system/bin/xcam_common.sh" ) 2>/dev/null; then
 		kv self_load_common "ok"
 	else
@@ -133,7 +85,6 @@ cmd_selftest() {
 		kv self_load_apply "fail"
 	fi
 
-	# 5) 关键函数是否存在（缺函数会让后续命令静默失败）
 	_missing_fn=""
 	for _fn in xc_conf xc_device_code xc_platform xc_soc_series xc_cam_pkg_version \
 	           xc_dev_lookup xc_can_write xc_patch_override xc_best_profile xc_apply_profile; do
@@ -145,7 +96,6 @@ cmd_selftest() {
 		kv self_functions "missing:$_missing_fn"
 	fi
 
-	# 6) Rust 核心是否可用（可选，不影响 shell 路径）
 	if [ -f "$MODDIR/system/bin/xcamd" ]; then
 		if [ -x "$MODDIR/system/bin/xcamd" ]; then
 			_v="$("$MODDIR/system/bin/xcamd" --version 2>/dev/null)"
@@ -162,7 +112,6 @@ cmd_selftest() {
 
 	kv self_abi "$(getprop ro.product.cpu.abi 2>/dev/null)"
 
-	# 7) 结论与修复建议
 	_issues=0
 	[ "$(xc_conf ENABLE true)" = "true" ] || _issues=$((_issues + 0))
 	if [ -n "$_missing" ]; then _issues=$((_issues + 1)); fi
@@ -183,21 +132,10 @@ cmd_selftest() {
 
 	ok "自检完成"
 }
-# ---------------------------------------------------------------------------
-# logs —— 收集日志与诊断信息，打包放到 Download 目录
-#
-# 设计要点：
-#   1. 优先 zip，退化成单文件。Android 上不一定有 zip 命令，
-#      所以要能拼成一个纯文本文件（照样能看，只是不便于分文件）。
-#   2. 写之前先确认目标目录可写，写不进去就换备选路径，
-#      并把实际路径回报（不能只报"失败"）。
-#   3. 不收集任何凭据或隐私内容。日志包只含诊断信息：
-# ---------------------------------------------------------------------------
 cmd_logs() {
 	printf '@XRUN\tlogs\n'
 	_ts="$(date '+%Y%m%d-%H%M%S' 2>/dev/null)"
 
-	# --- 选可写的目标目录（优先 Download，符合用户预期）---
 	_dest=""
 	for _d in /sdcard/Download /storage/emulated/0/Download /sdcard /data/local/tmp; do
 		[ -d "$_d" ] || continue
@@ -216,12 +154,10 @@ cmd_logs() {
 	fi
 	kv dest_dir "$_dest"
 
-	# --- 收集内容到临时目录 ---
 	_tmp="/data/local/tmp/xcam-logs.$$"
 	rm -rf "$_tmp" 2>/dev/null
 	mkdir -p "$_tmp" 2>/dev/null || { kv result "failed"; kv error "无法创建临时目录"; err "打包失败"; return 1; }
 
-	# 1) 模块信息
 	{
 		printf '模块信息\n生成时间: %s\n\n' "$(date 2>/dev/null)"
 		if [ -f "$MODDIR/module.prop" ]; then
@@ -233,7 +169,6 @@ cmd_logs() {
 		printf '目录可写: %s\n' "$(xc_can_write "$MODDIR" && printf yes || printf no)"
 	} > "$_tmp/01-module.txt" 2>&1
 
-	# 2) 设备与系统
 	{
 		printf '设备事实\n\n'
 		for _k in ro.product.brand ro.product.model ro.product.device ro.board.platform \
@@ -245,7 +180,6 @@ cmd_logs() {
 			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
 	} > "$_tmp/02-device.txt" 2>&1
 
-	# 3) 配置开关与状态
 	{
 		printf '运行时配置\n\n'
 		printf '--- config/xcam.conf ---\n'
@@ -260,19 +194,16 @@ cmd_logs() {
 		cat "$MODDIR/run/fuse.count" 2>/dev/null || printf '0\n'
 	} > "$_tmp/03-config.txt" 2>&1
 
-	# 4) 模块日志
 	{
 		printf '模块日志尾部 500 行\n\n'
 		tail -n 500 "$MODDIR/run/xcam.log" 2>/dev/null || printf '(无日志文件)\n'
 	} > "$_tmp/04-xcam.log" 2>&1
 
-	# 5) 相机属性快照
 	{
 		printf '相机相关属性\n\n'
 		getprop 2>/dev/null | grep -iE 'camera|camx|chi|mtk' | sort
 	} > "$_tmp/05-camera-props.txt" 2>&1
 
-	# 6) 相机配置目录清单
 	{
 		printf '相机配置目录与文件指纹\n\n'
 		for _d in /vendor/etc/camera /odm/etc/camera /system/etc/camera; do
@@ -287,17 +218,14 @@ cmd_logs() {
 		done
 	} > "$_tmp/06-camera-files.txt" 2>&1
 
-	# 7) 诊断（xcamctl diag 会生成到 /sdcard，这里把内容并进来）
 	if [ -f "$MODDIR/system/bin/xcamctl" ]; then
 		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" dump > "$_tmp/07-dump.txt" 2>&1
 	fi
 
-	# 8) 自检结果
 	if [ -f "$MODDIR/system/bin/xcamweb" ]; then
 		MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamweb" selftest > "$_tmp/08-selftest.txt" 2>&1
 	fi
 
-	# 9) 冲突与叠加层状态
 	{
 		printf '冲突检测\n\n'
 		xc_detect_conflicts 2>/dev/null || printf '(无结果)\n'
@@ -310,19 +238,14 @@ cmd_logs() {
 		else
 			printf '(未生成叠加层)\n'
 		fi
-		# 注：这里原本还有一段「云端凭据文件」的输出，随云控功能一起移除。
-		# 当时只删了对应的 if，留下了 else/fi，导致 xcamweb 语法错误、无法执行。
-		# 语法错误会让整个脚本一行都跑不起来 —— 这也是刷入失败的根因之一。
 	} > "$_tmp/09-conflicts.txt" 2>&1
 
-	# 10) logcat 里的模块日志与相机错误（尽力而为，拿不到就跳过）
 	if command -v logcat >/dev/null 2>&1; then
 		logcat -d -t 400 -s XCam 2>/dev/null > "$_tmp/10-logcat-xcam.txt"
 		logcat -d -t 300 2>/dev/null | grep -iE 'camera|CamX|CHI|mtkcam' | tail -n 300 \
 			> "$_tmp/11-logcat-camera.txt" 2>/dev/null
 	fi
 
-	# --- 打包：优先 zip，退化成单文件 ---
 	_n=$(ls -1 "$_tmp" 2>/dev/null | wc -l | tr -d ' ')
 	_out=""
 	_fmt=""
@@ -336,7 +259,6 @@ cmd_logs() {
 		fi
 	fi
 	if [ -z "$_out" ]; then
-		# 退化：拼成一个纯文本文件
 		_out="$_dest/xcam-log-$_ts.txt"
 		{
 			printf 'XCam 日志包（单文件模式 —— 本机没有 zip 命令）\n'
@@ -368,14 +290,197 @@ cmd_logs() {
 	fi
 }
 
-# ---------------------------------------------------------------------------
+
+json_value() {
+	printf '%s' "$1" | awk '
+		BEGIN { printf "\"" }
+		{
+			if (NR > 1) printf "\\n"
+			for (i = 1; i <= length($0); i++) {
+				c = substr($0, i, 1)
+				if (c == "\\") printf "\\\\"
+				else if (c == "\"") printf "\\\""
+				else if (c == "\t") printf "\\t"
+				else if (c == "\r") printf "\\r"
+				else if (c == "\b") printf "\\b"
+				else if (c == "\f") printf "\\f"
+				else printf "%s", c
+			}
+		}
+		END { printf "\"" }
+	'
+}
+json_bool() { case "$1" in true|1|yes|on) printf true ;; *) printf false ;; esac; }
+ui_result() { printf '{"ok":%s,"output":' "$1"; json_value "$2"; printf '}\n'; }
+ui_status() {
+	_ui_model="$(xc_model_display 2>/dev/null)"
+	[ -n "$_ui_model" ] || _ui_model="$(getprop ro.product.model 2>/dev/null)"
+	_ui_device="$(xc_device_code 2>/dev/null)"
+	_ui_platform="$(xc_platform 2>/dev/null)"
+	_ui_soc="$(xc_soc_series 2>/dev/null)"
+	_ui_profile="$(cat "$MODDIR/run/state" 2>/dev/null)"
+	[ -n "$_ui_profile" ] || _ui_profile="$(xc_conf ACTIVE_PROFILE '未应用')"
+	_ui_enabled="$(xc_conf ENABLE true)"
+	[ -f "$MODDIR/disable" ] && _ui_enabled=false
+	_ui_risk="$(xc_conf RISK_LEVEL safe)"
+	_ui_fuse="$(cat "$MODDIR/run/fuse.count" 2>/dev/null)"
+	case "$_ui_fuse" in ''|*[!0-9]*) _ui_fuse=0 ;; esac
+	_ui_files="$(cut -d'|' -f3 "$MODDIR/run/overlay.stamp" 2>/dev/null)"
+	case "$_ui_files" in ''|*[!0-9]*) _ui_files=0 ;; esac
+	_ui_hal=unknown
+	if command -v xc_camera_health >/dev/null 2>&1; then
+		xc_camera_health >/dev/null 2>&1 && _ui_hal=ok || _ui_hal=warning
+	fi
+	printf '{"ok":true,"version":'
+	json_value "$(grep -m1 '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+	_ui_version_code="$(grep -m1 '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
+	case "$_ui_version_code" in ''|*[!0-9]*) _ui_version_code=0 ;; esac
+	printf ',"versionCode":%s' "$_ui_version_code"
+	printf ',"model":'; json_value "$_ui_model"
+	printf ',"device":'; json_value "$_ui_device"
+	printf ',"platform":'; json_value "$_ui_platform"
+	printf ',"soc":'; json_value "$_ui_soc"
+	printf ',"android":'; json_value "$(getprop ro.build.version.release 2>/dev/null)"
+	printf ',"abi":'; json_value "$(getprop ro.product.cpu.abi 2>/dev/null)"
+	printf ',"profile":'; json_value "$_ui_profile"
+	printf ',"enabled":%s,"risk":' "$(json_bool "$_ui_enabled")"
+	json_value "$_ui_risk"
+	printf ',"fuse":%s,"overlayFiles":%s,"hal":' "$_ui_fuse" "$_ui_files"
+	json_value "$_ui_hal"
+	printf '}\n'
+}
+ui_snapshot() {
+	_snapshot_status="$(ui_status)" || return 1
+	_snapshot_settings="$(ui_settings)" || return 1
+	_snapshot_profiles="$(ui_profiles)" || return 1
+	[ -n "$_snapshot_status" ] && [ -n "$_snapshot_settings" ] && [ -n "$_snapshot_profiles" ] || return 1
+	printf '{"ok":true,"status":%s,"settings":%s,"profiles":%s}\n' \
+		"$_snapshot_status" "$_snapshot_settings" "$_snapshot_profiles"
+}
+ui_settings() {
+	printf '{"ok":true,"settings":{'
+	_ui_first=1
+	for _ui_key in ENABLE_AUTO_CHECK ENABLE_VERSION_WATCH ENABLE_FUSE ENABLE_PROPS ENABLE_XML ENABLE_LIB DEBUG ENABLE_FAST_CAMERA ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_THREAD ENABLE_PERF_CAMERA ENABLE_PERF_THERMAL ENABLE_VIDEO_STABLE ENABLE_MTK_LIVEVIEW; do
+		[ "$_ui_first" = 1 ] || printf ','
+		_ui_first=0
+		printf '"%s":%s' "$_ui_key" "$(json_bool "$(xc_conf "$_ui_key" false)")"
+	done
+	printf ',"RISK_LEVEL":'; json_value "$(xc_conf RISK_LEVEL safe)"
+	printf ',"BACKUP_KEEP":'; json_value "$(xc_conf BACKUP_KEEP 5)"
+	printf '}}\n'
+}
+ui_profiles() {
+	printf '{"ok":true,"profiles":['
+	_ui_first=1
+	for _ui_dir in "$MODDIR"/profiles/*; do
+		[ -d "$_ui_dir" ] || continue
+		_ui_id="$(basename "$_ui_dir")"
+		case "$_ui_id" in _*) continue ;; *[!A-Za-z0-9._-]*) continue ;; esac
+		[ -f "$_ui_dir/overrides.list" ] || continue
+		grep -q 'XCAM_EMPTY_TEMPLATE' "$_ui_dir/overrides.list" 2>/dev/null && continue
+		_ui_desc="$(sed -n '1p' "$_ui_dir/README" 2>/dev/null | sed 's/^#* *//')"
+		[ -n "$_ui_desc" ] || _ui_desc="$_ui_id"
+		_ui_base="$(sed -n '1p' "$_ui_dir/base" 2>/dev/null | tr -d '\r')"
+		[ "$_ui_first" = 1 ] || printf ','
+		_ui_first=0
+		printf '{"id":'; json_value "$_ui_id"
+		printf ',"description":'; json_value "$_ui_desc"
+		printf ',"base":'; json_value "$_ui_base"
+		printf '}'
+	done
+	printf ']}\n'
+}
+ui_logs() { printf '{"ok":true,"log":'; json_value "$(tail -n 260 "$MODDIR/run/xcam.log" 2>/dev/null)"; printf '}\n'; }
+ui_validate_setting() {
+	_ui_key="$1"; _ui_value="$2"
+	case "$_ui_key" in
+		ENABLE_AUTO_CHECK|ENABLE_VERSION_WATCH|ENABLE_FUSE|ENABLE_PROPS|ENABLE_XML|ENABLE_LIB|DEBUG|ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW)
+			case "$_ui_value" in true|false) return 0 ;; *) return 1 ;; esac ;;
+		RISK_LEVEL) case "$_ui_value" in safe|file|lib) return 0 ;; *) return 1 ;; esac ;;
+		BACKUP_KEEP) case "$_ui_value" in 1|2|3|4|5|6|7|8|9|10|15|20) return 0 ;; *) return 1 ;; esac ;;
+		FUSE_FAIL_LIMIT) case "$_ui_value" in 1|2|3|4|5|6|7|8|9|10) return 0 ;; *) return 1 ;; esac ;;
+		*) return 1 ;;
+	esac
+}
+ui_action() {
+	_ui_action="$1"; shift
+	case "$_ui_action" in
+		set)
+			_ui_key="$1"; _ui_value="$2"
+			ui_validate_setting "$_ui_key" "$_ui_value" || { ui_result false "设置项或取值无效：$_ui_key"; return 2; }
+			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" set "$_ui_key" "$_ui_value" 2>&1)"
+			_ui_rc=$?
+			if [ "$_ui_rc" -eq 0 ] && [ "$(xc_conf "$_ui_key" '')" = "$_ui_value" ]; then
+				ui_result true "$_ui_out"
+			else
+				[ -n "$_ui_out" ] || _ui_out="设置写入失败"
+				ui_result false "$_ui_out"
+				return 0
+			fi
+			;;
+		apply)
+			_ui_profile="$1"
+			case "$_ui_profile" in ''|*/*|*..*|*[!A-Za-z0-9._-]*) ui_result false 'Profile 名称无效'; return 0 ;; esac
+			[ -f "$MODDIR/profiles/$_ui_profile/overrides.list" ] || { ui_result false 'Profile 不存在'; return 0; }
+			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" apply "$_ui_profile" 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		auto|rollback|enable|disable|check|diag)
+			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" "$_ui_action" 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		scan)
+			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" scan report 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		overlay)
+			_ui_out="$(MODDIR="$MODDIR" sh "$MODDIR/system/bin/xcamctl" overlay list 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		export-logs)
+			_ui_out="$(cmd_logs 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		selftest)
+			_ui_out="$(cmd_selftest 2>&1)"
+			_ui_rc=$?
+			[ "$_ui_rc" -eq 0 ] && ui_result true "$_ui_out" || ui_result false "$_ui_out"
+			return 0
+			;;
+		*) ui_result false "不支持的操作：$_ui_action"; return 2 ;;
+	esac
+}
+cmd_ui() {
+	_ui_sub="$1"
+	case "$_ui_sub" in
+		status) ui_status ;;
+		snapshot) ui_snapshot ;;
+		settings) ui_settings ;;
+		profiles) ui_profiles ;;
+		logs) ui_logs ;;
+		action) shift; ui_action "$@" ;;
+		*) ui_result false '用法：xcamweb ui status|settings|profiles|logs|action'; return 2 ;;
+	esac
+}
+
 _cmd="$1"; shift 2>/dev/null
 case "$_cmd" in
 	selftest) cmd_selftest ;;
+	ui)       cmd_ui "$@" ;;
 	logs)     cmd_logs ;;
 	*)
 		printf '@XERR\t未知命令: %s\n' "$(h "$_cmd")"
-		printf '用法: xcamweb selftest|logs\n'
+		printf '用法: xcamweb selftest|logs|ui\n'
 		exit 2
 		;;
 esac
