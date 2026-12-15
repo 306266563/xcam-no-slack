@@ -161,7 +161,7 @@ pub const DEVICES: &[DeviceEntry] = &[
         platform: "sdm845",
         soc: "qcom-845",
         sensor: "IMX363",
-        note: "★ 第一梯队回归基准。骁龙845/Spectra280；相机链为早期CamX，可用override键较少，改前必须先 xcam-scan keys 确认键名存在",
+        note: "★ 第一梯队(polaris)回归基准。骁龙845/Spectra280；相机链为早期CamX，可用override键较少，改前必须先 xcam-scan keys 确认键名存在",
     },
     DeviceEntry {
         codes: &["dipper"],
@@ -257,7 +257,7 @@ pub const DEVICES: &[DeviceEntry] = &[
         platform: "sm8250",
         soc: "qcom-870",
         sensor: "IMX582",
-        note: "★ 第一梯队回归基准。骁龙870；CamX成熟+性能余量足，参数可玩性最好的一代，认真调有实际收益",
+        note: "★ 第一梯队(alioth)回归基准。骁龙870；CamX成熟+性能余量足，参数可玩性最好的一代，认真调有实际收益",
     },
     DeviceEntry {
         codes: &["thyme"],
@@ -457,7 +457,7 @@ pub const DEVICES: &[DeviceEntry] = &[
         platform: "sm8750",
         soc: "qcom-8elite",
         sensor: "OV50H",
-        note: "★ 第一梯队回归基准。骁龙8至尊版；多帧/HDR默认全开且帧数充足，可提升空间最小，重点应放在留证（sig / fw）",
+        note: "★ 第一梯队(dada)回归基准。骁龙8至尊版；多帧/HDR默认全开且帧数充足，可提升空间最小，重点应放在留证（sig / fw）",
     },
     DeviceEntry {
         codes: &["haotian"],
@@ -513,7 +513,7 @@ pub const DEVICES: &[DeviceEntry] = &[
         platform: "mt6895",
         soc: "mtk-d8xxx",
         sensor: "S5KGW1",
-        note: "★ 第一梯队回归基准。天玑8100；公开规格资料将 Note 11T Pro 与 Note 11T Pro+ 主摄列为 64MP Samsung S5KGW1。K50i 与地区固件的实际 sensor 仍以本机 Camera2 / vendor 数据为准；不依据 tuning 库文件名推断 sensor",
+        note: "★ 第一梯队(xaga)回归基准。天玑8100；公开规格资料将 Note 11T Pro 与 Note 11T Pro+ 主摄列为 64MP Samsung S5KGW1。K50i 与地区固件的实际 sensor 仍以本机 Camera2 / vendor 数据为准；不依据 tuning 库文件名推断 sensor",
     },
     DeviceEntry {
         codes: &[],
