@@ -1,79 +1,50 @@
-# xcamd —— XCam 核心工具（Rust）
+# xcamd（Rust）
 
-模块的机型识别、相机版本指纹、选档决策的**单一事实来源**。
-用 Rust 写而不是 shell，是为了这几个具体理由（不是为了用 Rust 而用）：
+`xcamd` 是设备识别、平台映射、profile 解析、设备指纹与备份/回滚逻辑的 Rust 参考实现。
 
-| 问题 | shell 里的表现 | Rust 里的处理 |
-|---|---|---|
-| SoC 串互相包含 | `sdm845` 被通配 `sm*` 吃掉，误判成 8gen1（真的写错过） | `match` 顺序显式，且有回归测试锁住 |
-| 机型注册表分散 | shell、文档、测试三处手工同步必然漂移 | 单一 `DEVICES` 常量，测试直接校验 |
-| 字符串指纹 | 依赖 `sha256sum`，缺失时行为不一致 | 自带 FNV-1a，零依赖、两侧可复现 |
-| 幂等与错误处理 | `set -e` 下 `case` 无匹配分支会静默退出（真的踩过） | 类型系统 + `Result`，不靠约定 |
+**当前刷入模块的运行时仍由 Shell 脚本执行。** `service.sh`、`system/bin/xcamctl`、`system/bin/xcam_apply.sh` 和 `system/bin/xcamweb` 是模块实际调用链；`xcamd` 测试用于校验决策逻辑和注册表数据，目前没有将 Rust 可执行文件接入刷入模块。
+
+## 责任边界
+
+| 组件 | 当前职责 |
+|---|---|
+| Shell 运行时 | 安装、开机应用、属性与文件操作、备份/回滚、诊断、管理器 JSON 接口 |
+| Rust `xcamd` | 独立的设备识别与 profile 决策实现；单元测试校验边界和数据一致性 |
+| CI | 执行 Shell 回归、Rust 单元测试、注册表同步测试，并构建完整模块 ZIP |
+
+Rust 与 Shell 两侧都保留设备识别数据。CI 对两侧的设备代号和 SoC 标签执行一致性检查，防止同一设备在不同实现中被映射到不同世代。
 
 ## 设计约束
 
-1. **零第三方依赖**。不引 crate = 没有供应链风险、没有版本漂移、离线可构建。
-   哈希由内置的 FNV-1a 实现，用途是变化检测。
-2. **纯函数 + 数据快照**。所有"读设备"集中在 `probe_*`，决策逻辑（`registry` /
-   `devsig` / `profile`）只吃 `Device` / `SigInput` 结构体。
-   于是**决策部分能在电脑上 100% 覆盖测试**，不必非上真机。
-3. **不猜**。读不到的字段输出 `unknown`，绝不编一个值填上去 ——
-   一个编造的 sensor 型号会让你按错误硬件去调参。
+1. 不能确认的字段输出 `unknown`，不根据相似机型推测 sensor。
+2. SoC 精确匹配优先于前缀兜底，避免旧平台落入新世代。
+3. profile 解析需要说明候选档、命中理由和空模板跳过情况。
+4. 备份路径必须为安全的绝对路径；还原前重新校验，拒绝路径穿越和不受支持的路径格式。
+5. 设备型号、SoC、sensor、profile 存在和实机验证分别记录。
 
-## 命令
+## 测试
+
+需要 Rust stable 工具链：
 
 ```sh
-xcamd identify    # 识别机型/平台/SoC世代/相机版本，给出支持级别与 ABI 兼容性
-xcamd sig         # 设备/相机版本指纹，并与上次对比（变化即告警，逐字段列差异）
-xcamd resolve     # 选档依据全展开：候选、命中规则、为什么跳过某个档
-xcamd devices     # 列出内置机型注册表
-xcamd compat      # 说明本二进制能在哪些设备上运行
+cargo test --manifest-path rust/xcamd/Cargo.toml
 ```
 
-环境变量：
-- `XCAM_MODDIR` 模块目录（默认 `/data/adb/modules/xcam_no_slack`）
-- `XCAM_LASTSIG` 上次指纹文件路径（供 `sig` 做变化检测）
-- `XCAM_ROOT` 探测根目录，**仅用于在电脑上测试**（默认空 = 真实根路径）
+测试覆盖：
+- Qualcomm / MediaTek 平台与 SoC 世代映射。
+- 设备代号唯一性、字段完整性及 Shell 注册表同步。
+- 空模板跳过和设备档继承行为。
+- 备份索引解析、路径安全、备份镜像及还原回滚。
+- 配置补丁的键匹配、幂等性和错误输入处理。
 
-## 本机开发与测试
+## Android 交叉编译
+
+交叉编译脚本位于 `rust/build-android.ps1`，需要 Android NDK 与 Rust Android target：
 
 ```powershell
-# 本机跑测试（Windows 上 msvc 缺 link.exe，用 gnu 工具链）
-cargo +stable-x86_64-pc-windows-gnu test
-
-# 本机跑一遍（用假设备数据，不需要真机）
-$env:XCAM_ROOT = "target/test-sandbox/live-alioth"
-$env:XCAM_MODDIR = "..\.."
-.\target\debug\xcamd.exe identify
-.\target\debug\xcamd.exe resolve
+pwsh -File rust/build-android.ps1
+pwsh -File rust/build-android.ps1 -Abi all
+pwsh -File rust/build-android.ps1 -Api 29
 ```
 
-测试里有一组 `sandbox()` 辅助：**刻意不用 `std::env::temp_dir()`**——
-在没有 TEMP 写权限的环境里（受限沙箱/只读容器）它会失败，而且报出来的是
-"系统找不到指定的路径"这种极难定位的间接错误。改用 crate 自己的
-`target/test-sandbox/`，测试只依赖自己的工作区。
-
-## 交叉编译到 Android
-
-```powershell
-pwsh -File ../build-android.ps1              # arm64, API 21
-pwsh -File ../build-android.ps1 -Abi all     # 三种 ABI
-pwsh -File ../build-android.ps1 -Api 29      # Android 10 起
-```
-
-**必须有 Android NDK**：Rust 能生成目标代码，但链接可执行文件需要 NDK 的
-clang 与 bionic crt 启动文件。没有 NDK 时脚本会明确报错并给出获取方式。
-
-兼容性：**ABI 位数才是硬门槛，机型新旧不是。** arm64 覆盖 2015 年后绝大多数
-小米/红米/POCO（含 2018 年的 MIX 2S）。armv7 需单独构建。
-
-## 与 shell 侧的关系
-
-当前状态（v1）：
-- **设备运行时用 shell 实现**（`system/bin/xcamctl` 等），已在设备上可跑
-- **Rust 是权威实现**，机型注册表与选档逻辑以它为准
-- 尚未把 arm64 二进制打进 zip —— 因为构建机上没有 NDK，
-  我不会交付一个没编译验证过的二进制
-
-拿到 NDK 后，把 `rust/out/xcamd-aarch64-linux-android` 放进
-模块的 `system/bin/xcamd`，shell 侧即可改为调用它（注册表与选档随之统一）。
+构建成功不表示二进制已经接入模块。要接入运行时，仍需实现调用边界、参数与输出协议、Android 文件权限、SELinux 约束、故障回退，并为每个 ABI 建立设备侧测试；在这些条件满足前，正式模块继续使用已测试的 Shell 实现。
