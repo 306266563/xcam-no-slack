@@ -1,10 +1,10 @@
 #!/system/bin/sh
 set -u
 
-[ "$#" -eq 3 ] || {
+if [ "$#" -ne 3 ]; then
 	printf '%s\n' "usage: xcam-conf-write <file> <key> <value>" >&2
 	exit 2
-}
+fi
 
 conf_file="$1"
 key="$2"
@@ -31,46 +31,40 @@ dir="$(dirname "$conf_file")"
 mkdir -p "$dir" 2>/dev/null || exit 1
 lock="${conf_file}.lock"
 tmp="${conf_file}.tmp.$$"
-waited=0
 locked=0
+
+if ! command -v flock >/dev/null 2>&1; then
+	printf '%s\n' "flock is required for safe configuration writes" >&2
+	exit 1
+fi
+
+umask 077
+exec 9>"$lock" 2>/dev/null || {
+	printf '%s\n' "cannot open configuration lock: $lock" >&2
+	exit 1
+}
+flock -x 9 || {
+	printf '%s\n' "cannot acquire configuration lock: $lock" >&2
+	exit 1
+}
+locked=1
 
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
-	printf '%s %s %s conf=%s lock=%s\n' "$" "$1" "$key" "$conf_file" "$lock" >> "${conf_file}.trace"
+	printf '%s %s %s conf=%s lock=%s\n' "$$" "$1" "$key" "$conf_file" "$lock" >> "${conf_file}.trace"
 }
 
 cleanup() {
 	[ "$locked" -eq 1 ] || return 0
 	trace_write cleanup
-	owner="$(cat "$lock/pid" 2>/dev/null)"
-	if [ "$owner" = "$$" ]; then
-		rm -f "$tmp" "$lock/pid" 2>/dev/null
-		rmdir "$lock" 2>/dev/null || true
-	else
-		rm -f "$tmp" 2>/dev/null
-	fi
+	rm -f "$tmp" 2>/dev/null
+	exec 9>&-
 	locked=0
 }
-
-while ! mkdir "$lock" 2>/dev/null; do
-	trace_write wait
-	owner="$(cat "$lock/pid" 2>/dev/null)"
-	waited=$((waited + 1))
-	if [ "$waited" -ge 30 ]; then
-		printf '%s\n' "timed out waiting for configuration lock: $lock (owner: ${owner:-unknown})" >&2
-		exit 1
-	fi
-	sleep 1
-done
-
-locked=1
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
+
 trace_write acquire
-printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || {
-	printf '%s\n' "failed to record configuration lock owner" >&2
-	exit 1
-}
 
 if [ -f "$conf_file" ]; then
 	awk -v k="$key" '
@@ -88,7 +82,7 @@ printf '%s=%s\n' "$key" "$value" >> "$tmp" 2>/dev/null || {
 }
 chmod 0644 "$tmp" 2>/dev/null || true
 if ! mv -f "$tmp" "$conf_file" 2>/dev/null; then
-	printf '%s\n' "failed to replace runtime configuration (temp_exists=$([ -f "$tmp" ] && printf yes || printf no), target_dir=$dir)" >&2
+	printf '%s\n' "failed to replace runtime configuration" >&2
 	exit 1
 fi
 
