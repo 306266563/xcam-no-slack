@@ -75,7 +75,14 @@ for _pid in $_pids; do
 	fi
 done
 for _n in 1 2 3 4 5 6; do
-	[ "$(xc_conf "RACE_$_n")" = "value-$_n" ] || fail "concurrent value $_n persisted"
+	_actual="$(xc_conf "RACE_$_n")"
+	if [ "$_actual" != "value-$_n" ]; then
+		printf 'MISSING: RACE_%s actual=%s expected=%s\n' "$_n" "$_actual" "value-$_n" >&2
+		printf 'LOCK: %s\n' "$(cat "$XC_CONF_APPLIED.lock/pid" 2>/dev/null || printf none)" >&2
+		cat "$XC_CONF_APPLIED" >&2 || true
+		cat "$XC_CONF_APPLIED.trace" >&2 || true
+		fail "concurrent value $_n persisted"
+	fi
 done
 [ ! -e "${XC_CONF_APPLIED}.lock" ] || fail "writer lock cleaned up"
 [ -z "$(find "$MODDIR/run" -name 'applied.conf.tmp.*' -print -quit)" ] || fail "temporary file cleaned up"
