@@ -436,7 +436,8 @@ miro|Redmi K80 Pro|sm8750|qcom-8elite|flagship|OV50E|骁龙8至尊版
 pudding,nezha|Xiaomi 17|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5（SM8850-AC，SoC代号canoe/kaanapali）；⚠ 本世代尚无实地验证的参数，先跑 xcam-scan keys 看真实键名，不要直接套用旧世代结论
 pandora|Xiaomi 17 Pro|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
 popsicle|Xiaomi 17 Pro Max|sm8850|qcom-8elite-gen5|flagship|OV50X|骁龙8至尊版Gen5；⚠ 参数需自行用 xcam-scan 确认
-xaga,xagapro|Redmi Note 11T Pro / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；走联发科Imagiq链（非CamX），dwp 参数表能读不能改，本模块在此机型只提供诊断留证。注：本机型有两个版本且主摄不同 —— Note 11T Pro 是 64MP（S5KGW1），Pro+ 是 108MP（S5KHM2）；此处填销量更大的 Pro，实际以底尺寸反推为准
+songyuan|REDMI K100 Pro Max|sm8850|qcom-8elite-gen5|flagship|unknown|Snapdragon SM8850-AC / canoe；设备与平台代号已确认。设备档只继承 Gen 5 SoC 档，厂商 camera module 编号 0x9B 不是可确认的 sensor 型号
+xaga,xagapro|Redmi Note 11T Pro / Note 11T Pro+ / K50i|mt6895|mtk-d8xxx|flagship|S5KGW1|天玑8100；公开规格资料将 Note 11T Pro 与 Note 11T Pro+ 主摄列为 64MP Samsung S5KGW1。K50i 与地区固件的实际 sensor 仍以本机 Camera2 / vendor 数据为准；不依据 tuning 库文件名推断 sensor
 EOF
 }
 
@@ -1570,8 +1571,8 @@ xc_cam_role_map() {
 				dp[nd] = _p[i]; dx[nd] = _x[i]
 			}
 			# ---- ② 主摄判定：看 sensor 面积，不看光圈 ----
-			# 厂商一定把最大的底放主摄。实测 xaga（Note 11T Pro, MTK）:
-			#   id 0  f/1.89  5.43mm  7.40×5.60mm  面积 41.4 ← 108MP 主摄
+			# 厂商一定把最大的底放主摄。实测 xaga（Redmi Note 11T Pro, MTK）:
+			#   id 0  f/1.89  5.43mm  7.40×5.60mm  面积 41.4 ← 64MP 主摄
 			#   id 4  f/1.79  4.71mm  6.40×4.80mm  面积 30.7 光圈反而更快
 			# 只看光圈的旧规则选了 id 4。
 			mi = 0; best = 0
