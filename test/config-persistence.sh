@@ -7,13 +7,13 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 MODDIR="$TMP/module"
 mkdir -p "$MODDIR/config" "$MODDIR/run" "$MODDIR/system/bin" "$TMP/bin"
-command -v flock >/dev/null 2>&1 || { echo "FAIL: flock unavailable in test environment" >&2; exit 1; }
 cp "$ROOT/system/bin/xcam_common.sh" "$TMP/xcam_common.sh"
 cp "$ROOT/system/bin/xcam-conf-write" "$MODDIR/system/bin/xcam-conf-write"
 XC_STAGE=test
 XC_LOG="$TMP/test.log"
 XC_CONF_WRITE_TRACE=1
-export MODDIR XC_STAGE XC_LOG XC_CONF_WRITE_TRACE
+XC_CONF_FORCE_DIR_LOCK=1
+export MODDIR XC_STAGE XC_LOG XC_CONF_WRITE_TRACE XC_CONF_FORCE_DIR_LOCK
 
 cat > "$MODDIR/config/xcam.conf" <<'EOF'
 DEBUG=false
@@ -85,11 +85,10 @@ for _n in 1 2 3 4 5 6; do
 		fail "concurrent value $_n persisted"
 	fi
 done
-[ -f "${XC_CONF_APPLIED}.lock" ] || fail "persistent lock file missing"
-exec 8>"${XC_CONF_APPLIED}.lock"
-flock -n -x 8 || fail "writer lock was not released"
-flock -u 8 || fail "writer lock could not be released"
-exec 8>&-
+[ ! -d "${XC_CONF_APPLIED}.lock.d" ] || fail "directory lock was not released"
+xc_conf_set LOCK_RELEASE checked || fail "writer lock could not be reacquired"
+[ "$(xc_conf LOCK_RELEASE)" = "checked" ] || fail "write after lock release"
+[ ! -d "${XC_CONF_APPLIED}.lock.d" ] || fail "directory lock remained after follow-up write"
 [ -z "$(find "$MODDIR/run" -name 'applied.conf.tmp.*' -print -quit)" ] || fail "temporary file cleaned up"
 
-pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and six-writer concurrency"
+pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and six-writer directory-lock concurrency"
