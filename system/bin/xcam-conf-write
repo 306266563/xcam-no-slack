@@ -29,36 +29,115 @@ esac
 
 dir="$(dirname "$conf_file")"
 mkdir -p "$dir" 2>/dev/null || exit 1
-lock="${conf_file}.lock"
+lock_file="${conf_file}.lock"
+dir_lock="${conf_file}.lock.d"
 tmp="${conf_file}.tmp.$$"
+lock_kind=""
 locked=0
+wait_limit=30
 
-if ! command -v flock >/dev/null 2>&1; then
-	printf '%s\n' "flock is required for safe configuration writes" >&2
-	exit 1
+process_start_time() {
+	[ -r "/proc/$1/stat" ] || return 0
+	awk '{ sub(/^.*\\) /, ""); print $20 }' "/proc/$1/stat" 2>/dev/null
+}
+
+acquire_directory_lock() {
+	_attempt=0
+	while [ "$_attempt" -lt "$wait_limit" ]; do
+		if mkdir "$dir_lock" 2>/dev/null; then
+			_start="$(process_start_time "$$")"
+			if ! printf '%s %s\n' "$$" "$_start" > "$dir_lock/owner" 2>/dev/null; then
+				rmdir "$dir_lock" 2>/dev/null || true
+				return 1
+			fi
+			lock_kind="directory"
+			locked=1
+			return 0
+		fi
+
+		_owner_pid=""
+		_owner_start=""
+		if [ -r "$dir_lock/owner" ]; then
+			read -r _owner_pid _owner_start < "$dir_lock/owner" || true
+		fi
+		case "$_owner_pid" in
+			''|*[!0-9]*) ;;
+			*)
+				_owner_live=1
+				kill -0 "$_owner_pid" 2>/dev/null || _owner_live=0
+				if [ "$_owner_live" -eq 1 ] && [ -n "$_owner_start" ]; then
+					_current_start="$(process_start_time "$_owner_pid")"
+					[ "$_current_start" = "$_owner_start" ] || _owner_live=0
+				fi
+				if [ "$_owner_live" -eq 0 ] && mkdir "${dir_lock}.reap" 2>/dev/null; then
+					_check_pid=""
+					_check_start=""
+					if [ -r "$dir_lock/owner" ]; then
+						read -r _check_pid _check_start < "$dir_lock/owner" || true
+					fi
+					if [ "$_check_pid" = "$_owner_pid" ] && [ "$_check_start" = "$_owner_start" ]; then
+						_check_live=1
+						kill -0 "$_check_pid" 2>/dev/null || _check_live=0
+						if [ "$_check_live" -eq 1 ] && [ -n "$_check_start" ]; then
+							_current_start="$(process_start_time "$_check_pid")"
+							[ "$_current_start" = "$_check_start" ] || _check_live=0
+						fi
+						if [ "$_check_live" -eq 0 ]; then
+							rm -f "$dir_lock/owner" 2>/dev/null
+							rmdir "$dir_lock" 2>/dev/null || true
+						fi
+					fi
+					rmdir "${dir_lock}.reap" 2>/dev/null || true
+				fi
+				;;
+		esac
+
+		_attempt=$((_attempt + 1))
+		sleep 1
+	done
+
+	printf '%s\n' "configuration lock timed out: $dir_lock (check for a stale owner file before removing it)" >&2
+	return 1
+}
+
+# flock is preferred when present. The mkdir lock keeps the same write contract
+# on Android shells that do not include flock.
+if [ "${XC_CONF_FORCE_DIR_LOCK:-0}" != "1" ] && command -v flock >/dev/null 2>&1; then
+	umask 077
+	exec 9>"$lock_file" 2>/dev/null || true
+	if flock -x 9 2>/dev/null; then
+		lock_kind="flock"
+		locked=1
+	else
+		exec 9>&- 2>/dev/null || true
+	fi
 fi
 
-umask 077
-exec 9>"$lock" 2>/dev/null || {
-	printf '%s\n' "cannot open configuration lock: $lock" >&2
-	exit 1
-}
-flock -x 9 || {
-	printf '%s\n' "cannot acquire configuration lock: $lock" >&2
-	exit 1
-}
-locked=1
+if [ "$locked" -eq 0 ]; then
+	umask 077
+	acquire_directory_lock || exit 1
+fi
 
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
-	printf '%s %s %s conf=%s lock=%s\n' "$$" "$1" "$key" "$conf_file" "$lock" >> "${conf_file}.trace"
+	printf '%s %s %s conf=%s lock=%s mode=%s\n' "$$" "$1" "$key" "$conf_file" "$lock_file" "$lock_kind" >> "${conf_file}.trace"
 }
 
 cleanup() {
 	[ "$locked" -eq 1 ] || return 0
 	trace_write cleanup
 	rm -f "$tmp" 2>/dev/null
-	exec 9>&-
+	if [ "$lock_kind" = "directory" ]; then
+		_owner_pid=""
+		_owner_start=""
+		[ -r "$dir_lock/owner" ] && read -r _owner_pid _owner_start < "$dir_lock/owner" || true
+		if [ "$_owner_pid" = "$$" ]; then
+			rm -f "$dir_lock/owner" 2>/dev/null
+			rmdir "$dir_lock" 2>/dev/null || true
+		fi
+	else
+		exec 9>&-
+	fi
 	locked=0
 }
 trap cleanup 0
