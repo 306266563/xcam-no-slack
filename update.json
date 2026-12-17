@@ -1,6 +1,6 @@
 {
-  "version": "v1.5.2",
-  "versionCode": "11502",
-  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.2/xcam_no_slack-v1.5.2.zip",
-  "changelog": "管理器内检查更新：点模块卡片上的更新即可下载安装新版。"
+  "version": "v1.5.3",
+  "versionCode": "11503",
+  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.3/xcam_no_slack-v1.5.3.zip",
+  "changelog": "v1.5.3 测试版：WebUI 去启用/启动快照/液态玻璃去洋红/相机版本修正/执行桥提示缩短，action 精简并恢复门禁要求的档位与回滚提示。"
 }
