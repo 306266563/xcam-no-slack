@@ -1,6 +1,6 @@
 {
-  "version": "v1.5.3",
-  "versionCode": 11503,
-  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.3/xcam_no_slack-v1.5.3.zip",
-  "changelog": "v1.5.3 修复与优化：\n- 从管理器进入 WebUI 变快，切档不再卡\n- 相机版本不再显示未知\n- 帮助更新为最新流程\n- 液态玻璃默认关闭，开启后高斯模糊/饱和度更高\n- WebUI 陈旧内容清理"
+  "version": "v1.5.4",
+  "versionCode": 11504,
+  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.4/xcam_no_slack-v1.5.4.zip",
+  "changelog": "v1.5.4 修复与优化：\n- WebUI 进入更快，切档不卡\n- 启动白屏缩短，首屏显示读取占位\n- 诊断包生成有进度提示，完成 toast 提醒\n- 液态玻璃默认关闭，需手动开启\n- 修复液态玻璃底部亮线\n- 修复相机版本未知、诊断包 printf too long\n- 修复摄像头列表临时文件残留"
 }
