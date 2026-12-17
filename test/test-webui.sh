@@ -31,7 +31,7 @@ bad()  { _fail=$((_fail + 1)); printf '  FAIL %s\n' "$1"; }
 
 # 调后端：xcamctl 里 main 会跑完整流程，这里只取 stdout。
 xc_webecho() {
-	MODDIR="$MODDIR" sh "$_dir/system/bin/xcamctl" webui "$@" 2>/dev/null
+	MODDIR="$MODDIR" sh "$_dir/system/bin/xcamctl" webui "$@" </dev/null 2>/dev/null
 }
 
 echo '== 一、页面与入口 =='
@@ -86,11 +86,18 @@ if [ "$_n_sw" -ge 8 ]; then ok "state 列出 $_n_sw 个开关"; else bad "state 
 echo '== 三、白名单校验 =='
 
 # 页面不能改任何不在白名单里的键
-_rb="$(xc_webecho toggle DEBUG on)"
+_rb="$(xc_webecho toggle RANDOM_KEY_XYZ on)"
 if printf '%s\n' "$_rb" | grep -q '@XERR'; then
-	ok 'toggle 拒绝白名单外的键（DEBUG）'
+	ok 'toggle 拒绝白名单外的键（RANDOM_KEY_XYZ）'
 else
-	bad 'toggle 拒绝白名单外的键（DEBUG）'
+	bad 'toggle 拒绝白名单外的键（RANDOM_KEY_XYZ）'
+fi
+# 数值键也不是布尔开关，不能被 toggle 改
+_rb="$(xc_webecho toggle FUSE_FAIL_LIMIT on)"
+if printf '%s\n' "$_rb" | grep -q '@XERR'; then
+	ok 'toggle 拒绝数值键（FUSE_FAIL_LIMIT）'
+else
+	bad 'toggle 拒绝数值键（FUSE_FAIL_LIMIT）'
 fi
 
 # ENABLE 是页面按钮管的，不走 toggle

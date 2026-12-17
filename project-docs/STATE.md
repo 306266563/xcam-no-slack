@@ -2,12 +2,23 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-10-28，v1.2.2 出包。v1.2.0 清掉三样被误当成功能的东西
+> 最近一次收尾：2026-12-16，v1.4.7 出包（webui 卡顿/胶囊拖动/版本号/相机包名修复）。v1.2.2 出包。v1.2.0 清掉三样被误当成功能的东西
 > （`system/bin/webui/` 整目录、`xcamweb` 的五个 CGI 接口、`USE_RUST_CORE` 空开关），
 > `ENABLE_AUTO_CHECK` 从空开关改成真生效，`config/xcam.conf` 整份重写；v1.2.1 修掉 `action.sh`
 > 的 `bad number` 与 `status` 的冲突误报，新增 `xcamctl morpho`（看低光帧数）和 `xcamctl diff`
 > （看改了什么）；v1.2.2 把 384 KB 的 `system/bin/xcamd` 移出包，包体 411 KB → 215 KB。
 > 22 道门禁全过。待办仍以真机才能做的量化验证为首。
+
+
+## [1.4.7] - 2026-12-16
+
+### 修复
+
+- 开关 / 推荐档 / 档位点击卡顿：webui 的 toggle/profile/recommend 改为先落配置并立即返回 `@XOK`，完整 apply 放后台子 shell（日志 `run/webui-apply.log`），页面立刻有反馈；前端开关/推荐档/档位先乐观翻状态置灰，2.5s 后再静默同步。
+- 底栏指示胶囊改按住即拖（去掉长按 380ms 等待），移动超过 6px 才算拖动，松手在哪个页签就切那页。
+- 系统版本显示：`ro.miui.ui.version.name` 在 HyperOS 3 是 V816 这类代号，`xc_os_version` 只接受数字/OS/V 前缀版本号；webui 的 miui 字段改用 `xc_os_version`。
+- 相机包名补 `com.xiaomi.camera` 与 `pm list packages` 兜底（HyperOS 3 相机包）。
+
 
 ---
 

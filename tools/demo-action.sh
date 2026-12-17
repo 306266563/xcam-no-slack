@@ -30,6 +30,7 @@ cat > "$T/fb/getprop" <<EOF
 case "\$1" in
   ro.product.brand)  printf '%s\n' "$_BRAND" ;;
   ro.product.model)  printf '%s\n' "$_MODEL" ;;
+  ro.product.marketname) printf '%s\n' "$_MODEL" ;;
   ro.product.device) printf '%s\n' "$_CODE" ;;
   ro.board.platform) printf '%s\n' "$_PLAT" ;;
   *) printf '\n' ;;

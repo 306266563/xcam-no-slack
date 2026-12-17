@@ -1,5 +1,8 @@
 #!/system/bin/sh
 # xcamctl —— 相机不摆烂控制台。用法见 `xcamctl help`
+# KernelSU / APatch 的 WebUI 壳执行命令时 PATH 可能不含系统目录，
+# 会让 getprop / sed 这类基础命令找不到，结果机型、芯片全显示为空。先补上。
+export PATH="$PATH:/system/bin:/system/xbin:/vendor/bin:/debug_ramdisk"
 
 # 定位模块目录：验证 module.prop 存在，从脚本所在目录逐级向上找。
 # 不写死模块 ID —— 模块改名或装到诊断包 ID 下时，子进程会拿到错误的默认值。
@@ -94,11 +97,17 @@ xc_cmd_status() {
 	printf '模块版本   : %s\n' "$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
 	printf '启用状态   : %s\n' "$(xc_conf ENABLE true)"
 	printf '厂商       : %s\n' "$(xc_oem)"
-	printf '平台       : %s (%s)\n' "$(xc_platform)" "$(xc_soc_series)"
+	_plat_s="$(xc_platform)"
+	_soc_s="$(xc_soc_series)"
+	if [ -n "$_soc_s" ]; then
+		printf '平台       : %s (%s)\n' "${_plat_s:-未知}" "$_soc_s"
+	else
+		printf '平台       : %s\n' "${_plat_s:-未知}"
+	fi
 	printf '机型       : %s\n' "$(xc_model_display)"
 	# 有值才拼，缺值不占位（"17 / API " 这种尾巴比不显示更糟）
-	_s_rel="$(getprop ro.build.version.release 2>/dev/null)"
-	_s_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
+	_s_rel="$(xc_gp ro.build.version.release 2>/dev/null)"
+	_s_sdk="$(xc_gp ro.build.version.sdk 2>/dev/null)"
 	_s_sys="$_s_rel"
 	[ -n "$_s_sdk" ] && _s_sys="$_s_sys / API $_s_sdk"
 	printf '系统       : %s\n' "${_s_sys:-未知}"
@@ -282,7 +291,7 @@ xc_pkg_ver() {
 # 档位可选项：soc-<世代> / device-<device> / platform-<平台> / safe-defaults
 # 只列出"真能用"的（目录存在 + overrides.list 存在）
 xc_profile_candidates() {
-	for _c in "device-$(getprop ro.product.device 2>/dev/null)" "soc-$(xc_soc_series)" "platform-$(xc_platform)" "safe-defaults"; do
+	for _c in "device-$(xc_gp ro.product.device 2>/dev/null)" "soc-$(xc_soc_series)" "platform-$(xc_platform)" "safe-defaults"; do
 		[ -n "$_c" ] || continue
 		[ -f "$MODDIR/profiles/$_c/overrides.list" ] && printf '%s\n' "$_c"
 	done
@@ -292,7 +301,7 @@ xc_profile_candidates() {
 xc_why_rule() {
 	_p="$1"
 	case "$_p" in
-		device-*) printf '本机专属档（按设备代号 %s 匹配）' "$(getprop ro.product.device 2>/dev/null)" ;;
+		device-*) printf '本机专属档（按设备代号 %s 匹配）' "$(xc_gp ro.product.device 2>/dev/null)" ;;
 		soc-*)    printf '按 SoC 世代匹配（%s，相机链随世代整体换代）' "$(xc_soc_series)" ;;
 		platform-*) printf '按相机平台匹配（%s：高通走 CamX/CHI，联发科走 Imgc，两者可调项不同）' "$(xc_platform)" ;;
 		safe-defaults) printf '保守兜底档' ;;
@@ -311,13 +320,13 @@ xc_cmd_resolve() {
 	# xc_soc_series 在每个 soc-* 分支各算一次、31 个档位每个还调一次 basename。
 	# 缓存成变量后输出一字不变，降到 3 秒内。
 	_rv_model="$(xc_model_display)"
-	_rv_dev="$(getprop ro.product.device 2>/dev/null)"
+	_rv_dev="$(xc_gp ro.product.device 2>/dev/null)"
 	_rv_plat="$(xc_platform)"
 	_rv_soc="$(xc_soc_series)"
 	_rv_tier="$(xc_device_tier)"
-	_rv_release="$(getprop ro.build.version.release 2>/dev/null)"
-	_rv_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
-	_rv_miui="$(getprop ro.miui.ui.version.name 2>/dev/null)"
+	_rv_release="$(xc_gp ro.build.version.release 2>/dev/null)"
+	_rv_sdk="$(xc_gp ro.build.version.sdk 2>/dev/null)"
+	_rv_miui="$(xc_gp ro.miui.ui.version.name 2>/dev/null)"
 	_rv_sens="$(xc_sensor_guess)"
 	_rv_camv="$(xc_cam_pkg_version)"
 	_rv_cands="$(xc_profile_candidates)"
@@ -746,20 +755,20 @@ xc_cmd_check() {
 	printf '设备\n'
 	printf '  型号     : %s (%s)\n' \
 		"$(xc_model_display 2>/dev/null)" \
-		"$(getprop ro.product.device 2>/dev/null)"
+		"$(xc_gp ro.product.device 2>/dev/null)"
 	printf '  平台     : %s  -> 档位标签 %s (tier=%s)\n' \
-		"$(getprop ro.board.platform 2>/dev/null)" "$(xc_soc_series)" "$(xc_device_tier)"
+		"$(xc_gp ro.board.platform 2>/dev/null)" "$(xc_soc_series)" "$(xc_device_tier)"
 	# 逐段拼接，有值才显示。写成固定三段格式时缺值会打出
 	# "Android 17 / SDK  / " 这种尾巴，看着像坏了。
-	_rel="$(getprop ro.build.version.release 2>/dev/null)"
-	_sdk="$(getprop ro.build.version.sdk 2>/dev/null)"
-	_ver="$(getprop ro.miui.ui.version.name 2>/dev/null)$(getprop ro.miui.ui.version.code 2>/dev/null)"
+	_rel="$(xc_gp ro.build.version.release 2>/dev/null)"
+	_sdk="$(xc_gp ro.build.version.sdk 2>/dev/null)"
+	_ver="$(xc_gp ro.miui.ui.version.name 2>/dev/null)$(xc_gp ro.miui.ui.version.code 2>/dev/null)"
 	_sys="Android ${_rel:-未知}"
 	[ -n "$_sdk" ] && _sys="$_sys / SDK $_sdk"
 	[ -n "$_ver" ] && _sys="$_sys / $_ver"
 	printf '  系统     : %s\n' "$_sys"
-	_rom="$(getprop ro.build.version.incremental 2>/dev/null)"
-	case "$(getprop ro.build.display.id 2>/dev/null)$_rom" in
+	_rom="$(xc_gp ro.build.version.incremental 2>/dev/null)"
+	case "$(xc_gp ro.build.display.id 2>/dev/null)$_rom" in
 		*lineage*|*Lineage*|*evolution*|*PixelExperience*|*crDroid*|*AOSP*)
 			printf '  ⚠ 检测到第三方 ROM（非 MIUI/HyperOS）\n'
 			printf '    → 第三方 ROM 通常没有小米的相机 vendor 处理链，\n'
@@ -1243,8 +1252,8 @@ xc_cmd_gcam() {
 
 	printf '本机能力检测\n'
 	_model="$(xc_model_display 2>/dev/null)"
-	_dev="$(getprop ro.product.device 2>/dev/null)"
-	_soc="$(getprop ro.board.platform 2>/dev/null)"
+	_dev="$(xc_gp ro.product.device 2>/dev/null)"
+	_soc="$(xc_gp ro.board.platform 2>/dev/null)"
 	printf '  机型 : %s (%s)  平台: %s -> %s\n' "$_model" "$_dev" "$_soc" "$(xc_soc_series)"
 
 	# Camera2 能力是 GCam 能否拿到足够数据的总闸门，也是"MTK 该不该折腾 GCam"的唯一可靠依据。
@@ -1592,7 +1601,7 @@ xc_cmd_keys() {
 		_clean="$(printf '%s' "$_k" | tr -d 'a-zA-Z0-9._-')"
 		[ -n "$_clean" ] && continue
 		_n_all=$((_n_all + 1))
-		_v="$(getprop "$_k" 2>/dev/null)"
+		_v="$(xc_gp "$_k" 2>/dev/null)"
 		if [ -n "$_v" ]; then
 			_n_have=$((_n_have + 1))
 			printf '  ✅ %-50s = %s\n' "$_k" "$_v"
@@ -1906,7 +1915,7 @@ xc_cmd_diff() {
 			_pk="${_ln%%=*}"
 			_pold="${_ln#*=}"
 			[ -n "$_pk" ] || continue
-			_pnow="$(getprop "$_pk" 2>/dev/null)"
+			_pnow="$(xc_gp "$_pk" 2>/dev/null)"
 			[ -n "$_pold" ] || _pold="（原本不存在）"
 			[ -n "$_pnow" ] || _pnow="（现在不存在）"
 			if [ "$_pold" = "$_pnow" ]; then
@@ -2370,12 +2379,25 @@ xc_webui_kv() {
 	printf '@XKV\t%s\t%s\n' "$1" "$(xc_webui_val "$2")"
 }
 
-# WebUI 允许改的开关白名单。和 action.sh 那 7 个可选增强档同一份，
-# 另加 ENABLE（总开关）—— 页面上没有别的入口能改到别处去。
+# WebUI 允许改的开关白名单：7 个可选增强档 + 各功能层/选项开关。
+# ENABLE（总开关）不在这里 —— 页面上由「启用 / 停用」两个按钮管。
 xc_webui_allowed_key() {
 	case "$1" in
-		ENABLE|ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
-		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW) return 0 ;;
+		ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
+		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW|\
+		ENABLE_PROPS|ENABLE_XML|ENABLE_LIB|ENABLE_AUTO_CHECK|ENABLE_VERSION_WATCH|\
+		ENABLE_FUSE|ENABLE_EVIDENCE_TIER|DEBUG) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+# toggle 后要不要马上 apply：只有改到「哪类条目能执行 / 增强档」的键需要。
+# 日志、熔断、版本监控、证据等级这些下一条命令就生效，不必强行 apply（apply 会写系统）。
+xc_webui_needs_apply() {
+	case "$1" in
+		ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
+		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW|\
+		ENABLE_PROPS|ENABLE_XML|ENABLE_LIB) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2385,7 +2407,64 @@ xc_webui_state() {
 	xc_webui_kv "version" "$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
 	xc_webui_kv "model" "$(xc_model_display 2>/dev/null)"
 	xc_webui_kv "platform" "$(xc_platform 2>/dev/null)"
-	xc_webui_kv "chip" "$(xc_chip_name "$(getprop ro.board.platform 2>/dev/null)" 2>/dev/null)"
+	xc_webui_kv "chip" "$(xc_chip_name "$(xc_gp ro.board.platform 2>/dev/null)" 2>/dev/null)"
+	xc_webui_kv "device" "$(xc_device_code 2>/dev/null)"
+	xc_webui_kv "android" "$(xc_gp ro.build.version.release 2>/dev/null)"
+	# 系统版本名：HyperOS 3 起 ro.miui.ui.version.name 是 V816 这类代号，不再是版本号；
+	# 优先用 xc_os_version（ro.mi.os.version.name / incremental / ro.miui.ui.version.name），
+	# 都没有再退回旧的 miui 字段。
+	_osv="$(xc_os_version 2>/dev/null)"
+	[ -n "$_osv" ] || _osv="$(xc_gp ro.miui.ui.version.name 2>/dev/null)"
+	xc_webui_kv "miui" "$_osv"
+	xc_webui_kv "soc" "$(xc_soc_series 2>/dev/null)"
+	# 相机包信息缓存 10 分钟：dumpsys 在部分机型上要几百毫秒到秒级，每次刷 state 都跑会把页面拖慢。
+	# 相机包版本（dumpsys）与 HAL 指纹（sha256）互不依赖，缓存都失效时并发跑，冷启动少等一半。
+	_camcache="$MODDIR/run/.camcache"
+	_hc="$MODDIR/run/.halcache"
+	_camv=""
+	_hal=""
+	if [ -f "$_camcache" ]; then
+		_cm="$(stat -c %Y "$_camcache" 2>/dev/null)"
+		_cn="$(date +%s 2>/dev/null)"
+		if [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; fi
+	fi
+	if [ -f "$_hc" ]; then
+		_hm="$(stat -c %Y "$_hc" 2>/dev/null)"
+		_hn="$(date +%s 2>/dev/null)"
+		if [ -z "$_hm" ] || [ $((_hn - _hm)) -lt 600 ]; then _hal="$(cat "$_hc" 2>/dev/null)"; fi
+	fi
+	if [ -z "$_camv" ] || [ -z "$_hal" ]; then
+		_ws_pre=".wstmp."
+		_td="$MODDIR/run/$_ws_pre$(printf '%s' "$$")"
+		mkdir -p "$_td" 2>/dev/null
+		if [ -z "$_camv" ]; then
+			( xc_cam_pkg_version 2>/dev/null > "$_td/cam" ) </dev/null >/dev/null 2>&1 &
+		fi
+		if [ -z "$_hal" ]; then
+			( xc_cam_hal_sig 2>/dev/null > "$_td/hal" ) </dev/null >/dev/null 2>&1 &
+		fi
+		wait 2>/dev/null
+		if [ -z "$_camv" ] && [ -s "$_td/cam" ]; then
+			_camv="$(cat "$_td/cam" 2>/dev/null)"
+			[ -n "$_camv" ] && printf '%s' "$_camv" > "$_camcache" 2>/dev/null
+		fi
+		if [ -z "$_hal" ] && [ -s "$_td/hal" ]; then
+			_hal="$(cat "$_td/hal" 2>/dev/null)"
+			[ -n "$_hal" ] && printf '%s' "$_hal" > "$_hc" 2>/dev/null
+		fi
+		rm -rf "$_td" 2>/dev/null
+	fi
+	_cpk="$(printf '%s' "${_camv%%|*}")"
+	# 最后兜底：直接 pm list 找 camera 包，避免因为 xc_pkg_exists 探测失败显示成「—」
+	if [ -z "$_cpk" ] && xc_has_cmd pm; then
+		_cpk="$(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -i camera | grep -vE 'cameramind|cameratools|cameraextensions|gcam|google' | head -n 1)"
+	fi
+	xc_webui_kv "campkg" "$_cpk"
+	# 版本串必须与包名不同：缓存里要是混进了 pkg 名，别把它当版本号打给用户看
+	_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+	[ -n "$_cpk" ] && [ "$_cver" = "$_cpk" ] && _cver=""
+	xc_webui_kv "camver" "$_cver"
+	xc_webui_kv "hal" "$_hal"
 	xc_webui_kv "enabled" "$(xc_conf ENABLE true)"
 	xc_webui_kv "risk" "$(xc_conf RISK_LEVEL safe)"
 	# 当前档位：run/state 里写的是上次 apply 的那个，可能为空（还没应用过）
@@ -2393,22 +2472,33 @@ xc_webui_state() {
 	[ -n "$_cur" ] || _cur="$(xc_best_profile 2>/dev/null)"
 	xc_webui_kv "profile" "$_cur"
 	xc_webui_kv "best" "$(xc_best_profile 2>/dev/null)"
-	# 7 个可选增强档 + 总开关
+	# 选项开关：增强档在前，其余选项在后。总开关不在列表里 —— 页面用「启用 / 停用」按钮。
+	# 第三段是给人看的生效时机：立即生效 = apply 后马上变；重启后生效 = 只在开机流程读。
 	for _pair in \
-		"ENABLE:总开关" \
-		"ENABLE_FAST_CAMERA:快速启动" \
-		"ENABLE_NIGHT_MULTIFRAME:夜景多帧" \
-		"ENABLE_PERF_THREAD:HAL 线程优先级" \
-		"ENABLE_PERF_CAMERA:HAL 性能档" \
-		"ENABLE_PERF_THERMAL:抬高降频阈值" \
-		"ENABLE_VIDEO_STABLE:录像稳定" \
-		"ENABLE_MTK_LIVEVIEW:取景叠加参数"
+		"ENABLE_FAST_CAMERA:快速启动:立即生效" \
+		"ENABLE_NIGHT_MULTIFRAME:夜景多帧:立即生效" \
+		"ENABLE_PERF_THREAD:HAL 线程优先级:立即生效" \
+		"ENABLE_PERF_CAMERA:HAL 性能档:立即生效" \
+		"ENABLE_PERF_THERMAL:抬高降频阈值:立即生效" \
+		"ENABLE_VIDEO_STABLE:录像稳定:立即生效" \
+		"ENABLE_MTK_LIVEVIEW:取景叠加参数:立即生效" \
+		"ENABLE_PROPS:属性注入:立即生效" \
+		"ENABLE_XML:改相机配置:立即生效" \
+		"ENABLE_LIB:换 HAL 库（危险）:立即生效" \
+		"ENABLE_AUTO_CHECK:开机自动应用:重启后生效" \
+		"ENABLE_VERSION_WATCH:版本指纹监控:重启后生效" \
+		"ENABLE_FUSE:自动熔断:立即生效" \
+		"ENABLE_EVIDENCE_TIER:证据等级标注:立即生效" \
+		"DEBUG:详细日志:立即生效"
 	do
 		_k="${_pair%%:*}"
-		_d="${_pair#*:}"
+		_rest="${_pair#*:}"
+		_d="${_rest%%:*}"
+		_t="${_rest#*:}"
+		[ "$_t" = "$_rest" ] && _t="立即生效"
 		_v="$(xc_conf "$_k" false)"
 		case "$_v" in true|TRUE|1|yes|on) _v="true" ;; *) _v="false" ;; esac
-		printf '@XKV\tswitch\t%s\t%s\t%s\n' "$_k" "$_v" "$(xc_webui_val "$_d")"
+		printf '@XKV\tswitch\t%s\t%s\t%s\t%s\n' "$_k" "$_v" "$(xc_webui_val "$_d")" "$(xc_webui_val "$_t")"
 	done
 	# 档位清单：只列有自有条目的，空壳世代基底不列（和 profiles 命令一致）
 	for _p in "$MODDIR"/profiles/*/; do
@@ -2417,10 +2507,39 @@ xc_webui_state() {
 		case "$_n" in _base-*|platform-*|soc-*|device-*) continue ;; esac
 		grep -vcE '^[[:space:]]*(#|$)' "$_p/overrides.list" 2>/dev/null | grep -q '^0$' && continue
 		_desc="$(head -n 1 "$_p/README" 2>/dev/null)"
-		printf '@XKV\tprofile_item\t%s\t%s\n' "$_n" "$(xc_webui_val "$_desc")"
+		_lv="none"
+		grep -qE '^[[:space:]]*(file|thermal-raise|xml-floor-auto)\|' "$_p/overrides.list" 2>/dev/null && _lv="file"
+		grep -qE '^[[:space:]]*(add|copy)\|' "$_p/overrides.list" 2>/dev/null && _lv="lib"
+		printf '@XKV\tprofile_item\t%s\t%s\t%s\n' "$_n" "$(xc_webui_val "$_desc")" "$_lv"
 	done
 	# 最近一条日志，页面上留一行「上次干了什么」
+	xc_webui_kv "nm" "$(xc_conf NIGHT_MERGENUMBER 0)"
+	xc_webui_kv "nr" "$(xc_conf NIGHT_NR_LEVEL 0)"
+	xc_webui_kv "ns" "$(xc_conf NIGHT_SCOPE all)"
 	xc_webui_kv "last" "$(tail -n 1 "$(xc_logfile)" 2>/dev/null)"
+}
+
+
+# WebUI 用的后台 apply：页面点一下不该等整轮 apply（写 thermal、改配置、记账都要好几秒）。
+# 落 conf 已经完成，apply 只要最终会跑完即可；用独立日志，不污染页面输出。
+# 先记录待应用档位，后台子 shell 里调 xcamctl apply（不写 run/state，避免和 apply 抢写）。
+xc_webui_bg_apply() {
+	# 只有明确指定档位时才写 MODSTATE；传空串 = 保持当前档位不动（toggle 走这里，
+	# 以前会把档位清空，state 回退到 best，推荐开关跟着乱跳）。
+	if [ -n "$1" ] && [ -n "$XC_MODSTATE" ]; then printf '%s' "$1" > "$XC_MODSTATE" 2>/dev/null; fi
+	(
+		_xc="${MODDIR:-.}/system/bin/xcamctl"
+		[ -x "$_xc" ] || chmod +x "$_xc" 2>/dev/null
+		[ -f "$_xc" ] || exit 0
+		_p=""
+		[ -f "${MODDIR:-.}/run/state" ] && _p="$(cat "${MODDIR:-.}/run/state" 2>/dev/null)"
+		if [ -n "$_p" ]; then
+			sh "$_xc" apply "$_p" >"${MODDIR:-.}/run/webui-apply.log" 2>&1
+		else
+			sh "$_xc" apply >"${MODDIR:-.}/run/webui-apply.log" 2>&1
+		fi
+	) </dev/null >/dev/null 2>&1 &
+	return 0
 }
 
 xc_cmd_webui() {
@@ -2444,7 +2563,9 @@ xc_cmd_webui() {
 			esac
 			xc_conf_set "$_k" "$_v"
 			xc_info "webui: $_k -> $_v"
-			xc_cmd_apply >/dev/null 2>&1 || true
+			if xc_webui_needs_apply "$_k"; then
+				xc_webui_bg_apply ""
+			fi
 			printf '@XOK\ttoggle\t%s\t%s\n' "$_k" "$_v"
 			;;
 		profile)
@@ -2456,16 +2577,76 @@ xc_cmd_webui() {
 			case "$_p" in
 				*/*|*..*) printf '@XERR\t非法档位名\n'; return 1 ;;
 			esac
-			if xc_cmd_apply "$_p" >/dev/null 2>&1; then
-				printf '@XOK\tprofile\t%s\n' "$_p"
-			else
-				printf '@XERR\t应用档位失败: %s\n' "$(xc_webui_val "$_p")"
-				return 1
-			fi
+			# 后台 apply：档位存在性上面已校验；先记下当前档位，再异步跑完整 apply
+			xc_webui_bg_apply "$_p"
+			printf '@XOK\tprofile\t%s\n' "$_p"
 			;;
 		enable)
 			xc_cmd_enable >/dev/null 2>&1
 			printf '@XOK\tenabled\n'
+			;;
+		recommend)
+			_ron="$1"
+			case "$_ron" in
+				on|true|1)
+					_best="$(xc_best_profile)"
+					_ek="ENABLE_$(printf '%s' "$_best" | tr 'a-z-' 'A-Z_')"
+					case "$_ek" in
+						ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW)
+							xc_conf_set "$_ek" true ;;
+					esac
+					xc_webui_bg_apply "$_best"
+					printf '@XOK\trecommend\t%s\n' "$(xc_webui_val "$_best")"
+					;;
+				off|false|0)
+					for _k in ENABLE_FAST_CAMERA ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_THREAD ENABLE_PERF_CAMERA ENABLE_PERF_THERMAL ENABLE_VIDEO_STABLE ENABLE_MTK_LIVEVIEW; do
+						xc_conf_set "$_k" false
+					done
+					printf 'safe-defaults' > "$XC_MODSTATE" 2>/dev/null
+					xc_webui_bg_apply
+					printf '@XOK\trecommend\toff\n'
+					;;
+				*) printf '@XERR\t值必须是 on 或 off\n'; return 1 ;;
+			esac
+			;;
+		tune)
+			_m="${1:-}"; _y="${2:-}"; _sc="${3:-all}"
+			case "$_m" in ""|"") _m="-" ;; *[!0-9-]*) printf '@XERR\t帧数只能是数字或 -\n'; return 1 ;; esac
+			case "$_y" in ""|"") _y="-" ;; *[!0-9-]*) printf '@XERR\t降噪只能是数字或 -\n'; return 1 ;; esac
+			[ "$_m" = "-" ] || xc_conf_set NIGHT_MERGENUMBER "$_m"
+			[ "$_y" = "-" ] || xc_conf_set NIGHT_NR_LEVEL "$_y"
+			[ -n "$_sc" ] && xc_conf_set NIGHT_SCOPE "$_sc"
+			if xc_cmd_night_tune apply "$_m" "$_y" "$_sc" >/dev/null 2>&1; then
+				printf '@XOK\ttune\t%s\t%s\t%s\n' "$_m" "$_y" "$_sc"
+			else
+				printf '@XERR\t夜景调整失败（缺 morpho 配置或 RISK_LEVEL 不是 file）\n'
+				return 1
+			fi
+			;;
+		risk)
+			_lv="$1"
+			case "$_lv" in
+				safe|file|lib) ;;
+				*) printf '@XERR\t风险等级只能是 safe / file / lib\n'; return 1 ;;
+			esac
+			xc_conf_set RISK_LEVEL "$_lv"
+			xc_info "webui: RISK_LEVEL -> $_lv"
+			if xc_cmd_apply >/dev/null 2>&1; then
+				printf '@XOK\trisk\t%s\n' "$_lv"
+			else
+				printf '@XERR\t设置成功但重新应用失败: %s\n' "$_lv"
+				return 1
+			fi
+			;;
+		diag)
+			xc_cmd_diag >/dev/null 2>&1
+			_out="$(ls -t /sdcard/xcam-diag-*.txt 2>/dev/null | head -n 1)"
+			if [ -n "$_out" ]; then
+				printf '@XOK\tdiag\t%s\n' "$(xc_webui_val "$_out")"
+			else
+				printf '@XERR\t生成诊断包失败\n'
+				return 1
+			fi
 			;;
 		disable)
 			xc_cmd_disable >/dev/null 2>&1

@@ -47,7 +47,7 @@ if ($VersionCode -ne $expectCode) {
 }
 
 # 资产名只用 ASCII：GitHub 会把非 ASCII 文件名剥成 "-vX.Y.Z.zip"，zipUrl 直接 404
-$ZipName = "xcam-$Version.zip"
+$ZipName = "xcam_no_slack-$Version.zip"
 $ZipPath = Join-Path $Root "dist\$ZipName"
 $OwnerRepo = '306266563/xcam-no-slack'
 $Tag = $Version

@@ -3,6 +3,28 @@
 
 XC_TAG="XCam"
 
+# 属性读取兜底：KernelSU/APatch WebUI 壳里跑时 PATH 可能残、xc_gp 也可能不可用（实测机型/芯片全空）。
+# 先 getprop；拿不到就从各分区 build.prop 兜。所有读属性的地方用 xc_gp，别直接写 getprop。
+xc_gp() {
+	_v=""
+	for _gp in /system/bin/getprop /system/xbin/getprop /vendor/bin/getprop /debug_ramdisk/getprop; do
+		[ -x "$_gp" ] || continue
+		_v="$("$_gp" "$1" 2>/dev/null)"
+		[ -n "$_v" ] && break
+	done
+	if [ -z "$_v" ] && command -v getprop >/dev/null 2>&1; then
+		_v="$(getprop "$1" 2>/dev/null)"
+	fi
+	[ -n "$_v" ] && { printf '%s' "$_v"; return 0; }
+	for _f in /system/build.prop /system_root/system/build.prop /my_product/build.prop \
+		/product/build.prop /vendor/build.prop /odm/etc/build.prop /odm/build.prop; do
+		[ -r "$_f" ] || continue
+		_v="$(grep -m1 "^$1=" "$_f" 2>/dev/null | cut -d= -f2-)"
+		[ -n "$_v" ] && { printf '%s' "$_v"; return 0; }
+	done
+	printf ''
+}
+
 # --- 日志 ---
 xc_logfile() {
 	[ -n "$XC_LOG" ] && { printf '%s\n' "$XC_LOG"; return 0; }
@@ -229,7 +251,7 @@ XCDOC
 
 # --- 设备探测（输出 xiaomi|other）---
 xc_oem() {
-	case "$(getprop ro.product.brand 2>/dev/null)$(getprop ro.product.manufacturer 2>/dev/null)" in
+	case "$(xc_gp ro.product.brand 2>/dev/null)$(xc_gp ro.product.manufacturer 2>/dev/null)" in
 		*[Xx]iaomi*|*[Rr]edmi*|*[Pp]oco*) printf 'xiaomi' ;;
 		*) printf 'other' ;;
 	esac
@@ -238,12 +260,12 @@ xc_oem() {
 # 输出 qcom|mtk|exynos|unknown。MTK 有些天玑的 ro.board.platform 为空或只给 "mtk"，
 # 要多探几个属性，否则正常天玑机会被判 unknown，MTK 专属处理全不触发。
 xc_platform() {
-	_p="$(getprop ro.board.platform 2>/dev/null)"
-	_h="$(getprop ro.hardware 2>/dev/null)"
+	_p="$(xc_gp ro.board.platform 2>/dev/null)"
+	_h="$(xc_gp ro.hardware 2>/dev/null)"
 	# MTK 专属探测：这些属性只在联发科平台上有值
-	_mtk="$(getprop ro.vendor.mediatek.platform 2>/dev/null)$(getprop ro.mediatek.platform 2>/dev/null)"
-	_soc_m="$(getprop ro.soc.manufacturer 2>/dev/null)"
-	_soc_n="$(getprop ro.soc.model 2>/dev/null)"
+	_mtk="$(xc_gp ro.vendor.mediatek.platform 2>/dev/null)$(xc_gp ro.mediatek.platform 2>/dev/null)"
+	_soc_m="$(xc_gp ro.soc.manufacturer 2>/dev/null)"
+	_soc_n="$(xc_gp ro.soc.model 2>/dev/null)"
 
 	# 先看明确的联发科标记（比字符串猜前缀可靠）
 	case "$_mtk$_soc_m" in
@@ -266,8 +288,8 @@ xc_platform() {
 # 输出 SoC 世代标签（sdm845 -> qcom-845 / sm8550 -> qcom-8gen2）。
 # 顺序敏感：字符串互相包含，更具体的老平台必须排在前面（sdm845 会被 *sm* 当成 8gen1）。
 xc_soc_series() {
-	_p="$(getprop ro.board.platform 2>/dev/null)"
-	[ -z "$_p" ] && _p="$(getprop ro.hardware 2>/dev/null)"
+	_p="$(xc_gp ro.board.platform 2>/dev/null)"
+	[ -z "$_p" ] && _p="$(xc_gp ro.hardware 2>/dev/null)"
 	case "$_p" in
 		# --- 骁龙 8 系新旧顺序：先精确的老平台 -------------------------
 		sdm845|sdm845p|sda845)      printf 'qcom-845' ;;
@@ -304,7 +326,7 @@ xc_soc_series() {
 # 粗判机型世代（用于给 845 这类老机器更贴合的提示）
 # 输出：flagship | midrange | unknown
 xc_device_tier() {
-	case "$(getprop ro.board.platform 2>/dev/null)" in
+	case "$(xc_gp ro.board.platform 2>/dev/null)" in
 		sdm845|msm8998|sm8150|sm8250|sm8350|sm8450|sm8475|sm8550|sm8650|sm8750|sm8850|sm8950)
 			printf 'flagship' ;;
 		mt6983|mt6985|mt6989|mt6895|mt6893)
@@ -320,7 +342,14 @@ xc_stock_camera_pkgs() {
 	printf '%s\n' \
 		com.android.camera \
 		com.miui.camera \
+		com.xiaomi.camera \
 		com.android.camera2
+	# 兜底：ROM 改过相机包名时，从已装包里按关键字找小米系相机包
+	if xc_has_cmd pm; then
+		pm list packages 2>/dev/null | sed -n 's/^package://p' \
+			| grep -E '^(com\.(android|miui|xiaomi)\.camera|com\.xiaomi\.camera|com\.miui\.camera)' \
+			| head -n 5
+	fi
 }
 
 # 已知的第三方相机 / GCam 包名关键字（用于诊断泛白成因）
@@ -589,26 +618,31 @@ xc_thermal_summary() {
 xc_os_version() {
 	# 属性值有的机型只有版本号（1.0.7.0），有的自带前缀（OS1.0.7.0）。
 	# 统一处理，避免出现 "HyperOS HyperOS 1.0.7.0" 这种重复前缀。
+	# 注意：HyperOS 3 的 ro.miui.ui.version.name 是 V816 这类代号，不是版本号；
+	# 只有形如 数字 或 OS数字 / V数字 的值才拿来当版本显示。
 	_osv_add() {
 		case "$1" in
 			*[Hh]yper[Oo][Ss]*|*[Mm][Ii][Uu][Ii]*) printf '%s' "$1" ;;
-			OS*|os*) printf '%s %s' "$2" "${1#OS}" ;;
+			OS*|os*|V[0-9]*) printf '%s %s' "$2" "${1#OS}" ;;
 			*)       printf '%s %s' "$2" "$1" ;;
 		esac
 	}
-	_v="$(getprop ro.mi.os.version.name 2>/dev/null)"
+	_osv_ok() { printf '%s' "$1" | grep -qE '^[0-9]+(\.[0-9]+)*$|^OS|^V[0-9]'; }
+	_v="$(xc_gp ro.mi.os.version.name 2>/dev/null)"
 	[ -n "$_v" ] && { _osv_add "$_v" "HyperOS"; return 0; }
-	_v="$(getprop ro.mi.os.version.incremental 2>/dev/null)"
+	_v="$(xc_gp ro.mi.os.version.incremental 2>/dev/null)"
 	[ -n "$_v" ] && { _osv_add "$_v" "HyperOS"; return 0; }
-	_v="$(getprop ro.miui.ui.version.name 2>/dev/null)"
-	[ -n "$_v" ] && { _osv_add "$_v" "MIUI"; return 0; }
+	_v="$(xc_gp ro.miui.ui.version.name 2>/dev/null)"
+	if [ -n "$_v" ] && _osv_ok "$_v"; then
+		_osv_add "$_v" "MIUI"; return 0
+	fi
 	printf ''
 	return 0
 }
 
 # 底层安卓版本（给人看的）。拿不到输出空。
 xc_android_version() {
-	_v="$(getprop ro.build.version.release 2>/dev/null)"
+	_v="$(xc_gp ro.build.version.release 2>/dev/null)"
 	if [ -n "$_v" ]; then
 		printf 'Android %s' "$_v"
 	else
@@ -724,7 +758,7 @@ xc_dev_lookup() {
 
 # --- sensor 型号识别 ---
 # 来源按可靠度：tuning 表文件名（com.qti.tuned.*.bin，高通，一次可给多颗）
-# → dumpsys/getprop 型号字串（平台无关）→ 机型注册表主摄（兜底一颗）。
+# → dumpsys/xc_gp 型号字串（平台无关）→ 机型注册表主摄（兜底一颗）。
 # 约束：com.qti.tuned.default.bin 是厂商兜底表不是 sensor，必须丢弃；型号后缀字母数字混合
 # （S5KHM2/OV50H/S5K3M3），只匹配纯数字会漏；型号对不上 camera id，只列型号不编角色。
 xc_sensor_pattern() {
@@ -770,11 +804,11 @@ xc_camera_count() {
 # 联发科唯一稳定拿到全部 sensor 型号的来源：K60 Ultra 实测 dumpsys 与 logcat 零命中，
 # 这两条属性一次给全四颗。非小米返回空。输出每行「型号<TAB>角色」。
 xc_mi_sensor_map() {
-	_e1="$(getprop persist.vendor.camera.mi.module.info 2>/dev/null)"
-	_e2="$(getprop persist.vendor.camera.mi.module.infoext 2>/dev/null)"
+	_e1="$(xc_gp persist.vendor.camera.mi.module.info 2>/dev/null)"
+	_e2="$(xc_gp persist.vendor.camera.mi.module.infoext 2>/dev/null)"
 	# 老键名：不带 vendor。polaris 上只有这一对，新机型上通常为空。
-	_e3="$(getprop persist.camera.module.info 2>/dev/null)"
-	_e4="$(getprop persist.camera.module.infoext 2>/dev/null)"
+	_e3="$(xc_gp persist.camera.module.info 2>/dev/null)"
+	_e4="$(xc_gp persist.camera.module.infoext 2>/dev/null)"
 	_all="$_e1 $_e2 $_e3 $_e4"
 	case "$_all" in
 		*"="*) ;;
@@ -865,11 +899,11 @@ xc_sensor_all() {
 	#    MTK 机型没有 tuning 表，这一步是它们唯一的型号来源。
 	_pat="$(xc_sensor_pattern)"
 	for _src in "dumpsys media.camera" \
-	            "getprop ro.vendor.camera.sensor" \
-	            "getprop persist.vendor.camera.sensor"; do
+	            "xc_gp ro.vendor.camera.sensor" \
+	            "xc_gp persist.vendor.camera.sensor"; do
 		case "$_src" in
 			dumpsys*) xc_has_cmd dumpsys || continue ;;
-			getprop*) xc_has_cmd getprop || continue ;;
+			getprop*) xc_has_cmd xc_gp || continue ;;
 		esac
 		_hits="$($_src 2>/dev/null | grep -oiE "$_pat" 2>/dev/null | sort -u)"
 		[ -n "$_hits" ] || continue
@@ -1023,16 +1057,16 @@ xc_sensor_by_size() {
 
 # 统一取"本机代号"：优先 ro.product.device，其次 ro.build.product
 xc_device_code() {
-	_dev="$(getprop ro.product.device 2>/dev/null)"
-	[ -z "$_dev" ] && _dev="$(getprop ro.build.product 2>/dev/null)"
+	_dev="$(xc_gp ro.product.device 2>/dev/null)"
+	[ -z "$_dev" ] && _dev="$(xc_gp ro.build.product 2>/dev/null)"
 	printf '%s' "$_dev"
 }
 
 # 给人看的机型名：优先市场名（Redmi K60 Pro），退回型号。返回值已带品牌，
 # 调用方不要再拼，否则出 "Xiaomi Xiaomi 15"。
 xc_model_display() {
-	_brd="$(getprop ro.product.brand 2>/dev/null)"
-	_mkt="$(getprop ro.product.marketname 2>/dev/null)"
+	_brd="$(xc_gp ro.product.brand 2>/dev/null)"
+	_mkt="$(xc_gp ro.product.marketname 2>/dev/null)"
 	if [ -n "$_mkt" ]; then
 		# 极少数机型的 marketname 不带品牌（MIX 2S）才补。比较忽略大小写：
 		# K60 Ultra 的 marketname 是 "REDMI K60 Ultra"、brand 是 "Redmi"，逐字比会出重复品牌。
@@ -1044,7 +1078,7 @@ xc_model_display() {
 		esac
 		return 0
 	fi
-	_mdl="$(getprop ro.product.model 2>/dev/null)"
+	_mdl="$(xc_gp ro.product.model 2>/dev/null)"
 	[ -n "$_brd" ] && printf '%s %s' "$_brd" "$_mdl" || printf '%s' "$_mdl"
 }
 
@@ -1080,7 +1114,9 @@ xc_sha256_str() {
 xc_cam_pkg_version() {
 	# 版本号必须从完整 dumpsys 抓，不能截断：早期写成 `| head -n 60`，而 Packages 段常在 60 行之后
 	# （MTK 元数据更多），表现是相机装着却一直显示"未知"。grep -m1 命中即退出，不加 head 也不慢。
-	for _p in $(xc_stock_camera_pkgs); do
+	# 先跑固定候选；若一个都没装上（ROM 改了包名），再从已装包里按 camera 关键字找
+	_cands="$(xc_stock_camera_pkgs)"
+	for _p in $_cands; do
 		_vn=""; _vc=""
 		# 先 cut 再取第一个字段。不能先 tr -d ' '：会粘连成 `420010000minSdk=29`，版本号解析错。
 		if xc_has_cmd dumpsys; then
@@ -1097,12 +1133,32 @@ xc_cam_pkg_version() {
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 			[ -n "$_dv" ] && _vn="$_dv"
 		fi
+		# 版本名/版本号只应是单行短串：dumpsys 格式异常时可能抓到整段文本，
+		# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
+		_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+		_vc="$(printf '%s' "$_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
 		if [ -z "$_vn" ] && ! xc_pkg_exists "$_p"; then
 			continue
 		fi
 		printf '%s|%s|%s' "$_p" "${_vn:-未知}" "${_vc:-未知}"
 		return 0
 	done
+	# 固定候选都不在：从已装包里找所有 camera 相关包，取第一个系统相机样子的
+	if xc_has_cmd pm; then
+		for _p in $(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -iE 'camera' | grep -vE 'google|gcam|opencamera|dslr|motioncam|footej|camera360|cameramind|cameratools|cameraextensions' | head -n 10); do
+			_vn=""; _vc=""
+			if xc_has_cmd dumpsys; then
+				_pdump="$(dumpsys package "$_p" 2>/dev/null)"
+				_vn="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionName=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
+				_vc="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionCode=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
+			fi
+			xc_pkg_exists "$_p" || continue
+			_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+			_vc="$(printf '%s' "$_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+			printf '%s|%s|%s' "$_p" "${_vn:-未知}" "${_vc:-未知}"
+			return 0
+		done
+	fi
 	# 一个都没匹配到 -> 返回空，调用方显示"未检测到"。
 	return 1
 }
@@ -1985,8 +2041,8 @@ EOF
 
 xc_lofic_probe() {
 	# 0) 先查已知机型表 —— 这是最可靠的一层（按机型记载的知识，不是猜的）
-	_dev="$(getprop ro.product.device 2>/dev/null)"
-	_mdl="$(getprop ro.product.model 2>/dev/null) $(getprop ro.product.marketname 2>/dev/null | tr 'A-Z' 'a-z')"
+	_dev="$(xc_gp ro.product.device 2>/dev/null)"
+	_mdl="$(xc_gp ro.product.model 2>/dev/null) $(xc_gp ro.product.marketname 2>/dev/null | tr 'A-Z' 'a-z')"
 	_mdl="$(printf '%s' "$_mdl" | tr 'A-Z' 'a-z')"
 	while IFS='=' read -r _how _val _nm; do
 		[ -n "$_how" ] || continue
@@ -2116,14 +2172,14 @@ xc_devsig() {
 	_crest="${_cam#*|}"
 	_cver="${_crest%%|*}"
 	printf 'model=%s(%s);platform=%s;soc=%s;tier=%s;miui=%s;android=%s;sdk=%s;cam=%s@%s;hal=%s;lib=%s;conf=%s;sensor=%s' \
-		"$(getprop ro.product.model 2>/dev/null)" \
-		"$(getprop ro.product.device 2>/dev/null)" \
-		"$(getprop ro.board.platform 2>/dev/null)" \
+		"$(xc_gp ro.product.model 2>/dev/null)" \
+		"$(xc_gp ro.product.device 2>/dev/null)" \
+		"$(xc_gp ro.board.platform 2>/dev/null)" \
 		"$(xc_soc_series)" \
 		"$(xc_device_tier)" \
-		"$(getprop ro.miui.ui.version.name 2>/dev/null)" \
-		"$(getprop ro.build.version.release 2>/dev/null)" \
-		"$(getprop ro.build.version.sdk 2>/dev/null)" \
+		"$(xc_gp ro.miui.ui.version.name 2>/dev/null)" \
+		"$(xc_gp ro.build.version.release 2>/dev/null)" \
+		"$(xc_gp ro.build.version.sdk 2>/dev/null)" \
 		"${_cpkg:-none}" "${_cver:-none}" \
 		"$(xc_cam_hal_sig)" \
 		"$(xc_cam_lib_sig)" \
@@ -2197,14 +2253,14 @@ xc_setprop() {
 		xc_warn "resetprop 不存在，跳过属性 $_key"
 		return 1
 	fi
-	_old="$(getprop "$_key" 2>/dev/null)"
+	_old="$(xc_gp "$_key" 2>/dev/null)"
 	# 记账：第一次注入前记录原值
 	_pf="$(xc_prop_path)"
 	if ! grep -qE "^${_key}=" "$_pf" 2>/dev/null; then
 		printf '%s=%s\n' "$_key" "$_old" >> "$_pf"
 	fi
 	resetprop -n "$_key" "$_val" 2>/dev/null || resetprop "$_key" "$_val" 2>/dev/null
-	if [ "$(getprop "$_key" 2>/dev/null)" = "$_val" ]; then
+	if [ "$(xc_gp "$_key" 2>/dev/null)" = "$_val" ]; then
 		xc_debug "prop ok  $_key=$_val (was: ${_old:-<unset>})"
 		return 0
 	fi
@@ -2214,10 +2270,10 @@ xc_setprop() {
 
 # xc_setprop_if_exists —— 本机已存在才写。MTK 侧没有公开键名清单
 # （persist.vendor.mtk.camera.* 只在内部文档里且随平台变化），往不存在的键塞值不报错也不生效，
-# 事后看日志还以为调过了。先 getprop 确认存在再写，写前记账可精确回滚。
+# 事后看日志还以为调过了。先 xc_gp 确认存在再写，写前记账可精确回滚。
 xc_setprop_if_exists() {
 	_key="$1"; _val="$2"
-	_cur="$(getprop "$_key" 2>/dev/null)"
+	_cur="$(xc_gp "$_key" 2>/dev/null)"
 	if [ -z "$_cur" ]; then
 		xc_debug "prop skip $_key（本机不存在此属性，未编造写入）"
 		return 2          # 2 = 跳过（区别于 1 = 失败）
@@ -2231,7 +2287,7 @@ xc_setprop_if_exists() {
 # resetprop 只改内存属性区、不碰磁盘，重启即消失，HAL 读不到就用内置默认值，最坏是白写一条。
 xc_setprop_soft() {
 	_key="$1"; _val="$2"
-	_cur="$(getprop "$_key" 2>/dev/null)"
+	_cur="$(xc_gp "$_key" 2>/dev/null)"
 	if [ "$_cur" = "$_val" ]; then
 		xc_debug "prop same $_key=$_val（已是目标值，无需写入）"
 		return 0
@@ -2265,8 +2321,8 @@ xc_camera2_caps() {
 				| sed -e 's/[][[:space:]]//g')"
 		fi
 	fi
-	[ -z "$_lvl" ] && _lvl="$(getprop ro.camera.hardware.level 2>/dev/null)"
-	[ -z "$_lvl" ] && _lvl="$(getprop persist.vendor.camera.hardware.level 2>/dev/null)"
+	[ -z "$_lvl" ] && _lvl="$(xc_gp ro.camera.hardware.level 2>/dev/null)"
+	[ -z "$_lvl" ] && _lvl="$(xc_gp persist.vendor.camera.hardware.level 2>/dev/null)"
 	# 先判 FULL 再判 LIMITED：LEVEL_3 里含 "3" 也含 "_"，数字分支不能抢先。
 	case "$_lvl" in
 		*FULL*|*full*|*LEVEL_3*|*level_3*|*LEVEL_3*) _norm="FULL" ;;
@@ -2461,7 +2517,7 @@ xc_detect_conflicts() {
 		while IFS= read -r _line; do
 			case "$_line" in ''|'#'*) continue ;; esac
 			_k="${_line%%=*}"; _orig="${_line#*=}"
-			_cur="$(getprop "$_k" 2>/dev/null)"
+			_cur="$(xc_gp "$_k" 2>/dev/null)"
 			# 当前值既不等于我们写的、也不等于我们记录的原值 → 有第三方在动
 			if [ -n "$_cur" ] && [ "$_cur" != "$_orig" ]; then
 				_written="$(grep -h "^${_k}|" "${MODDIR:-.}"/profiles/*/overrides.list 2>/dev/null | tail -n1 | cut -d'|' -f3)"
@@ -2712,9 +2768,9 @@ xc_fuse_reset() { : > "$(xc_fuse_file)"; }
 xc_camera_health() {
 	if xc_has_cmd getprop; then
 		# Android 10+ 相机 HAL 跑在 vendor.camera-provider-* 下
-		_pid="$(getprop init.svc.vendor.camera-provider-2-4 2>/dev/null)"
-		[ -z "$_pid" ] && _pid="$(getprop init.svc.vendor.camera-provider-2-7 2>/dev/null)"
-		[ -z "$_pid" ] && _pid="$(getprop init.svc.vendor.camera-provider-2-6 2>/dev/null)"
+		_pid="$(xc_gp init.svc.vendor.camera-provider-2-4 2>/dev/null)"
+		[ -z "$_pid" ] && _pid="$(xc_gp init.svc.vendor.camera-provider-2-7 2>/dev/null)"
+		[ -z "$_pid" ] && _pid="$(xc_gp init.svc.vendor.camera-provider-2-6 2>/dev/null)"
 		case "$_pid" in
 			running|restarting) return 0 ;;
 			"") return 0 ;;  # 探测不到就当健康，避免误熔断

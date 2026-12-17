@@ -110,7 +110,7 @@ if ($m.Success) {
 	else { Fail "zipUrl 的 tag 不是当前版本：$tag（应为 $pVer）" }
 
 	# 包名与 build.ps1 的产出一致（xcam + 版本）
-	$expectZip = "xcam-$pVer.zip"
+	$expectZip = "xcam_no_slack-$pVer.zip"
 	if ($file -eq $expectZip) { Ok "zipUrl 文件名与 build.ps1 产出包名一致 ($file)" }
 	else {
 		# 花名/中文名可能是用户改的，提醒但不判死——只要以 -<version>.zip 结尾

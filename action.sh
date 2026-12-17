@@ -1,10 +1,14 @@
 #!/system/bin/sh
-# 相机不摆烂 - 管理器操作按钮入口。点管理器「操作」按钮执行，输出直接显示在界面。
+# 相机不摆烂 - 管理器操作按钮入口。
 #
-# 只报「现在什么状态」，不写说明书 —— 开档位、看代价与原理都在 config/xcam.conf 和 xcamctl 里。
-# 说明塞这里的结果是一打开满屏文字，真正要看的状态反而找不到。
+# 只报状态：运行状态、档位、相机版本、改动量、增强档开关、本机建议。
+# 说明文字在 config/xcam.conf，动手改在 WebUI / xcamctl。这里不重复实现 status 的逻辑。
 
 MODDIR="${0%/*}"
+case "$MODDIR" in
+	*/*) : ;;
+	*) MODDIR="$PWD" ;;
+esac
 export MODDIR
 XC_STAGE="runtime"
 export XC_STAGE
@@ -28,61 +32,48 @@ if ! command -v xc_conf >/dev/null 2>&1; then
 fi
 
 _version="$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)"
-_code="$(xc_device_code 2>/dev/null)"
-_plat="$(getprop ro.board.platform 2>/dev/null)"
-
-echo "相机不摆烂 ${_version}"
-echo ""
-
-# 机型走 xc_model_display，不要在这里拼 brand + model：真机上 model 是 22041216C 这种内部编号，
-# marketname 才是 Redmi Note 11T Pro；品牌前缀由函数内部判断，外面再拼会出 "Xiaomi Xiaomi MIX 2S"。
-_md="$(xc_model_display 2>/dev/null)"
-[ -n "$_md" ] || _md="$(getprop ro.product.model 2>/dev/null)"
-echo "${_md:-未知机型}（${_code:-未知}）"
-_chip="$(xc_chip_name "$_plat" 2>/dev/null)"
-[ -n "$_chip" ] && echo "芯片  ${_chip}"
-_osv="$(xc_os_version 2>/dev/null)"
-[ -n "$_osv" ] && echo "系统  ${_osv}"
-_andv="$(xc_android_version 2>/dev/null)"
-[ -n "$_andv" ] && echo "安卓  ${_andv}"
-_camv="$(xc_cam_pkg_version 2>/dev/null)"
-if [ -n "$_camv" ]; then
-	_cr="${_camv#*|}"
-	echo "相机  ${_camv%%|*} ${_cr%%|*}"
-fi
-echo ""
-
-# --- 状态 -------------------------------------------------------------------
-if [ "$(xc_conf ENABLE true)" != "true" ]; then
-	echo "状态  已停用（xcamctl enable 开启）"
-else
-	case "$(xc_conf RISK_LEVEL safe)" in
-		safe) echo "状态  运行中 · 只注入内存属性" ;;
-		file) echo "状态  运行中 · 允许改配置（改前自动备份）" ;;
-		lib)  echo "状态  运行中 · 允许换 HAL 库（变砖级）" ;;
-		*)    echo "状态  运行中" ;;
-		esac
-fi
-
-# 平台能力说明：联发科能做的只有降开销；高通有文本调参机制，能做的更多。
 _plat="$(xc_platform 2>/dev/null)"
-case "$_plat" in
-	mtk)
-		echo "      联发科 tuning 参数表能读不能改：参数按本机镜头标定，写回要过 dm-verity。"
-		echo "      能做的：降 HAL 日志与转储开销、抬高 CPU 降频点、取景叠加参数、诊断留证。"
-		;;
-	qcom)
-		echo "      高通 CamX 有文本调参机制，可改的项更多。"
-		echo "      详见 config/xcam.conf 里的增强档开关。"
-		;;
-esac
+_prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
+[ -n "$_prof" ] || _prof="未应用"
+_chip="$(xc_chip_name "$(xc_gp ro.board.platform 2>/dev/null)" 2>/dev/null)"
 
-# 打开的增强档（只列名字，代价说明在 xcam.conf 里）
-_on=""
-# 可选增强档：状态放行首、名称与说明跟在后面，不依赖对齐。
-# 曾想做成"左名称右状态"补空格对齐，但管理器用比例字体，一个空格/汉字/字母宽度都不同，真机必然歪。
+# 运行状态
+if [ "$(xc_conf ENABLE true)" = "true" ]; then
+	case "$(xc_conf RISK_LEVEL safe)" in
+		safe) _run="运行中 · 只注入内存属性" ;;
+		file) _run="运行中 · 允许改配置（改前自动备份）" ;;
+		lib)  _run="运行中 · 允许换 HAL 库（变砖级）" ;;
+		*)    _run="运行中" ;;
+	esac
+else
+	_run="已停用"
+fi
+echo "相机不摆烂 ${_version:-未知版本} · ${_run}"
+_mod="$(xc_model_display 2>/dev/null)"
+[ -n "$_mod" ] && echo "机型 ${_mod}"
+echo "档位 ${_prof}"
 
-echo "可选增强档"
+# 相机版本（与 WebUI 同一份缓存）
+_camv="$(cat "$MODDIR/run/.camcache" 2>/dev/null)"
+if [ -z "$_camv" ] && command -v xc_cam_pkg_version >/dev/null 2>&1; then
+	_camv="$(xc_cam_pkg_version 2>/dev/null)"
+fi
+_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+[ -n "$_cver" ] || _cver="未知"
+
+# 改动量
+_np=0
+[ -f "$MODDIR/run/applied_props.txt" ] && _np=$(grep -c '[^[:space:]]' "$MODDIR/run/applied_props.txt" 2>/dev/null)
+case "$_np" in ''|*[!0-9]*) _np=0 ;; esac
+_nf=0
+[ -d "$MODDIR/system/vendor" ] && _nf=$(find "$MODDIR/system/vendor" -type f 2>/dev/null | wc -l | tr -d ' ')
+case "$_nf" in ''|*[!0-9]*) _nf=0 ;; esac
+_chips=""
+[ -n "$_chip" ] && _chips=" · ${_chip}"
+echo "相机 ${_cver} · 改动：属性 ${_np} 条 · 配置 ${_nf} 个${_chips}"
+
+# 增强档：状态放行首固定一列，名称跟在后面
+echo "增强档"
 for _pair in \
 	"ENABLE_FAST_CAMERA:fast-camera（快速启动 / 降开销）" \
 	"ENABLE_PERF_THREAD:perf-thread（HAL 线程优先级）" \
@@ -92,73 +83,37 @@ for _pair in \
 	"ENABLE_NIGHT_MULTIFRAME:night-multiframe（多帧 / 降噪 / 锐化）" \
 	"ENABLE_PERF_CAMERA:perf-camera（抬高 HAL 性能档，耗电发热上升）"
 do
-	_k="${_pair%%:*}"
-	_d="${_pair#*:}"
+	_k="${_pair%%:*}"; _d="${_pair#*:}"
 	if [ "$(xc_conf "$_k" false)" = "true" ]; then
-		printf '  〔开〕 %s\n' "$_d"
+		printf '〔开〕 %s\n' "$_d"
 	else
-		printf '  〔关〕 %s\n' "$_d"
+		printf '〔关〕 %s\n' "$_d"
 	fi
 done
-echo "  详细说明与代价见 config/xcam.conf"
+echo "  说明与代价见 config/xcam.conf"
 
-# 本机建议开哪几档，与安装引导同一份判断（xc_recommend_profiles）—— 上面几行是清单，这里是结论。
-if command -v xc_recommend_profiles >/dev/null 2>&1; then
-	echo ""
-	echo "本机建议"
-	xc_recommend_profiles "$_plat" 2>/dev/null | while IFS='|' read -r _pn _pdesc; do
-		[ -n "$_pn" ] || continue
-		if [ "$(xc_conf "ENABLE_$(printf '%s' "$_pn" | tr 'a-z-' 'A-Z_')" false)" = "true" ]; then
-			printf '  〔已开〕 %s —— %s\n' "$_pn" "$_pdesc"
-		else
-			printf '  〔建议〕 %s —— %s\n' "$_pn" "$_pdesc"
-		fi
-	done
+# 本机建议（与安装引导同一份判断）
+if command -v xc_best_profile >/dev/null 2>&1; then
+	_best="$(xc_best_profile 2>/dev/null)"
+	[ -n "$_best" ] && echo "本机推荐 ${_best}（WebUI 配置页「本机推荐」开关可直接套用）"
 fi
 
-# 改动量
-_np=0
-[ -f "$MODDIR/run/applied_props.txt" ] && _np=$(grep -c '[^[:space:]]' "$MODDIR/run/applied_props.txt" 2>/dev/null)
-case "$_np" in ''|*[!0-9]*) _np=0 ;; esac
-_nf=0
-[ -d "$MODDIR/system/vendor" ] && _nf=$(find "$MODDIR/system/vendor" -type f 2>/dev/null | wc -l | tr -d ' ')
-case "$_nf" in ''|*[!0-9]*) _nf=0 ;; esac
-echo "改动  属性 ${_np} 条 · 配置文件 ${_nf} 个"
-echo ""
-
-# --- 异常（只在有问题时出现）------------------------------------------------
-_issue=0
+# 异常：只在真有问题时出现
 _fc=0
 [ -f "$MODDIR/run/fuse.count" ] && _fc=$(cat "$MODDIR/run/fuse.count" 2>/dev/null)
-# 必须用 "$_fc" 而不是 "${_fc:-0}"：后者只在展开时补默认值、不写回变量，
-# 空值时两个模式都不匹配、赋值不执行，下一行 [ "" -gt 0 ] 就报 sh: bad number
-# （2026-10-28 两台真机的 action 日志里抓到）。
 case "$_fc" in ''|*[!0-9]*) _fc=0 ;; esac
-if [ "$_fc" -gt 0 ]; then
-	echo "⚠ 相机曾连续启动失败 ${_fc} 次，模块已自动回滚"
-	echo "  建议：xcamctl rollback 后重刷"
-	_issue=1
-fi
+[ "$_fc" -gt 0 ] && echo "⚠ 相机曾连续启动失败 ${_fc} 次，已自动回滚（xcamctl rollback 后重刷）"
 if command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
 	echo "⚠ 相机 HAL 健康检查未通过"
-	_issue=1
 fi
 _cf="$(xc_detect_conflicts 2>/dev/null | grep -c '^module|' 2>/dev/null)"
 case "$_cf" in ''|*[!0-9]*) _cf=0 ;; esac
-if [ "${_cf:-0}" -gt 0 ]; then
-	echo "⚠ 检测到 ${_cf} 个其它相机模块，可能冲突"
-	_issue=1
-fi
-[ "$_issue" = "1" ] && echo ""
+[ "$_cf" -gt 0 ] && echo "⚠ 检测到 ${_cf} 个其它相机模块，可能冲突"
 
-# 命令与文件分组标注：分不清哪个是命令、哪个是文件是最常见的困惑。
-echo "常用操作"
 echo ""
-echo "命令："
-echo "  xcamctl check        查看详细状态"
-echo "  xcamctl cams         查看每颗摄像头"
-echo "  xcamctl rollback     撤销全部改动"
-echo ""
-echo "配置文件："
-echo "  config/xcam.conf     增强档开关与说明"
-echo ""
+echo "改档位 / 开关：模块卡片的 WebUI 入口"
+echo "详细状态：xcamctl status    每颗摄像头：xcamctl cams"
+echo "回滚全部改动：xcamctl rollback"
+case "$_plat" in
+	mtk) echo "联发科：参数表可读不可写，能做的只有降开销" ;;
+esac

@@ -6,6 +6,196 @@
 
 ---
 
+## [1.5.2] - 2026-12-17
+
+### 修复
+
+**开关「开了又弹回去」**
+- `xc_webui_bg_apply` 原先无论是否指定档位都执行 `printf '%s' "$1" > "$XC_MODSTATE"`：toggle 传空串会把 `run/state` 清空，`webui state` 于是回退到 `xc_best_profile()`，页面上的当前档位和「本机推荐」开关跟着乱跳。现在只有明确传入档位时才写，空串保持当前档位不动。
+
+**脚本小修**
+- `xc_stock_camera_pkgs` 兜底正则把拼错的 `xioami` 改回 `xiaomi`，ROM 改包名时按关键字找相机包不再漏掉 `com.xiaomi.camera`。
+- `xcamctl status` 的「平台」行在 soc 为空时不再显示 `unknown ()`，只打印平台名；平台未知时显示 `未知`。
+
+**底栏拖动收尾**
+- `touchcancel` 现在只收尾，不再误切页签；旧 WebView 的触摸回退分支补上 `suppressClick = true`，拖完松手不会误触页签按钮。
+- 「上次记录」单行省略 + `title` 悬停看全文，长日志不再撑爆卡片。
+
+**前端开关只在服务端确认前保乐观值**
+- 新增 `swPending` 表：点击开关/推荐开关后记录期望值，`render()` 重建开关时按期望值显示，不再被中途返回的旧 state 打回；`quietRefresh` 拿到与期望一致的服务端值才清除。超时自动作废（开关 15s / 推荐 20s）。
+- 推荐开关调用超时从 90s 降到 30s，和其他操作一致。
+
+**WebUI 不再有「启用」这一步**
+- 首页「模块」卡片和配置页的启用/停用卡片都删了。点档位、点开关、套推荐、改夜景参数直接生效——以前要先点「启用并应用」才能改档位，换个档位还得回首页，纯属自己给自己设门槛。
+- 模块若被 `xcamctl disable` 停用过，页面第一次改配置会自动先 `enable` 再应用，不用去别处点按钮。首页那行状态会写清楚「到配置页点任意档位或开关会自动重新启用」。
+
+**进入页面不再白屏干等**
+- 先把上次读到的状态画出来（存 localStorage），再后台刷新：慢设备、APatch/fp 分支这种起 shell 要几秒的环境，进去就有内容，右上角一个转圈表示还在刷新。
+- 后端 `xc_webui_state` 里相机包版本（dumpsys）和 HAL 指纹（sha256）两份缓存都失效时改成并发跑，冷启动少等一半。
+
+**液态玻璃右下角那圈洋红**
+- `::after` 里右下角那层 `rgba(255,150,210,.20)` 色散光斑叠在 `mix-blend-mode:screen` 上会泛洋红。换成冷蓝，两条 inset 粉色边光也一并换掉。
+- 顺带把玻璃档和默认档拉开距离：底更薄、`blur(30px) saturate(260%)`、选中胶囊更亮。以前开了跟没开一样，是因为底一直压着不透明。
+
+**相机版本显示成包名**
+- `camver` 取到版本串后若与包名相同就判空，页面显示「未知」而不是把包名再念一遍。
+
+**操作按钮（action.sh）只给摘要**
+- 删掉里面重复拼的机型/芯片/相机/档位/增强档清单（旧版 163 行，跟 `xcamctl status` 各维护一份，必然不同步）。现在三行：版本+运行状态、档位、相机版本+属性条数；熔断、HAL 异常、模块冲突才追加 `⚠` 行。
+- 修 `MODDIR` 解析，`sh action.sh` 相对调用不再静默退出。
+## [1.5.1] - 2026-12-17
+
+### 修复
+
+**拖动光标不再是浅蓝**
+- 未开液态玻璃时，拖动中的指示胶囊按主题走底栏同色系（浅色 `rgba(0,0,0,.08)`、深色 `rgba(255,255,255,.16)`），不再是一块浅蓝；开液态玻璃时仍用玻璃质感胶囊。
+
+**开关显示「已开/已关」后界面卡顿**
+- 静默刷新 `quietRefresh` 不再置 `busy`、不再弹 toast、超时直接忽略（`callWithTimeout(..., true)`），不会再出现提示文字已经显示但界面还在等状态的情况。
+- toggle 超时从 90s 降到 30s（后端 toggle 已是立即返回、apply 后台跑）。
+
+**生成诊断包没提示**
+- 点击后按钮变「正在生成诊断包…」并置灰，下方说明改为「正在收集状态与日志，通常需要几秒到十几秒，请稍等…」，同时弹 toast；成功/失败分别给提示并恢复按钮；超时放宽到 120s。
+
+**相机版本显示错位 / `printf: Argument list too long`**
+- `xc_cam_pkg_version` 里版本名/版本号先取第一行、只留 `[0-9A-Za-z._-]`、限 64 字符再拼状态行，避免 dumpsys 异常输出把整段文本展开进 printf。
+
+## [1.5.0] - 2026-12-17
+
+### 修正
+
+**底栏拖动可用（1.4.9）之后手感优化**
+- 拖动判定改为「移动 >6px 才开始」，按下瞬间不做任何视觉变化，避免点按被误判成拖（借鉴 iOS UITabBar 的 tap/pan 分离）；拖动中 `pointermove` 持续 `preventDefault()`，不让页面跟着滚。
+- 松手切到的页签 = 手指最后所在的页签；拖动结束在捕获阶段吞掉 `click`，不会误触按钮切页。
+- 旧 WebView 无 `PointerEvent` 时回退到 `touchstart/touchmove/touchend`，逻辑与 pointer 一致。
+
+**液态玻璃重做（iOS 26 风格，不是原来那种「半透明 + 一层模糊」）**
+- 底栏本体：`backdrop-filter:blur(34px) saturate(230%) brightness(1.12)`，底色降到 `.055/.02`（深色 `.05/.015`）——足够透，底下的卡片文字/色块能透出来。
+- 边缘镜面（rim light）：`conic-gradient` 沿圆周的 1px 渐变描边（`::before`，用 `mask-composite` 只留边框）+ 多重 `inset box-shadow`：顶部冷白高光、底部蓝紫反光、左右冷暖色散（模拟玻璃边缘折射色带）。
+- 动态镜面高光（`::after`）：`radial-gradient` 光斑跟随手指位置（CSS 变量 `--gl-x/--gl-y`，拖动和按下时都会更新），叠加斜向高光带与蓝/粉双色光斑；拖动时 `opacity` 提升到 1。
+- 胶囊：背景 `.10→.04` 渐变 + `blur(14px) saturate(210%) brightness(1.1)` + 1px 内发光描边 + 上下双色内阴影；松手弹性动画改成压扁回弹（`scale(1.10,.98) → scale(.90,1.10) → scale(1.05,.96) → scale(1,1)`，0.52s `cubic-bezier(.22,1.4,.36,1)`）。
+- 已知限制：Chromium WebView 的 `backdrop-filter` 不接受 `url()`，所以「真实折射位移」用边缘色带 + 镜面高光来模拟，没走 SVG 滤镜。
+
+## [1.4.9] - 2026-12-17
+
+### 修复
+
+**底栏豆腐块可在三个按钮上拖动（借鉴 iOS 底栏交互）**
+之前 `pointerdown` 里有一句 `if (ev.target.closest("button")) return;`，把三个导航按钮上的按压全拦掉了，而整个底栏几乎全是按钮——所以手指按哪都起不了拖。现在：
+- `pointerdown` 落在底栏任意位置（含按钮上）都进入手势，**移动超过 6px 才判定为拖动**并锁定胶囊（`transition:none`、`dragging` 放大）；没移动就是普通点按，照常走 `button.onclick` 切页。
+- 拖动过程中 `follow(x)` 让胶囊跟随手指、经过的页签 `data-hot="1"` 高亮；松手选最近页签并弹回（`bounce` 回弹动画，0.48s `cubic-bezier(.34,1.56,.64,1)`）。
+- 拖动结束在捕获阶段吞掉 `click`，防止松手误触切页。
+- 兼容旧 WebView：无 `window.PointerEvent` 时用 `touchstart/touchmove/touchend` 同一套逻辑。
+
+**液态玻璃透明度改成 5 级**
+`html[data-glass="on"] .tabbar` 背景从 `.12/.07` 降到 `.06/.05`（深色 `.05/.04`），`backdrop-filter:blur(28px) saturate(200%)` 保留；选中胶囊背景 `.22` → `.06`，更接近透明果冻。
+
+**开关 / 推荐档关不掉**
+（同 1.4.8 的 `xcamctl webui toggle`/`recommend` 后台 apply 路径；1.4.9 起前端 toggle 成功后会 2.5s 静默刷新对齐真实状态，若后端没写成功会按 `@XERR` 回滚开关位，不再出现「显示关了但内存里还是开」的假象。）
+
+## [1.4.8] - 2026-12-17
+
+### 修复
+
+**相机包名不再显示成一条杠**
+1.4.7 的 `xc_stock_camera_pkgs` 只试了四个固定包名（`com.android.camera`、`com.miui.camera`、`com.xiaomi.camera`、`com.android.camera2`），ROM 上如果系统相机包名不在其中就会整段探测失败。这一版在 `xc_cam_pkg_version` 末尾加了兜底：固定候选全不在时，用 `pm list packages` 抓所有含 `camera` 的包（排除 GCam/第三方）逐个取版本；WebUI 的 `state` 里再加一层：`xc_cam_pkg_version` 仍为空时直接用 `pm list packages | grep -i camera` 取第一个包名。同时给相机包和 HAL 指纹加了 10 分钟缓存（`run/.camcache`、`run/.halcache`），避免每次刷新状态都重跑 `dumpsys` / `sha256`。
+
+**底栏胶囊拖动改为整条底栏都能起拖**
+之前 pointerdown 只绑在 `.tab-ink` 胶囊本身上，胶囊只有选中按钮那么宽，手指很容易点到旁边的按钮或空白，拖动就失灵了。现在 pointerdown 绑在整个 `.tabbar` 上：点按按钮仍由 button 自己的 onclick 处理切页，在底栏任何位置按住拖动都能拖胶囊；移动超过 6px 才算拖动，跟手移动并高亮经过的页签，松手切到对应页。旧 WebView 没有 Pointer Events 时自动退回 touch 事件（touchstart/touchmove/touchend），并且底栏 `touchAction:none` 防止页面跟着滚。
+
+**液态玻璃改回能生效的高斯模糊**
+1.4.6 把 `url(#glass-refract)` 写进了 `backdrop-filter` 链里（`backdrop-filter:url(...) blur(34px)`），Chromium WebView 遇到 `url()` 滤镜组合会整条属性失效，结果底栏既没有模糊也不够透。这一版改回纯 CSS `backdrop-filter:blur(28px) saturate(200%)`，折射高光挪到 `.tabbar::after` 的斜向渐变上（`mix-blend-mode:screen`），背景透明度也从 20%/14% 降到 12%/7%（浅色）、9%/4%（深色），底栏内选中胶囊同样加 `blur(12px)`。
+
+**开关点下去不再卡**
+在开关补救之外，把 `state` 里两处最耗时的计算做了缓存（相机包检测和 HAL 指纹）；之前每次 `quietRefresh` 都会重跑 `dumpsys package` 4 次 + 至少 3 个相机库的 `sha256`，旧包在每次切换后 2.5 秒又会触发一次全量 state，页面看起来就是「卡一阵」才对上。配合 1.4.7 的后台 apply（`xc_webui_bg_apply` 子 shell 跑完整 apply），前端 toggle 的请求本身现在只写一行配置就立刻返回。
+
+## [1.4.7] - 2026-12-16
+
+### 修复
+
+**开关、档位和推荐档切换不再卡顿**
+以前在页面上点一下开关，界面会先显示一行提示，然后卡住几秒，开关状态才跳过去。原因是前端每次改动都同步调用完整的 `apply` 流程写入 thermal、改配置、记账，一跑就是好几秒，前端超时还设成了 45～90 秒。现在 `xcamctl webui toggle|profile|recommend` 只先把配置落到 `applied.conf`，马上返回 `@XOK`，完整 apply 丢给后台子 shell 去跑（日志在 `run/webui-apply.log`）。前端在请求发出后就先把开关翻过去并置灰，2.5 秒后再静默同步一次真实状态，避免旧的 state 把学会的开关又打回原形。
+
+**底栏指示胶囊不用长按了**
+之前要长按约 380ms 震动一下才能拖动。现在 pointerdown 下来就能拖，移动超过 6px 才算拖动，松手时落在哪个页签就切到哪页；不拖直接点仍然照常切页。
+
+**系统版本不再显示 V816**
+HyperOS 3 上 `ro.miui.ui.version.name` 放的是 V816 这类代号而不是版本号，没法直接当系统版本显示。现在改用 `xc_os_version` 判断，只认数字、`OS` 前缀或 `V` 前缀的版本号，不认识的就不显示。
+
+**相机包名检测补全**
+HyperOS 3 的相机包是 `com.xiaomi.camera`，原有的检测路径拿不到包名，界面上会显示成横杠。现在补上了 `com.xiaomi.camera` 和 `pm list packages` 兜底。
+
+### 新增
+
+**设置 → 帮助 → 使用方法**
+设置页新增一张「帮助」卡，点「使用方法」展开，按顺序列出四步：① 启用 → ② 选档位或开关 → ③ 等生效 → ④ 出问题再停用并回滚。「模块」卡里的启用/停用按钮也补了一句说明，写清「启用只解 disable 标记、不动相机文件」和「平时只关开关就够，不必回滚」。
+
+**WebUI 与 action.sh 状态同步**
+两边现在读同一份状态源：开关状态读 `run/applied.conf`，档位读 `run/state`。action.sh 新增一行「档位」，显示当前应用的档位；「本机建议」一节会显示同一个 `xc_best_profile` 档位名，并提示当前已经是推荐档还是推荐档可以直接套用。之前 action.sh 的推荐行只判断 7 个 `ENABLE_*` 开关，套推荐档后仍显示「建议」，这一轮也一并修掉了。
+
+## [1.4.6] - 2026-12-16
+
+### 新增
+
+液态玻璃底栏加折射：SVG feDisplacementMap 位移滤镜（不支持时自动退回普通 blur），并叠加顶部高光 / 底部暗角的透镜感。
+
+## [1.4.5] - 2026-12-16
+
+### 新增
+
+底栏当前页指示器改成与底栏同材质的玻璃胶囊，长按震动后可拖到其它页签松手切换。
+推荐档位「开/关」会同步写 ENABLE_* 开关，action.sh 的「本机建议」不再一直显示〔建议〕。
+
+### 修复
+
+首页三块快捷砖换内联 SVG 图标（原有 emoji 在 WebUI 字体里显示成豆腐块）。
+使用推荐档/开关时不再被 busy 拦截、不再淡出整页；操作后只做一次静默刷新。
+卡片背景改半透明 + backdrop-filter 模糊，body 加柔和渐变光斑；页面/卡片/按钮统一入场与按压动效。
+相机包名检测补 com.xiaomi.camera 及 pm list 兜底。
+液态玻璃更透明（linear-gradient 20%/14%、blur 34px saturate 210%），默认仍关。
+
+## [1.4.3] - 2026-12-16
+
+### 新增
+
+配置页新增「夜景多帧 / 降噪」：多帧帧数 mergenumber（1~4）、亮降噪 y_nr_level（0~5）、作用范围（全部/主摄/超广角/长焦/前置），走 xcamctl night-tune。
+`xcamctl webui tune <帧数|-> <降噪|-> <范围>`；state 回显 nm/nr/ns。
+
+### 修改
+
+首页加 hero 卡（相机插画 + 机型副标题）和三块快捷状态砖（档位 / 风险 / 运行）。
+液态玻璃只作用于悬浮底栏，不再给卡片套玻璃。
+前端命令优先走 /data/adb/modules/xcam_no_slack/system/bin/xcamctl；xc_gp 的 getprop 改为绝对路径探测。
+补上紧凑模式开关与刷新状态按钮（上包 HTML 里缺元素，初始化抛错导致开关点不动）。
+
+## [1.4.2] - 2026-12-16
+
+### 新增
+
+WebUI 改成三页：首页（设备/相机/状态）、配置（本机推荐、风险等级、15 个选项开关、档位）、
+设置（主题风格、悬浮底栏、液态玻璃、诊断包、启用/停用、关于）。
+
+配置页每个开关标清生效时机（立即生效 / 重启后生效）；档位带「需 file」「需 lib」标记。
+设置页新增紧凑模式（缩小卡片间距与行高）与刷新状态按钮；关于里补模块 ID 与作者。
+
+`xcamctl webui` 新增 `risk safe|file|lib`、`recommend on|off`、`diag`；`state` 增加 device/android/miui/soc/campkg/camver/hal，
+`switch` 和 `profile_item` 各多一段生效时机/风险等级。`toggle` 只对增强档和 PROPS/XML/LIB 重新 apply。
+白名单扩到 15 键，仍排除总开关 ENABLE。
+
+### 修改
+
+底栏改成 LSPosed 风格的选中指示胶囊（左右滑动跟随选中项，按下有缩放与染色反馈）；去掉长按拖动底栏。
+液态玻璃重做：按 miuix 玻璃规格（20px 模糊叠加层、浅色 6% / 深色 12% 染色指示器）。
+按钮超时分级：读状态 8 秒、配置操作 45 秒、启用/停用 90 秒，不再被 8 秒一刀切截断。
+
+### 修复
+
+去掉总开关；修复 WebUI 整页卡在「读取中…」、底栏和开关点了无反应的问题（脚本里 `html` 变量在初始化后才声明，启动即抛错）。
+修复设备信息（机型 / 芯片 / 平台 / 代号）在 WebUI 环境取不到时全空：属性读取加 build.prop 兜底。
+修复打开开关后状态信息不刷新、生成诊断包超时：配置类操作不再被 8 秒超时中断。
+
+test/test-webui.sh 与 test/test-subcommands.sh 调 xcamctl 时加 </dev/null：Git Bash 下子 shell 继承控制台 stdin 会阻塞，导致门禁一直不返回。
+
 ## [1.4.1] - 2026-12-16
 
 ### 新增

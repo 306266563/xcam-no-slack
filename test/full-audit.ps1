@@ -185,7 +185,7 @@ if ($badDirective -eq 0) { Ok '全部指令字段数合法' }
 Head '7. 引用的模块内文件是否存在'
 $runtimeOk = @('disable','local','system/vendor','run/state','run/applied.conf','run/fuse.count',
 	'run/applied_props.txt','run/lastsig','run/install.log','run/installed.marker','run/xcam.log',
-	'run/pending_check','run/overlay.stamp','run/.ovl.stat','run/bench','local/firmware','system/bin/xcamd')
+	'run/pending_check','run/overlay.stamp','run/.ovl.stat','run/bench','local/firmware','system/bin/xcamd','run/.camcache','run/.halcache')
 $refBad = 0
 foreach ($f in $devScripts) {
 	if (-not (Test-Path $f)) { continue }

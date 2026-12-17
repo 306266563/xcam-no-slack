@@ -24,7 +24,7 @@ if (-not $Version -or -not $Id) { throw "module.prop 缺少 version 或 id" }
 #   · 不带时间戳 —— 用户实测反馈：一堆同名不同时间的包分不清哪个过了验证。
 #     版本号本身就能区分，改了东西就升版本，不要靠时间戳认包。
 #     重打包会覆盖同名旧包（下面那段先清 dist，再写新的），不留残骸。
-$ZipName = "xcam-$Version.zip"
+$ZipName = "xcam_no_slack-$Version.zip"
 $ZipPath = Join-Path $DistDir $ZipName
 
 # 只保留最新的包，避免 dist 里堆积多个 zip 让人选错

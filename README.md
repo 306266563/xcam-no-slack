@@ -5,7 +5,7 @@
 
 ## 下载与安装
 
-最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `xcam-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
+最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `xcam_no_slack-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
 
 模块自带 `update.json`，管理器里点模块卡片的「检查更新」即可看到新版并一键下载安装。
 
@@ -388,9 +388,10 @@ xcamctl status
 
 ### 7.4 不装终端也能看状态
 
-在管理器的模块列表里点操作按钮，执行 `action.sh`，输出直接显示在管理器界面：
-识别结果、生效状态、实际改动、异常检查。需要较新的管理器
-（Magisk 27+ / KernelSU / APatch），老版本上按钮可能无响应。
+在管理器的模块列表里点操作按钮，执行 `action.sh`，输出直接显示在管理器界面。
+只给三行摘要：版本 + 运行状态、当前档位、相机版本与属性条数；有熔断、HAL 异常、
+其它相机模块冲突时才追加 `⚠` 行。改档位、开关这类动手的事都在 WebUI，两边不重复。
+需要较新的管理器（Magisk 27+ / KernelSU / APatch），老版本上按钮可能无响应。
 
 ### 7.5 网页界面（WebUI）
 
@@ -399,11 +400,24 @@ xcamctl status
 - KernelSU / APatch：模块卡片上会多一个 WebUI 入口，点开就是。
 - Magisk：管理器没有 WebUI，用 KSUWebUI 这类壳打开同一个页面。
 
-页面上有总开关、7 个增强档的开关、档位选择、启用/停用。每次点击都落到
-`xcamctl webui <动作>`（`state` / `toggle` / `profile` / `enable` / `disable`），
-动作名、档位名、开关名都在后端查白名单，页面传不进别的字符串。
+页面分三页，底部导航切换（选中项带滑动指示胶囊）：
 
-没有执行桥的环境下页面只读显示状态，不显示开关 — 不是坏了。
+- **首页**：设备（机型、代号、平台、芯片、Android、HyperOS/MIUI）、相机（包名、版本、HAL 指纹）、当前状态。
+- **配置**：「本机推荐」开关、风险等级分段（safe / file / lib）、15 个选项开关（每项标着「立即生效」或「重启后生效」）、档位列表（需 file / lib 的档位带标记）。
+- **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、液态玻璃、紧凑模式、生成诊断包、关于。外观偏好存在页面 localStorage，不进配置文件。
+
+没有「启用」这一步：点档位、点开关、套用推荐、改夜景参数都直接生效。
+模块若被 `xcamctl disable` 停用过，页面第一次改配置会自动重新启用后再应用
+（等同于先跑一次 `xcamctl enable`），不需要先去别处点按钮。
+第一次进入页面会先画出上次读到的状态再后台刷新，慢设备上不会白屏干等。
+
+每次点击都落到 `xcamctl webui <动作>`：
+`state` / `toggle` / `profile` / `risk` / `recommend` / `diag` / `enable` / `disable`。
+动作名、档位名、开关名都在后端查白名单，页面传不进别的字符串。
+切换增强档类开关会自动重新 apply；日志、熔断这类开关直接生效。
+`toggle` 会按开关类型决定要不要 apply，不再一律写系统。
+
+没有执行桥的环境下页面只读显示状态 — 不是坏了。
 
 ---
 

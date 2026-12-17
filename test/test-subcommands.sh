@@ -37,7 +37,7 @@ bad()  { _fail=$((_fail + 1)); printf '  [FAIL] %s\n' "$1"; }
 
 # 在模拟环境里跑一段脚本，回显输出
 sim() {
-	sh "$SIM" xaga "$1" 2>&1
+	sh "$SIM" xaga "$1" </dev/null 2>&1
 }
 
 # 输出"大小"：字节数。
