@@ -388,14 +388,86 @@ fun XCamApp() {
                 largeTitle = if (page == Page.Overview) "Wake up the camera" else page.title,
                 subtitle = subtitle,
                 isContentScrolled = currentContentScrolled,
-                expandable = true,
+                expandable = page == Page.Overview,
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
                 bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
                 defaultWindowInsetsPadding = true,
             )
         },
-        bottomBar = {
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(innerPadding),
+            ) {
+                when (page) {
+                    Page.Overview -> OverviewPage(
+                        snapshot = snapshot,
+                        isLoading = isLoading,
+                        errorMessage = errorMessage,
+                        output = output,
+                        scrollState = overviewScrollState,
+                        scrollModifier = pageScrollModifier,
+                        onRetry = ::reload,
+                        onOpenLogs = {
+                            page = Page.Diagnostics
+                            loadLogs()
+                        },
+                        onAction = ::performAction,
+                    )
+                    Page.Modules -> ModulesPage(
+                        snapshot = snapshot,
+                        selectedProfile = selectedProfile,
+                        isBusy = isBusy,
+                        listState = modulesListState,
+                        scrollModifier = pageScrollModifier,
+                        backdrop = backdrop,
+                        onProfileChange = { selectedProfile = it },
+                        onAction = ::performAction,
+                        onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
+                    )
+                    Page.Repository -> RepositoryPage(
+                        snapshot = snapshot,
+                        selectedProfile = selectedProfile,
+                        isBusy = isBusy,
+                        listState = repositoryListState,
+                        scrollModifier = pageScrollModifier,
+                        onApply = { profile -> performAction("apply", listOf(profile), true) },
+                        onRefresh = ::reload,
+                    )
+                    Page.Diagnostics -> DiagnosticsPage(
+                        output = output,
+                        errorMessage = errorMessage,
+                        isBusy = isBusy,
+                        listState = diagnosticsListState,
+                        scrollModifier = pageScrollModifier,
+                        onAction = ::performAction,
+                        onLogs = ::loadLogs,
+                    )
+                    Page.Settings -> SettingsPage(
+                        snapshot = snapshot,
+                        listState = settingsListState,
+                        scrollModifier = pageScrollModifier,
+                        backdrop = backdrop,
+                        onToggle = { key, value -> saveSetting(key, value.toString()) },
+                        onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
+                        onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
+                        onRollback = { performAction("rollback") },
+                        errorMessage = errorMessage,
+                    )
+                }
+            }
+            if (isBusy) {
+                Text(
+                    text = "正在执行…",
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+                    color = Color.Gray,
+                )
+            }
             GlassNavigationBar(
                 items = navItems,
                 selectedIndex = selectedNavIndex,
@@ -408,81 +480,12 @@ fun XCamApp() {
                     }
                 },
                 backdrop = backdrop,
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth(),
                 defaultWindowInsetsPadding = true,
             )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(MiuixTheme.colorScheme.surface)
-                .padding(innerPadding),
-        ) {
-            when (page) {
-                Page.Overview -> OverviewPage(
-                    snapshot = snapshot,
-                    isLoading = isLoading,
-                    errorMessage = errorMessage,
-                    output = output,
-                    scrollState = overviewScrollState,
-                    scrollModifier = pageScrollModifier,
-                    onRetry = ::reload,
-                    onOpenLogs = {
-                        page = Page.Diagnostics
-                        loadLogs()
-                    },
-                    onAction = ::performAction,
-                )
-                Page.Modules -> ModulesPage(
-                    snapshot = snapshot,
-                    selectedProfile = selectedProfile,
-                    isBusy = isBusy,
-                    listState = modulesListState,
-                    scrollModifier = pageScrollModifier,
-                    backdrop = backdrop,
-                    onProfileChange = { selectedProfile = it },
-                    onAction = ::performAction,
-                    onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
-                )
-                Page.Repository -> RepositoryPage(
-                    snapshot = snapshot,
-                    selectedProfile = selectedProfile,
-                    isBusy = isBusy,
-                    listState = repositoryListState,
-                    scrollModifier = pageScrollModifier,
-                    onApply = { profile -> performAction("apply", listOf(profile), true) },
-                    onRefresh = ::reload,
-                )
-                Page.Diagnostics -> DiagnosticsPage(
-                    output = output,
-                    errorMessage = errorMessage,
-                    isBusy = isBusy,
-                    listState = diagnosticsListState,
-                    scrollModifier = pageScrollModifier,
-                    onAction = ::performAction,
-                    onLogs = ::loadLogs,
-                )
-                Page.Settings -> SettingsPage(
-                    snapshot = snapshot,
-                    listState = settingsListState,
-                    scrollModifier = pageScrollModifier,
-                    backdrop = backdrop,
-                    onToggle = { key, value -> saveSetting(key, value.toString()) },
-                    onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
-                    onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
-                    onRollback = { performAction("rollback") },
-                    errorMessage = errorMessage,
-                )
-            }
-            if (isBusy) {
-                Text(
-                    text = "正在执行…",
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                    color = Color.Gray,
-                )
-            }
         }
     }
 }
@@ -514,7 +517,8 @@ private fun OverviewPage(
             .fillMaxSize()
             .then(scrollModifier)
             .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when {
@@ -588,27 +592,24 @@ private fun OverviewPage(
                                 .size(116.dp),
                         ) {
                             val unit = size.minDimension / 100f
-                            val checkColor = statusColor.copy(alpha = 0.55f)
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val iconColor = statusColor.copy(alpha = 0.55f)
                             drawCircle(
-                                color = checkColor,
+                                color = iconColor,
                                 radius = 42f * unit,
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                style = Stroke(width = 7f * unit),
+                                center = center,
                             )
-                            val checkPath = Path().apply {
-                                moveTo(27f * unit, 51f * unit)
-                                lineTo(43f * unit, 66f * unit)
-                                lineTo(74f * unit, 34f * unit)
+                            val cutout = Path().apply {
+                                moveTo(38.7f * unit, 67.9f * unit)
+                                lineTo(23.8f * unit, 52.9f * unit)
+                                lineTo(29.6f * unit, 47.0f * unit)
+                                lineTo(41.7f * unit, 59.0f * unit)
+                                lineTo(70.3f * unit, 30.4f * unit)
+                                lineTo(76.2f * unit, 36.3f * unit)
+                                lineTo(44.6f * unit, 67.9f * unit)
+                                close()
                             }
-                            drawPath(
-                                path = checkPath,
-                                color = checkColor,
-                                style = Stroke(
-                                    width = 8f * unit,
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round,
-                                ),
-                            )
+                            drawPath(path = cutout, color = statusFill)
                         }
                     }
                 }
@@ -746,7 +747,7 @@ private fun ModulesPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("基础配置") }
@@ -885,7 +886,7 @@ private fun DiagnosticsPage(
     )
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(scrollModifier),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -941,7 +942,7 @@ private fun SettingsPage(
     val backupItems = listOf("3", "5", "10")
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(scrollModifier),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
