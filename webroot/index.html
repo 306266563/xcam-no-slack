@@ -188,21 +188,21 @@
     --gl-x:50%; --gl-y:0%;
     /* 底更薄：默认档是半透明实底（看不清背后），玻璃档放行 90% 背景再靠 blur 重糊回去，
        两者在视觉上必须一眼分得出来，不然「开了跟没开一样」。 */
-    background:linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
-    backdrop-filter:blur(30px) saturate(260%) brightness(1.18) contrast(1.06);
-    -webkit-backdrop-filter:blur(30px) saturate(260%) brightness(1.18) contrast(1.06);
+    background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    backdrop-filter:blur(42px) saturate(320%) brightness(1.22) contrast(1.08);
+    -webkit-backdrop-filter:blur(42px) saturate(320%) brightness(1.22) contrast(1.08);
     border-color:transparent;
     box-shadow:
       0 10px 36px rgba(0,0,0,.22),
       0 1px 1px rgba(0,0,0,.10),
       inset 0 0 0 1px rgba(255,255,255,.16),
-      inset 0 2px 1px rgba(255,255,255,.50),
+      inset 0 2px 1px rgba(255,255,255,.62),
       inset 0 -2px 1px rgba(170,210,255,.30),
       inset 2px 0 2px rgba(190,225,255,.10),
       inset -2px 0 2px rgba(150,200,255,.12);
   }
   html[data-glass="on"][data-theme="dark"] .tabbar{
-    background:linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.025));
+    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
     box-shadow:
       0 10px 36px rgba(0,0,0,.55),
       0 1px 1px rgba(0,0,0,.30),
@@ -226,17 +226,17 @@
   html[data-glass="on"] .tabbar::after{
     content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none; z-index:0;
     background:
-      radial-gradient(64px 28px at var(--gl-x) var(--gl-y), rgba(255,255,255,.52), rgba(255,255,255,0) 72%),
+      radial-gradient(76px 32px at var(--gl-x) var(--gl-y), rgba(255,255,255,.68), rgba(255,255,255,0) 72%),
       radial-gradient(92% 50% at 16% 0%, rgba(150,205,255,.20), transparent 72%),
       radial-gradient(92% 50% at 84% 100%, rgba(120,180,255,.16), transparent 72%),
       linear-gradient(115deg, rgba(255,255,255,.24) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.14) 100%);
-    mix-blend-mode:screen; opacity:.85;
+    mix-blend-mode:screen; opacity:.95;
     transition:--gl-x .12s linear, opacity .25s;
   }
   html[data-glass="on"] .tabbar .tab-ink{
     background:linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.10))!important;
-    backdrop-filter:blur(16px) saturate(240%) brightness(1.22);
-    -webkit-backdrop-filter:blur(16px) saturate(240%) brightness(1.22);
+    backdrop-filter:blur(22px) saturate(300%) brightness(1.26) contrast(1.05);
+    -webkit-backdrop-filter:blur(22px) saturate(300%) brightness(1.26) contrast(1.05);
     box-shadow:
       inset 0 0 0 1px rgba(255,255,255,.22),
       inset 0 1px 0 rgba(255,255,255,.55),
@@ -484,12 +484,12 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     <button class="btn" id="help" aria-expanded="false">使用方法</button>
     <div id="helppanel" class="steps-wrap" hidden>
       <ol class="steps">
-        <li><b>① 启用</b>：点「启用」＝ xcamctl enable（解开模块 disable 标记，不动相机文件）。</li>
-        <li><b>② 选档位 / 开关</b>：到配置页点一个档位（或打开需要的增强档开关）。改完会自动重新应用。</li>
-        <li><b>③ 生效</b>：标「立即生效」的马上生效；标「重启后生效」的重启手机一次。</li>
-        <li><b>④ 出问题再回滚</b>：点「停用并回滚」＝ xcamctl disable（撤销全部改动并停用模块）。平时不用点。</li>
+        <li><b>① 选档位 / 开关</b>：到配置页点一个档位（或打开需要的增强档开关），改完自动应用；模块若处于停用状态会先自动启用，不用手动点。</li>
+        <li><b>② 生效</b>：标「立即生效」的马上生效；标「重启后生效」的重启手机一次。</li>
+        <li><b>③ 出问题再回滚</b>：管理器左侧菜单或终端执行 xcamctl rollback 可撤销全部改动；不再使用可在管理器停用模块。</li>
+        <li><b>④ 恢复出厂</b>：卸载模块会自动还原备份，详见 README。</li>
       </ol>
-      <div class="note">WebUI 与管理器操作按钮读同一份 run/applied.conf，哪边改这里刷新就能看到。</div>
+      <div class="note">WebUI 与管理器操作按钮读同一份 run/applied.conf，哪边改这里刷新就能看到。液态玻璃默认关闭，可在设置页打开。</div>
     </div>
   </div>
 
@@ -694,7 +694,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
           return;
         }
         toast(want ? "已切到本机推荐" : "已回到默认档");
-        setTimeout(quietRefresh, 2500);
+        setTimeout(quietRefresh, 1200);
       }, 30000);
       });
     };
@@ -703,8 +703,11 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       ? "当前已是本机推荐档位：" + (state.best || "—")
       : "点开关套用推荐档位：" + (state.best || "—");
 
-    // 选项开关
-    var box = $("switches"); box.innerHTML = "";
+    // 选项开关：内容没变就不重建 DOM（切档/静默刷新时避免整块重绘造成的卡顿）
+    var box = $("switches");
+    var swSig = JSON.stringify(state.switches);
+    if (box._sig !== swSig) {
+    box._sig = swSig; box.innerHTML = "";
     state.switches.forEach(function(s){
       // 服务端还没确认前，按 pending 的乐观值显示（否则 render() 重建会把刚点的开关打回去）
       var pv = swPending[s.key];
@@ -728,9 +731,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       };
       row.appendChild(t); row.appendChild(b); box.appendChild(row);
     });
+    }
 
-    // 档位
-    var c = $("chips"); c.innerHTML = "";
+    // 档位：同样按签名避免重复重建
+    var c = $("chips");
+    var prSig = JSON.stringify(state.profiles) + "|" + (state.profile || "");
+    if (c._sig !== prSig) {
+    c._sig = prSig; c.innerHTML = "";
     state.profiles.forEach(function(p){
       var el = document.createElement("button");
       el.className = "chip"; el.type = "button";
@@ -743,6 +750,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       el.onclick = function(){ pick(p.name); };
       c.appendChild(el);
     });
+    }
   }
 
   function setBusy(on){
@@ -857,7 +865,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       if (err) { clearPendingSw(s.key); s.on = wasOn; b.setAttribute("aria-checked", wasOn ? "true" : "false"); toast(err.replace(/^@XERR\t/, ""), true); return; }
       toast((s.desc || s.key) + (want ? " 已开" : " 已关"));
       // 后台 apply 是异步的：先不刷新（避免把乐观状态打回旧值），2.5s 后再静默同步一次
-      setTimeout(quietRefresh, 2500);
+      setTimeout(quietRefresh, 1200);
     }, 30000);
     });
   }
@@ -872,7 +880,6 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     });
     $("tileProfile").textContent = name || "—";
     run("profile " + name, "已切到 " + name);
-    setTimeout(quietRefresh, 2500);
   }
 
   // 分页

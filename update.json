@@ -1,6 +1,6 @@
 {
   "version": "v1.5.3",
-  "versionCode": "11503",
+  "versionCode": 11503,
   "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.3/xcam_no_slack-v1.5.3.zip",
-  "changelog": "v1.5.3 测试版：WebUI 去启用/启动快照/液态玻璃去洋红/相机版本修正/执行桥提示缩短，action 精简并恢复门禁要求的档位与回滚提示。"
+  "changelog": "v1.5.3 修复与优化：\n- 从管理器进入 WebUI 变快，切档不再卡\n- 相机版本不再显示未知\n- 帮助更新为最新流程\n- 液态玻璃默认关闭，开启后高斯模糊/饱和度更高\n- WebUI 陈旧内容清理"
 }

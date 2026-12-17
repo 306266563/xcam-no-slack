@@ -2426,7 +2426,7 @@ xc_webui_state() {
 	if [ -f "$_camcache" ]; then
 		_cm="$(stat -c %Y "$_camcache" 2>/dev/null)"
 		_cn="$(date +%s 2>/dev/null)"
-		if [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; fi
+		if { [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; } && [ -f "$_camcache" ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; case "$_camv" in *"|未知|"*) _camv="" ;; esac; fi
 	fi
 	if [ -f "$_hc" ]; then
 		_hm="$(stat -c %Y "$_hc" 2>/dev/null)"
@@ -2446,7 +2446,10 @@ xc_webui_state() {
 		wait 2>/dev/null
 		if [ -z "$_camv" ] && [ -s "$_td/cam" ]; then
 			_camv="$(cat "$_td/cam" 2>/dev/null)"
-			[ -n "$_camv" ] && printf '%s' "$_camv" > "$_camcache" 2>/dev/null
+			# 版本名是「未知」的缓存不落盘：下进来再试一次，别让它卡 10 分钟
+			case "$_camv" in *'|未知|'*) : ;; *)
+				[ -n "$_camv" ] && printf '%s' "$_camv" > "$_camcache" 2>/dev/null ;;
+			esac
 		fi
 		if [ -z "$_hal" ] && [ -s "$_td/hal" ]; then
 			_hal="$(cat "$_td/hal" 2>/dev/null)"
@@ -2463,6 +2466,19 @@ xc_webui_state() {
 	# 版本串必须与包名不同：缓存里要是混进了 pkg 名，别把它当版本号打给用户看
 	_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
 	[ -n "$_cpk" ] && [ "$_cver" = "$_cpk" ] && _cver=""
+	# 缓存可能只有包名、或写着「未知」：现场重算一次，别把「未知」直接打给用户
+	case "$_cver" in ""|未知)
+		_fresh="$(xc_cam_pkg_version 2>/dev/null)"
+		if [ -n "$_fresh" ]; then
+			_camv="$_fresh"
+			printf '%s' "$_camv" > "$_camcache" 2>/dev/null
+			_cpk="$(printf '%s' "${_camv%%|*}")"
+			_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+			[ -n "$_cpk" ] && [ "$_cver" = "$_cpk" ] && _cver=""
+			case "$_cver" in 未知) _cver="" ;; esac
+		fi
+		;;
+	esac
 	xc_webui_kv "camver" "$_cver"
 	xc_webui_kv "hal" "$_hal"
 	xc_webui_kv "enabled" "$(xc_conf ENABLE true)"
