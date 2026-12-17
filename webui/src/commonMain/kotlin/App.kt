@@ -73,7 +73,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MODULE_DIR = "/data/adb/modules/xcam_no_slack"
-private const val WEBUI_VERSION = "v1.5.0"
+private const val WEBUI_VERSION = "v1.5.1"
 
 private enum class Page(val title: String) {
     Overview("概览"),
@@ -102,16 +102,19 @@ private external fun markComposeReady()
 
 @JsFun(
     """(command, onSuccess, onFailure) => {
-        const api = window.ksu || window.apatch || window.fpatch;
-        if (!api || typeof api.exec !== "function") {
-            onFailure("当前管理器未提供兼容的 Root Shell WebUI API");
+        const api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch]
+            .find(candidate => candidate && typeof candidate.exec === "function");
+        if (!api) {
+            onFailure("当前管理器未提供 Root Shell WebUI Bridge；模块操作仍可通过管理器操作入口或 xcamctl 执行");
             return;
         }
         let resolvedCommand = command;
         try {
             if (typeof api.moduleInfo === "function") {
-                const info = JSON.parse(api.moduleInfo());
-                if (info && typeof info.moduleDir === "string" && info.moduleDir.startsWith("/data/adb/")) {
+                const rawInfo = api.moduleInfo();
+                const info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+                if (info && typeof info.moduleDir === "string" &&
+                    info.moduleDir.startsWith("/") && info.moduleDir.split("/").indexOf("..") === -1) {
                     resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
                 }
             }
