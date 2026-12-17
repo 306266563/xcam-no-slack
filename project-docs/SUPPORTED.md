@@ -143,7 +143,8 @@ xcamctl check
 | 管理器 | 模块脚本 | WebUI |
 |---|---|---|
 | KernelSU | 支持模块安装与服务脚本 | `window.ksu.exec` Root Shell Bridge；Kotlin/WASM 主界面，HTML fallback |
-| APatch | 支持模块脚本 | 通过兼容的 `window.ksu.exec` Bridge；使用 APatch Insets 接口 |
+| SukiSU-Zako | 支持模块安装与服务脚本 | 源码提供 `window.ksu.exec(cmd, callback)` 与 `moduleInfo()`；管理器自身启用 edge-to-edge 并处理 WebView Insets |
+| APatch | 支持模块脚本 | 通过兼容的 `window.ksu.exec` Bridge；Insets 能力随版本变化 |
 | FPatch / FolkPatch | 需按具体版本确认 | 仅在 WebView 提供兼容 `ksu.exec` API 时可用 |
 | Magisk | 支持安装、服务和 CLI | 当前没有 Magisk 专属 WebUI Root Shell Bridge；通过操作按钮或 root CLI |
 
