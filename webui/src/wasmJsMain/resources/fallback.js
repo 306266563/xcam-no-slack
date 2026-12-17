@@ -3,9 +3,11 @@
 
     var root = document.getElementById("fallbackApp");
     var composeRoot = document.getElementById("composeApp");
-    var FALLBACK_VERSION = "v1.5.0";
+    var FALLBACK_VERSION = "v1.5.1";
     var FALLBACK_DIR = "/data/adb/modules/xcam_no_slack";
-    var api = window.ksu || window.apatch || window.fpatch || null;
+    var api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch].find(function (candidate) {
+        return candidate && typeof candidate.exec === "function";
+    }) || null;
     var state = null;
     var page = "overview";
     var output = "";
@@ -27,8 +29,10 @@
     function moduleDir() {
         if (api && typeof api.moduleInfo === "function") {
             try {
-                var info = JSON.parse(api.moduleInfo());
-                if (info && typeof info.moduleDir === "string" && info.moduleDir.indexOf("/data/adb/") === 0) {
+                var rawInfo = api.moduleInfo();
+                var info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+                if (info && typeof info.moduleDir === "string" && info.moduleDir.charAt(0) === "/" &&
+                    info.moduleDir.split("/").indexOf("..") === -1) {
                     return info.moduleDir;
                 }
             } catch (_) {}
