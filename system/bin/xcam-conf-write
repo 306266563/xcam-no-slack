@@ -100,23 +100,10 @@ acquire_directory_lock() {
 	return 1
 }
 
-# flock is preferred when present. The mkdir lock keeps the same write contract
-# on Android shells that do not include flock.
-if [ "${XC_CONF_FORCE_DIR_LOCK:-0}" != "1" ] && command -v flock >/dev/null 2>&1; then
-	umask 077
-	exec 9>"$lock_file" 2>/dev/null || true
-	if flock -x 9 2>/dev/null; then
-		lock_kind="flock"
-		locked=1
-	else
-		exec 9>&- 2>/dev/null || true
-	fi
-fi
-
-if [ "$locked" -eq 0 ]; then
-	umask 077
-	acquire_directory_lock || exit 1
-fi
+# Use one lock primitive in every execution context. Atomic mkdir works on
+# Android filesystems and does not depend on commands exposed through manager PATH.
+umask 077
+acquire_directory_lock || exit 1
 
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
@@ -127,16 +114,12 @@ cleanup() {
 	[ "$locked" -eq 1 ] || return 0
 	trace_write cleanup
 	rm -f "$tmp" 2>/dev/null
-	if [ "$lock_kind" = "directory" ]; then
-		_owner_pid=""
-		_owner_start=""
-		[ -r "$dir_lock/owner" ] && read -r _owner_pid _owner_start < "$dir_lock/owner" || true
-		if [ "$_owner_pid" = "$$" ]; then
-			rm -f "$dir_lock/owner" 2>/dev/null
-			rmdir "$dir_lock" 2>/dev/null || true
-		fi
-	else
-		exec 9>&-
+	_owner_pid=""
+	_owner_start=""
+	[ -r "$dir_lock/owner" ] && read -r _owner_pid _owner_start < "$dir_lock/owner" || true
+	if [ "$_owner_pid" = "$" ]; then
+		rm -f "$dir_lock/owner" 2>/dev/null
+		rmdir "$dir_lock" 2>/dev/null || true
 	fi
 	locked=0
 }
