@@ -820,7 +820,7 @@ private fun RepositoryPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SmallTitle("配置仓库") }
@@ -887,7 +887,7 @@ private fun DiagnosticsPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("诊断工具") }
@@ -943,7 +943,7 @@ private fun SettingsPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("运行") }
