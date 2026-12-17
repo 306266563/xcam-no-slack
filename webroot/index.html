@@ -568,7 +568,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   }
   function bridgeNote(){
     if (bridges.length) return "";
-    return "（没检测到执行桥：页面只显示状态。KernelSU / APatch 内置 WebUI 或带命令执行能力的壳能点。）";
+    return "（没检测到执行桥：页面只读显示状态，点按钮不会生效。）";
   }
 
   var $ = function(id){ return document.getElementById(id); };
