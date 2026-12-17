@@ -36,58 +36,39 @@ lock_kind=""
 locked=0
 wait_limit=30
 
-process_start_time() {
-	[ -r "/proc/$1/stat" ] || return 0
-	awk '{ sub(/^.*\) /, ""); print $20 }' "/proc/$1/stat" 2>/dev/null
-}
-
 acquire_directory_lock() {
 	_attempt=0
 	while [ "$_attempt" -lt "$wait_limit" ]; do
 		if mkdir "$dir_lock" 2>/dev/null; then
-			_start="$(process_start_time "$$")"
-			if ! printf '%s %s\n' "$$" "$_start" > "$dir_lock/owner" 2>/dev/null; then
+			if ! printf '%s\n' "$$" > "$dir_lock/owner" 2>/dev/null; then
 				rmdir "$dir_lock" 2>/dev/null || true
 				return 1
 			fi
-			lock_kind="directory"
 			locked=1
 			return 0
 		fi
 
 		_owner_pid=""
-		_owner_start=""
 		if [ -r "$dir_lock/owner" ]; then
-			read -r _owner_pid _owner_start < "$dir_lock/owner" || true
+			read -r _owner_pid < "$dir_lock/owner" || true
 		fi
 		case "$_owner_pid" in
 			''|*[!0-9]*) ;;
 			*)
-				_owner_live=1
-				kill -0 "$_owner_pid" 2>/dev/null || _owner_live=0
-				if [ "$_owner_live" -eq 1 ] && [ -n "$_owner_start" ]; then
-					_current_start="$(process_start_time "$_owner_pid")"
-					[ "$_current_start" = "$_owner_start" ] || _owner_live=0
-				fi
-				if [ "$_owner_live" -eq 0 ] && mkdir "${dir_lock}.reap" 2>/dev/null; then
-					_check_pid=""
-					_check_start=""
-					if [ -r "$dir_lock/owner" ]; then
-						read -r _check_pid _check_start < "$dir_lock/owner" || true
-					fi
-					if [ "$_check_pid" = "$_owner_pid" ] && [ "$_check_start" = "$_owner_start" ]; then
-						_check_live=1
-						kill -0 "$_check_pid" 2>/dev/null || _check_live=0
-						if [ "$_check_live" -eq 1 ] && [ -n "$_check_start" ]; then
-							_current_start="$(process_start_time "$_check_pid")"
-							[ "$_current_start" = "$_check_start" ] || _check_live=0
+				# A lock is stale only when its owner PID no longer exists.
+				# A live PID is never reclaimed based on timing heuristics.
+				if ! kill -0 "$_owner_pid" 2>/dev/null; then
+					if mkdir "${dir_lock}.reap" 2>/dev/null; then
+						_check_pid=""
+						if [ -r "$dir_lock/owner" ]; then
+							read -r _check_pid < "$dir_lock/owner" || true
 						fi
-						if [ "$_check_live" -eq 0 ]; then
+						if [ "$_check_pid" = "$_owner_pid" ] && ! kill -0 "$_check_pid" 2>/dev/null; then
 							rm -f "$dir_lock/owner" 2>/dev/null
 							rmdir "$dir_lock" 2>/dev/null || true
 						fi
+						rmdir "${dir_lock}.reap" 2>/dev/null || true
 					fi
-					rmdir "${dir_lock}.reap" 2>/dev/null || true
 				fi
 				;;
 		esac
@@ -96,13 +77,14 @@ acquire_directory_lock() {
 		sleep 1
 	done
 
-	printf '%s\n' "configuration lock timed out: $dir_lock (check for a stale owner file before removing it)" >&2
+	printf '%s\n' "configuration lock timed out: $dir_lock (check for a stale owner or reaper directory)" >&2
 	return 1
 }
 
-# Use one lock primitive in every execution context. Atomic mkdir works on
-# Android filesystems and does not depend on commands exposed through manager PATH.
+# One atomic directory lock is used by every root-shell environment.
 umask 077
+lock_kind=directory
+lock_file="$dir_lock"
 acquire_directory_lock || exit 1
 
 trace_write() {
