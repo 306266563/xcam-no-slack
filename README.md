@@ -23,7 +23,8 @@
 | 管理器 | 安装与开机服务 | 图形界面 |
 |---|---|---|
 | KernelSU | 支持 | 使用 `window.ksu.exec`；支持 Kotlin/WASM 与 HTML 降级界面 |
-| APatch | 支持 | 使用 APatch 提供的兼容 `ksu.exec` 接口；Insets 单独处理 |
+| SukiSU-Zako | 支持 | 源码提供 `window.ksu.exec(cmd, callback)` 与 JSON 字符串形式的 `moduleInfo()`；复用 KernelSU 兼容桥接 |
+| APatch | 支持 | 使用 APatch 提供的兼容 `ksu.exec` 接口；Insets 由管理器版本单独处理 |
 | FPatch / FolkPatch | 按版本验证 | 仅在 WebView 实际提供兼容 `exec` Bridge 时启用 |
 | Magisk | 支持安装、开机服务与 CLI | 没有模块内置的 Magisk WebUI Root Shell Bridge；使用模块操作入口或 root CLI |
 | 其他模块管理器 | 取决于模块格式与服务兼容性 | 提供兼容 Bridge 或注入 `window.xcamRootBridge` 时可使用完整界面；否则使用操作入口和 CLI |
