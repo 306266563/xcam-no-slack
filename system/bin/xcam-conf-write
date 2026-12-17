@@ -117,7 +117,7 @@ cleanup() {
 	_owner_pid=""
 	_owner_start=""
 	[ -r "$dir_lock/owner" ] && read -r _owner_pid _owner_start < "$dir_lock/owner" || true
-	if [ "$_owner_pid" = "$" ]; then
+	if [ "$_owner_pid" = "$$" ]; then
 		rm -f "$dir_lock/owner" 2>/dev/null
 		rmdir "$dir_lock" 2>/dev/null || true
 	fi
