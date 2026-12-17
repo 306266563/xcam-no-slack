@@ -82,7 +82,7 @@ grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使�
 
 # The Miuix large title is connected to the active scrollable through its documented nested-scroll contract.
 grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏连接列表滚动事件" || bad "Miuix nestedScroll 连接缺失"
-grep -Fq 'expandable = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏支持 LSPosed 式大标题折叠" || bad "顶栏大标题折叠未启用"
+grep -Fq 'expandable = page == Page.Overview' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览大标题折叠，二级页固定标题栏" || bad "页面顶栏配置缺失"
 grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
 
 # The Miuix glass surfaces share a page backdrop source.
@@ -106,11 +106,11 @@ grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasm
 # KernelSU/APatch edge-to-edge and non-Wasm fallback.
 grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "KernelSU Edge-to-Edge 入口存在" || bad "KernelSU Edge-to-Edge 调用缺失"
 grep -Fq 'enableInsets(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "APatch Insets 入口存在" || bad "APatch Insets 调用缺失"
-grep -Fq 'FALLBACK_VERSION = "v1.5.0"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
+grep -Fq 'FALLBACK_VERSION = "v1.5.1"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
 grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
 [ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
 grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
-grep -Fq 'WEBUI_VERSION = "v1.5.0"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
+grep -Fq 'WEBUI_VERSION = "v1.5.1"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
 awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
@@ -124,7 +124,7 @@ grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok
 grep -Fq 'val unit = size.minDimension / 100f' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'drawCircle(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式大尺寸圆环勾选标记" || bad "状态卡圆环勾选标记缺失"
 grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
 
-grep -Fq 'window.ksu || window.apatch || window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
+grep -Fq 'window.xcamRootBridge, window.ksu, window.apatch, window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
 grep -Fq 'resolvedCommand = command.split' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "动态读取管理器模块目录" || bad "模块目录动态解析缺失"
 grep -Fq '配置写入后校验不一致' "$SRC/system/bin/xcamctl" && ok "配置写入包含回读校验" || bad "配置回读校验缺失"
 grep -Fq '无法写入运行时配置' "$SRC/system/bin/xcamctl" && ok "配置写入失败提供原因" || bad "配置写入错误说明缺失"
@@ -135,7 +135,7 @@ for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui
 done
 grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"
 grep -Fq 'ComposeViewport' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "WebAssembly Compose 入口" || bad "ComposeViewport 入口缺失"
-grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch 原生 WebView 桥接" || bad "FPatch 桥接缺失"
+grep -Fq 'window.xcamRootBridge' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "通用 Root Shell WebView 桥接" || bad "Root Shell Bridge 缺失"
 if grep -R -q 'from "kernelsu"' "$SRC/webui" "$SRC/webroot" 2>/dev/null; then
 	bad "残留 KernelSU ES Module 导入"
 else
