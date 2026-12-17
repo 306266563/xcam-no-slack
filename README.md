@@ -8,6 +8,7 @@
 最新版在 [Releases](https://github.com/306266563/xcam-no-slack/releases/latest) 下载 `xcam_no_slack-vX.Y.Z.zip`，用 Magisk / KernelSU / APatch 直接刷入，重启后在管理器里看到模块即为成功。
 
 模块自带 `update.json`，管理器里点模块卡片的「检查更新」即可看到新版并一键下载安装。
+更新源是 GitHub raw（`module.prop` 的 `updateJson`），缓存以分钟计；如果刚发布就点检查还是旧版本，等一会再点，或直接去 Releases 下 zip。
 
 源码与更新日志：[仓库主页](https://github.com/306266563/xcam-no-slack) ｜ [CHANGELOG](project-docs/CHANGELOG.md)
 
