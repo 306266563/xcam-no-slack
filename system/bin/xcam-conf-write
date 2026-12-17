@@ -47,41 +47,15 @@ acquire_directory_lock() {
 			locked=1
 			return 0
 		fi
-
-		_owner_pid=""
-		if [ -r "$dir_lock/owner" ]; then
-			read -r _owner_pid < "$dir_lock/owner" || true
-		fi
-		case "$_owner_pid" in
-			''|*[!0-9]*) ;;
-			*)
-				# A lock is stale only when its owner PID no longer exists.
-				# A live PID is never reclaimed based on timing heuristics.
-				if ! kill -0 "$_owner_pid" 2>/dev/null; then
-					if mkdir "${dir_lock}.reap" 2>/dev/null; then
-						_check_pid=""
-						if [ -r "$dir_lock/owner" ]; then
-							read -r _check_pid < "$dir_lock/owner" || true
-						fi
-						if [ "$_check_pid" = "$_owner_pid" ] && ! kill -0 "$_check_pid" 2>/dev/null; then
-							rm -f "$dir_lock/owner" 2>/dev/null
-							rmdir "$dir_lock" 2>/dev/null || true
-						fi
-						rmdir "${dir_lock}.reap" 2>/dev/null || true
-					fi
-				fi
-				;;
-		esac
-
 		_attempt=$((_attempt + 1))
 		sleep 1
 	done
 
-	printf '%s\n' "configuration lock timed out: $dir_lock (check for a stale owner or reaper directory)" >&2
+	printf '%s\n' "configuration lock timed out: $dir_lock (inspect owner before removing a stale lock)" >&2
 	return 1
 }
 
-# One atomic directory lock is used by every root-shell environment.
+# Atomic mkdir is the single lock protocol for every root-shell environment.
 umask 077
 lock_kind=directory
 lock_file="$dir_lock"
