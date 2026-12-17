@@ -201,8 +201,8 @@
             '<div class="fallback-status-copy"><div class="fallback-status-title">' + (enabled ? "已启用" : "已停用") +
             '</div><div class="fallback-status-sub">' + escapeHtml(v) + '<br>当前档位 · ' + escapeHtml(p) +
             '</div></div><svg class="fallback-status-mark" viewBox="0 0 100 100" aria-hidden="true">' +
-            '<circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="7"/>' +
-            '<path d="M27 51 L43 66 L74 34" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<circle cx="50" cy="50" r="42" fill="currentColor"/>' +
+            '<path d="M38.7 67.9 23.8 52.9 29.6 47 41.7 59 70.3 30.4 76.2 36.3 44.6 67.9Z" fill="var(--fallback-status-fill)"/>' +
             '</svg></section>';
     }
 
