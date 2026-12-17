@@ -10,8 +10,7 @@
     <script>
         (function () {
             var api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch].find(function (candidate) {
-                return candidate && (typeof candidate.enableEdgeToEdge === "function" ||
-                    typeof candidate.enableInsets === "function");
+                return candidate && typeof candidate.exec === "function";
             });
             if (!api) return;
             try {
