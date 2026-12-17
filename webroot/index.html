@@ -197,7 +197,7 @@
       0 1px 1px rgba(0,0,0,.10),
       inset 0 0 0 1px rgba(255,255,255,.16),
       inset 0 2px 1px rgba(255,255,255,.62),
-      inset 0 -2px 1px rgba(170,210,255,.30),
+      inset 0 -1px 0 rgba(255,255,255,.10),
       inset 2px 0 2px rgba(190,225,255,.10),
       inset -2px 0 2px rgba(150,200,255,.12);
   }
@@ -208,7 +208,7 @@
       0 1px 1px rgba(0,0,0,.30),
       inset 0 0 0 1px rgba(255,255,255,.12),
       inset 0 2px 1px rgba(255,255,255,.28),
-      inset 0 -2px 1px rgba(130,180,255,.24),
+      inset 0 -1px 0 rgba(255,255,255,.06),
       inset 2px 0 2px rgba(150,195,255,.10),
       inset -2px 0 2px rgba(120,190,255,.12);
   }
@@ -240,7 +240,7 @@
     box-shadow:
       inset 0 0 0 1px rgba(255,255,255,.22),
       inset 0 1px 0 rgba(255,255,255,.55),
-      inset 0 -1px 0 rgba(170,205,255,.22),
+      inset 0 -1px 0 rgba(255,255,255,.10),
       0 2px 8px rgba(0,0,0,.14);
   }
   html[data-glass="on"][data-tabbar="docked"] .tabbar{
@@ -779,7 +779,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     })();
     var ok = bridgeExec("[ -x " + bin + " ] && sh " + bin + " webui " + args + " || xcamctl webui " + args, finish);
     if (!ok) { finish("\n@XERR\tno-bridge"); return; }
-    var limit = ms || (args === "state" ? 8000 : 45000);
+    var limit = ms || (args === "state" ? 12000 : 45000);
     timer = setTimeout(function(){ finish("\n@XERR\ttimeout"); }, limit);
   }
 
@@ -793,10 +793,16 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     try { return localStorage.getItem(SNAP_KEY) || ""; } catch (e) { return ""; }
   }
 
-  function refresh(){
+  function refresh(manual){
+    var btn = $("refresh");
+    if (manual && btn) { btn.disabled = true; btn.textContent = "刷新中…"; }
     callWithTimeout("state", function(out){
+      if (btn) { btn.disabled = false; btn.textContent = "刷新状态"; }
       if (out.indexOf("@XERR\ttimeout") >= 0) { render(); toast("读取状态超时，再点一次试试", true); return; }
+      var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
+      if (err) { toast(err.replace(/^@XERR\t/, ""), true); return; }
       state = parse(out); render(); saveSnap(out); document.documentElement.removeAttribute("data-boot");
+      if (manual) toast("状态已刷新");
     });
   }
 
@@ -1044,7 +1050,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   function applyGlass(on){
     html.setAttribute("data-glass", on ? "on" : "off");
     $("sw-glass").setAttribute("aria-checked", on ? "true" : "false");
-    try { localStorage.setItem("xcam.glass", on ? "1" : "0"); } catch (e) {}
+    try { localStorage.setItem("xcam.glass.v2", on ? "1" : "0"); } catch (e) {}
   }
   function applyCompact(on){
     html.setAttribute("data-compact", on ? "on" : "off");
@@ -1058,13 +1064,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   $("sw-float").onclick = function(){ applyFloat($("sw-float").getAttribute("aria-checked") !== "true"); };
   $("sw-glass").onclick = function(){ applyGlass($("sw-glass").getAttribute("aria-checked") !== "true"); };
   $("sw-compact").onclick = function(){ applyCompact($("sw-compact").getAttribute("aria-checked") !== "true"); };
-  $("refresh").onclick = function(){ refresh(); };
+  $("refresh").onclick = function(){ refresh(true); };
 
   var savedTheme = "auto", savedFloat = "1", savedGlass = "0", savedCompact = "0", savedTab = "home";
   try {
     savedTheme = localStorage.getItem("xcam.theme") || "auto";
     savedFloat = localStorage.getItem("xcam.float") || "1";
-    savedGlass = localStorage.getItem("xcam.glass") || "0";
+    savedGlass = localStorage.getItem("xcam.glass.v2") || "0";
     savedCompact = localStorage.getItem("xcam.compact") || "0";
     savedTab = localStorage.getItem("xcam.tab") || "home";
   } catch (e) {}
@@ -1084,7 +1090,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     btn.textContent = "正在生成诊断包…";
     $("diagnote").textContent = "正在收集状态与日志，通常需要几秒到十几秒，请稍等…";
     toast("正在生成诊断包…");
+    var _diagT0 = Date.now();
+    var _diagTick = setInterval(function(){
+      var sc = Math.floor((Date.now() - _diagT0) / 1000);
+      $("diagnote").textContent = "正在收集状态与日志…" + sc + "s（页面可继续操作，完成会提示）";
+    }, 1000);
     callWithTimeout("diag", function(out){
+      clearInterval(_diagTick);
       btn._busy = false; btn.disabled = false; btn.textContent = "生成诊断包";
       var ok = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XOK") === 0; })[0];
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
@@ -1125,6 +1137,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   var snap = loadSnap();
   if (snap) { state = parse(snap); render(); }
   document.documentElement.setAttribute("data-boot", "1");
+  if (!snap) { try { $("heroSub").textContent = "正在读取状态…"; } catch (e) {} }
   refresh();
 })();
 </script>

@@ -1120,11 +1120,11 @@ xc_cam_pkg_version() {
 		_vn=""; _vc=""
 		# 先 cut 再取第一个字段。不能先 tr -d ' '：会粘连成 `420010000minSdk=29`，版本号解析错。
 		if xc_has_cmd dumpsys; then
-			# 一次 dumpsys 同时取版本名与版本号，避免重复读取几十 KB 的 package 输出。
-			_pdump="$(dumpsys package "$_p" 2>/dev/null)"
-			_vn="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionName=' \
+			# 直接管道读 dumpsys：不要把整份输出（可达数 MB）放进变量再 printf，
+			# 否则外部 /system/bin/printf 单参数超 128KB 报 "Argument list too long"。
+			_vn="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-			_vc="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionCode=' \
+			_vc="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionCode=' \
 				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 		fi
 		# dumpsys 拿不到时再试 cmd package（新 ROM 上更快更稳）
@@ -1137,7 +1137,7 @@ xc_cam_pkg_version() {
 		# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
 		_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
 		_vc="$(printf '%s' "$_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-		if [ -z "$_vn" ] && ! xc_pkg_exists "$_p"; then
+		if [ -z "$_vn" ] && [ -z "$_vc" ] && ! xc_pkg_exists "$_p"; then
 			continue
 		fi
 		printf '%s|%s|%s' "$_p" "${_vn:-未知}" "${_vc:-未知}"
@@ -1148,9 +1148,8 @@ xc_cam_pkg_version() {
 		for _p in $(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -iE 'camera' | grep -vE 'google|gcam|opencamera|dslr|motioncam|footej|camera360|cameramind|cameratools|cameraextensions' | head -n 10); do
 			_vn=""; _vc=""
 			if xc_has_cmd dumpsys; then
-				_pdump="$(dumpsys package "$_p" 2>/dev/null)"
-				_vn="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionName=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-				_vc="$(printf '%s\n' "$_pdump" | grep -m1 -E 'versionCode=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
+				_vn="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
+				_vc="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionCode=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
 			fi
 			xc_pkg_exists "$_p" || continue
 			_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
@@ -1808,9 +1807,11 @@ xc_camera_list() {
 		cat "$_ccf" 2>/dev/null
 		return 0
 	fi
-	_dump="$(dumpsys media.camera 2>/dev/null)"
+	# 落临时文件：dumpsys media.camera 可达几百 KB，外部 printf 会 E2BIG
+	_tf="${MODDIR:-.}/run/.mcdump.$$"
+	dumpsys media.camera > "$_tf" 2>/dev/null
 	# 设备数为 0 时尝试唤醒后再取一次（provider 惰性启动）
-	if printf '%s' "$_dump" | grep -qE '^[[:space:]]*Number of camera devices:[[:space:]]*0[[:space:]]*$'; then
+	if grep -qE '^[[:space:]]*Number of camera devices:[[:space:]]*0[[:space:]]*$' "$_tf"; then
 		# 尝试拉起 provider：不同版本命令不同，逐个试，失败无害
 		if xc_has_cmd cmd; then
 			cmd media.camera 2>/dev/null >/dev/null
@@ -1819,9 +1820,9 @@ xc_camera_list() {
 			service check media.camera 2>/dev/null >/dev/null
 		fi
 		sleep 1 2>/dev/null
-		_dump="$(dumpsys media.camera 2>/dev/null)"
+		dumpsys media.camera > "$_tf" 2>/dev/null
 	fi
-	_out="$(printf '%s\n' "$_dump" | awk '
+	_out="$(cat "$_tf" | awk '
 		# dumpsys 给的是 float32 原始值（1.88999999），在解析层统一取两位小数，
 		# 下游（cams / night / 角色映射）不用各管一遍。
 		function r2(x) {
@@ -1937,7 +1938,8 @@ xc_camera_list() {
 			wantlvl = 0
 		}
 		END { flush() }
-	')"
+	' "$_tf")"
+	rm -f "$_tf" 2>/dev/null
 
 	# 拿到了 -> 更新缓存（只写模块自己的 run/，不碰系统）
 	if [ -n "$_out" ]; then
@@ -2306,17 +2308,15 @@ xc_camera2_caps() {
 	_lvl=""
 	# dumpsys media.camera 一次就够：下面三项都从这份输出里取。
 	# 三项共用这一份输出，避免重复跑 dumpsys（一次约 380 KB）。
-	_dump_c2=""
+	_tf2="${MODDIR:-.}/run/.mcdump2.$$"
 	if xc_has_cmd dumpsys; then
-		_dump_c2="$(dumpsys media.camera 2>/dev/null)"
+		dumpsys media.camera > "$_tf2" 2>/dev/null
 	fi
-	if [ -n "$_dump_c2" ]; then
-		_lvl="$(printf '%s\n' "$_dump_c2" \
-			| grep -m1 -E '(Hardware level|Info supported hardware level)[[:space:]]*:' \
+	if [ -s "$_tf2" ]; then
+		_lvl="$(grep -m1 -E '(Hardware level|Info supported hardware level)[[:space:]]*:' "$_tf2" \
 			| sed -e 's/.*:[[:space:]]*//' -e 's/[[:space:]]*$//')"
 		if [ -z "$_lvl" ]; then
-			_lvl="$(printf '%s\n' "$_dump_c2" \
-				| grep -A1 -m1 -E 'android\.info\.supportedHardwareLevel' \
+			_lvl="$(grep -A1 -m1 -E 'android\.info\.supportedHardwareLevel' "$_tf2" \
 				| tail -n 1 \
 				| sed -e 's/[][[:space:]]//g')"
 		fi
@@ -2340,9 +2340,8 @@ xc_camera2_caps() {
 	# 命中的是哪颗摄像头不确定（前摄通常不支持）、RAW10/RAW12 这类输出格式名也含 RAW、只看第一行。
 	# 键名行只写类型 byte[9]，真列表在下一行，要先定位键名行再取下一行。
 	_raw="unknown"
-	if [ -n "$_dump_c2" ]; then
-		_d="$(printf '%s\n' "$_dump_c2" \
-			| grep -A1 -m1 -E 'android\.request\.availableCapabilities' \
+	if [ -s "$_tf2" ]; then
+		_d="$(grep -A1 -m1 -E 'android\.request\.availableCapabilities' "$_tf2" \
 			| tail -n 1)"
 		# 只在能力列表这一段里找独立词 RAW（前后是非字母数字才算），
 		# 免得 RAW10 / RAW_SENSOR 这类格式名把结论带偏。
@@ -2359,17 +2358,16 @@ xc_camera2_caps() {
 	# 相机 ID 数：权威来源是 dumpsys 开头那句 `Number of camera devices: N`（与 xc_camera_count_logical 同源）。
 	# 不能改数 `Camera [0-9]+`：真机 dumpsys 里没有这种行，数出来永远是 unknown。
 	_n="unknown"
-	if [ -n "$_dump_c2" ]; then
-		_c="$(printf '%s\n' "$_dump_c2" \
-			| grep -m1 -E 'Number of camera devices:' \
+	if [ -s "$_tf2" ]; then
+		_c="$(grep -m1 -E 'Number of camera devices:' "$_tf2" \
 			| sed -e 's/.*:[[:space:]]*//' -e 's/[[:space:]]*$//')"
 		# 拿不到就退回按设备块计数（不同 ROM 的排版差异很大，两条路都留着）
 		if [ -z "$_c" ]; then
-			_c="$(printf '%s\n' "$_dump_c2" \
-				| grep -cE '^[[:space:]]*(Camera device [0-9]+|Device [0-9]+ maps to)' 2>/dev/null)"
+			_c="$(grep -cE '^[[:space:]]*(Camera device [0-9]+|Device [0-9]+ maps to)' "$_tf2" 2>/dev/null)"
 		fi
 		[ -n "$_c" ] && [ "$_c" -gt 0 ] 2>/dev/null && _n="$_c"
 	fi
+	rm -f "$_tf2" 2>/dev/null
 	printf ';ids=%s' "$_n"
 }
 
