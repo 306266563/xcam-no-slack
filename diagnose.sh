@@ -66,7 +66,7 @@ done
 echo ""
 
 echo "--- 3. 关键文件是否齐全 ---"
-for f in module.prop customize.sh service.sh uninstall.sh action.sh \
+for f in module.prop service.sh uninstall.sh action.sh \
          diagnose.sh system/bin/xcamctl system/bin/xcam-iso system/bin/xcam-night \
          system/bin/xcam-libs system/bin/xcam-fw system/bin/xcam-scan \
          system/bin/xcam-overlay system/bin/xcam_common.sh system/bin/xcam_apply.sh \
@@ -80,7 +80,7 @@ done
 echo ""
 
 echo "--- 4. 执行权限（装了但没反应时最常见的原因）---"
-for f in customize.sh service.sh uninstall.sh action.sh diagnose.sh \
+for f in service.sh uninstall.sh action.sh diagnose.sh \
          system/bin/xcamctl system/bin/xcam-iso system/bin/xcam-night \
          system/bin/xcam-libs system/bin/xcam-fw system/bin/xcam-scan \
          system/bin/xcam-overlay; do
