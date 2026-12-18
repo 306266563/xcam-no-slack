@@ -96,6 +96,9 @@ grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照�
 grep -Fq 'api.exec(resolvedCommand, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
 grep -Fq 'top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix Glass 官方组件库依赖" || bad "Miuix Glass 依赖缺失"
 grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "浮动 Dock 使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
+grep -Fq 'THIRD_PARTY_NOTICES.md third_party' "$SRC/build.sh" && ok "Linux ZIP 包含第三方许可" || bad "Linux ZIP 漏掉第三方许可"
+grep -Fq "'THIRD_PARTY_NOTICES.md'" "$SRC/build.ps1" && ok "Windows ZIP 包含第三方许可" || bad "Windows ZIP 漏掉第三方许可"
+[ -s "$SRC/THIRD_PARTY_NOTICES.md" ] && [ -s "$SRC/third_party/licenses/Apache-2.0.txt" ] && ok "Material 图标归属与 Apache 许可已保存" || bad "缺少第三方图标许可文件"
 grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
 grep -Fq 'GlassDropdownPreference(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "菜单选择使用 Miuix GlassDropdownPreference" || bad "GlassDropdownPreference 未接入"
 for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
