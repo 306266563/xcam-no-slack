@@ -1,6 +1,6 @@
 {
-  "version": "v1.5.5",
-  "versionCode": 11505,
-  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.5/xcam_no_slack-v1.5.5.zip",
-  "changelog": "v1.5.5 WebUI 优化：\n- 液态玻璃底栏改成 80% 透明 + 高斯模糊，和默认半透明底一眼能分开\n- 切页卡片动画只播一次，不再每次重播\n- 刷新后固定停在首页，不再恢复上次的标签页\n- 首屏先套主题/玻璃/底栏偏好，不闪默认样式\n- 状态不再计算 HAL 指纹，冷启动更快"
+  "versionCode": 11506,
+  "version": "v1.5.6",
+  "changelog": "v1.5.6 文档与 WebUI 小优化：\n- 首页设备卡片多显示「SoC 世代」\n- README 7.5 补上 tune 动作；命令参考新增 9.5「选档、夜景与观察工具」，补齐 resolve / night-tune / cams / sensor / morpho / diff / boot / apk-keys / pipeline / vignette / overlay / evidence\n- WebUI 自检扩到 38 项：逐字段校验 state 协议、hal 固定空串、enabled 取值、页面读取 state.soc",
+  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.5.6/xcam_no_slack-v1.5.6.zip"
 }

@@ -614,7 +614,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
 
     $("devkv").innerHTML =
       kv("机型", state.model) + kv("代号", state.device) +
-      kv("平台", state.platform) + kv("芯片", state.chip) +
+      kv("平台", state.platform) + kv("芯片", state.chip) + kv("SoC 世代", state.soc) +
       kv("Android", state.android) + kv("HyperOS/MIUI", state.miui);
     $("camkv").innerHTML =
       kv("相机包名", state.campkg) + kv("相机版本", state.camver || "未知") +

@@ -403,7 +403,7 @@ xcamctl status
 
 页面分三页，底部导航切换（选中项带滑动指示胶囊）：
 
-- **首页**：设备（机型、代号、平台、芯片、Android、HyperOS/MIUI）、相机（包名、版本、HAL 指纹）、当前状态。
+- **首页**：设备（机型、代号、平台、芯片、SoC 世代、Android、HyperOS/MIUI）、相机（包名、版本、HAL 指纹）、当前状态。
 - **配置**：「本机推荐」开关、风险等级分段（safe / file / lib）、15 个选项开关（每项标着「立即生效」或「重启后生效」）、档位列表（需 file / lib 的档位带标记）。
 - **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、液态玻璃、紧凑模式、生成诊断包、关于。外观偏好存在页面 localStorage，不进配置文件。
 
@@ -413,7 +413,7 @@ xcamctl status
 第一次进入页面会先画出上次读到的状态再后台刷新，慢设备上不会白屏干等。
 
 每次点击都落到 `xcamctl webui <动作>`：
-`state` / `toggle` / `profile` / `risk` / `recommend` / `diag` / `enable` / `disable`。
+`state` / `toggle` / `profile` / `recommend` / `tune` / `risk` / `diag` / `enable` / `disable`。
 动作名、档位名、开关名都在后端查白名单，页面传不进别的字符串。
 切换增强档类开关会自动重新 apply；日志、熔断这类开关直接生效。
 `toggle` 会按开关类型决定要不要 apply，不再一律写系统。
@@ -496,7 +496,29 @@ xcamctl set RISK_LEVEL safe     # 退回零风险
 没有曝光、增益、帧率、OIS 的 sysfs 节点，可写的高通节点只有错误恢复、时钟档位
 与 dump 开关，而曝光增益只走 V4L2 ioctl，shell 发不了。
 
-### 9.5 固件版本比对
+### 9.5 选档、夜景与观察工具
+
+| 命令 | 作用 |
+|---|---|
+| `xcamctl resolve` | 选档依据全展开：本机是什么、为什么选这个档位、不选其它档位的原因 |
+| `xcamctl night-tune probe` | 自动发现本机 morpho 低光配置并列出可调标签；只报告不改 |
+| `xcamctl night-tune apply [帧数] [降噪] [范围]` | 调整多帧/降噪，只抬高不降低；需 `RISK_LEVEL=file` |
+| `xcamctl night-tune revert` | 撤销 night-tune 的改动 |
+| `xcamctl cams` | 全摄像头参数：光圈、焦距、sensor 尺寸、像素、硬件等级 |
+| `xcamctl sensor list\|set <id> <型号>\|clear <id>` | 手工指定 sensor 型号（平台不暴露型号时用） |
+| `xcamctl morpho` | Morpho 低光配置真实参数（每个 camera/ISO 的帧数与降噪），只读 |
+| `xcamctl diff [时间戳]` | 对比模块改动前后的实际差异，只读 |
+| `xcamctl boot [次数]` | 相机冷启动耗时测量（默认 1 次，建议 3 次取中位数） |
+| `xcamctl apk-keys` | 相机 App 实证键名检查（与 `scan keys` 区分：这个查系统属性） |
+| `xcamctl pipeline [功能]` | 相机处理管线算法清单（多帧/降噪/夜景/解析力…），只读 |
+| `xcamctl vignette [check <图>]` | 镜头暗角自检：拍一张纯白图，比四角与中心的亮度 |
+| `xcamctl overlay [build\|list\|clear\|diff]` | 只读分区机型：生成配置叠加层（需重启生效） |
+| `xcamctl evidence [档位] [等级] ["依据"]` | 各档证据等级（实测/推断/未验证），只读 |
+
+这组命令都是只读或探测为主，不写系统分区。`night-tune apply` 是唯一会写配置的
+（且只在 `RISK_LEVEL=file` 下）；`overlay build` 生成叠加层后需重启才生效。
+
+### 9.6 固件版本比对
 
 厂商固件升级有时会把某个机型的拍照改差（案例见 [`FIRMWARE.md`](project-docs/FIRMWARE.md)）。
 `xcamctl fw` 不用降级整个系统，只回退相机配置：
@@ -512,7 +534,7 @@ xcamctl rollback                     # 不满意就撤
 只能同机型比对。工具会拒绝跨机型比对，因为 tuning 参数引用各自的 sensor 标定与
 OTP，跨机型搬参数必然偏色。
 
-### 9.6 固定参数对照测试
+### 9.7 固定参数对照测试
 
 ```sh
 xcam-iso start before      # 固定 ISO/快门拍一组

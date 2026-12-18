@@ -83,6 +83,30 @@ _bad_lines="$(printf '%s\n' "$_st" | grep -vE '^@XKV	' | grep -c .)"
 _n_sw="$(printf '%s\n' "$_st" | grep -c '^@XKV	switch	')"
 if [ "$_n_sw" -ge 8 ]; then ok "state 列出 $_n_sw 个开关"; else bad "state 开关数不足（$_n_sw）"; fi
 
+# 页面读的字段一个都不能少——少一个，前端就整块显示「—」而不报错
+for _f in version model platform chip device android miui soc campkg camver hal enabled risk profile best nm nr ns last; do
+	if printf '%s\n' "$_st" | grep -q "^@XKV	${_f}	"; then
+		ok "state 含字段 $_f"
+	else
+		bad "state 缺字段 $_f（页面会显示「—」）"
+	fi
+done
+# HAL 指纹固定空串：只是内部签名的输入，页面渲染成「—」
+if printf '%s\n' "$_st" | grep -q '^@XKV	hal	$'; then
+	ok 'state hal 固定为空串（不算指纹）'
+else
+	bad 'state hal 不为空串（页面会显示旧指纹）'
+fi
+# enabled 只能是 true/false，别的值前端当停用
+_ev="$(printf '%s\n' "$_st" | grep '^@XKV	enabled	' | cut -f3)"
+case "$_ev" in true|false) ok "state enabled 取值合法（$_ev）" ;; *) bad "state enabled 取值非法（$_ev）" ;; esac
+# 页面必须真的把 soc 画在设备卡片上
+if grep -q 'state.soc' "$_dir/webroot/index.html" 2>/dev/null; then
+	ok '页面设备卡片读取 state.soc'
+else
+	bad '页面没有读 state.soc'
+fi
+
 echo '== 三、白名单校验 =='
 
 # 页面不能改任何不在白名单里的键

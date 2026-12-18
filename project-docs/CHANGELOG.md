@@ -6,6 +6,16 @@
 
 ---
 
+## [1.5.6] - 2026-12-18
+
+### 优化
+- **设备卡片**：首页设备卡片多显示一项「SoC 世代」，平台代次一眼可见。
+- **帮助与文档**：README 7.5 网页动作列表补上 `tune`；命令参考新增 9.5「选档、夜景与观察工具」，
+  补齐 `resolve` / `night-tune` / `cams` / `sensor` / `morpho` / `diff` / `boot` / `apk-keys` /
+  `pipeline` / `vignette` / `overlay` / `evidence`。
+- **WebUI 自检**：`test-webui.sh` 从 16 项扩到 38 项，逐字段校验 state 协议（18 个字段）、
+  `hal` 固定空串、`enabled` 取值，并检查页面确实读取 `state.soc`。
+
 ## [1.5.5] - 2026-12-18
 
 ### 优化
