@@ -2,7 +2,7 @@
 
 ## v1.5.1
 
-- 状态图标改为实心 check-circle，形态贴近 LSPosed 首页成功状态；未直接引入 GPL 图标文件。
+- 状态图标改为实心 check-circle。已核对 LSPosed 的 `ic_round_check_circle_24.xml`，因其 GPL-3.0 与项目 MIT 许可不同，最终采用 Apache-2.0 的 Google Material `check_circle` 路径，并附第三方许可。
 - 底部导航栏改为页面内容之上的悬浮层，使用同一 Backdrop 捕获滚动内容；各列表增加底部滚动留白。
 - 设置页列表接入 nested-scroll，非概览页使用固定顶栏；HTML fallback 增加粘性毛玻璃标题栏。
 - 配置写入统一使用同目录 hard-link 原子锁，不依赖 `flock`；锁获取时绑定唯一 owner token，锁遗留时 fail-closed，并覆盖六进程并发写入测试。
