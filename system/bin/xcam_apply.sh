@@ -93,18 +93,26 @@ xc_apply_profile() {
 		# 行规范化必须做：一处 CRLF 会让整份档位静默失效 —— 带 \r 的行读成 "file\r"，
 		# 匹配不上任何分支，既报"未知指令"又全跳过，生效条目 0。这个组合症状在设备上极难定位。
 		_line="$(printf '%s' "$_line" | tr -d '\r\n')"
-		# 去掉尾随空白（含全角空格），避免手写档位时多敲一个空格就失效
+		# 去掉首尾空格和制表符；空白行、缩进注释不参与指令解析。
 		while :; do
 			case "$_line" in
 				*' '|*'	') _line="${_line%?}" ;;
 				*) break ;;
 			esac
 		done
+		while :; do
+			case "$_line" in
+				' '*) _line="${_line#?}" ;;
+				'	'*) _line="${_line#?}" ;;
+				*) break ;;
+			esac
+		done
 		case "$_line" in ''|'#'*) continue ;; esac
 		_kind="${_line%%|*}"
 		_rest="${_line#*|}"
-		# kind 再做一次归一，防御"竖线前后多了空格"这类手滑
+		# kind 再做一次归一，防御竖线附近的空白。
 		_kind="$(printf '%s' "$_kind" | tr -d '[:space:]')"
+		[ -n "$_kind" ] || continue
 		case "$_kind" in
 			prop)
 				_key="${_rest%%|*}"; _val="${_rest#*|}"
