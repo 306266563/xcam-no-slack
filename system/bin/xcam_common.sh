@@ -1097,11 +1097,18 @@ xc_device_code() {
 # 给人看的机型名：优先市场名（Redmi K60 Pro），退回型号。返回值已带品牌，
 # 调用方不要再拼，否则出 "Xiaomi Xiaomi 15"。
 xc_model_display() {
+	_dev="$(xc_device_code 2>/dev/null)"
+	# 设备代号来自产品配置；ROM 移植可能会伪装 marketname/model，已知代号优先使用注册表。
+	case "$_dev" in
+		umi) printf 'Xiaomi Mi 10'; return 0 ;;
+		cmi) printf 'Xiaomi Mi 10 Pro'; return 0 ;;
+	esac
+	_registered="$(xc_dev_lookup "$_dev" 2 2>/dev/null)"
+	if [ -n "$_registered" ]; then printf '%s' "$_registered"; return 0; fi
 	_brd="$(getprop ro.product.brand 2>/dev/null)"
 	_mkt="$(getprop ro.product.marketname 2>/dev/null)"
 	if [ -n "$_mkt" ]; then
-		# 极少数机型的 marketname 不带品牌（MIX 2S）才补。比较忽略大小写：
-		# K60 Ultra 的 marketname 是 "REDMI K60 Ultra"、brand 是 "Redmi"，逐字比会出重复品牌。
+		# 未登记设备再使用厂商 marketname，并避免重复品牌。
 		_lc_mkt="$(printf '%s' "$_mkt" | tr 'A-Z' 'a-z')"
 		_lc_brd="$(printf '%s' "$_brd" | tr 'A-Z' 'a-z')"
 		case "$_lc_mkt" in
