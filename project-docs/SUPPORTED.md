@@ -93,6 +93,8 @@ sensor 列为注册表提示值，不覆盖设备实时探测结果。未知值�
 
 当前注册表包含 63 个设备代号（45 条 Shell 记录）。Rust/Shell 注册表由 CI 测试校验代号与 SoC 映射一致性。
 
+UMI 采集记录（传感器模组、CamX 配置目录与本次诊断边界）见 [`project-docs/devices/umi.md`](./devices/umi.md)。该记录属于“已采集”，不是实机调参验证。
+
 ## 设备档案
 
 - `device-polaris`：MIX 2S 设备档。
