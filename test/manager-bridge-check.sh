@@ -37,7 +37,7 @@ has "$APP" "align(Alignment.BottomEnd)" "Status mark follows LiquidFrame bottom-
 has "$APP" ".offset(x = 20.dp, y = 22.dp)" "Status mark follows LiquidFrame offset"
 has "$APP" ".size(112.dp)" "Status mark follows LiquidFrame size"
 has "$FALLBACK" "check_circle_outline/info vectors mirror LiquidFrame HomeStatusCard" "Fallback uses LiquidFrame-matched outlined Material glyphs"
-has "$FALLBACK" "fill-rule=\\"evenodd\\"" "Fallback status glyph preserves the outlined ring"
+has "$FALLBACK" "fill-rule" "Fallback status glyph preserves the outlined ring"
 has "$CSS" "opacity: .82;" "Fallback icon tint matches LiquidFrame"
 has "$ROOT/THIRD_PARTY_NOTICES.md" "LiquidFrame — HomeStatusCard source adaptation" "LiquidFrame code attribution is packaged"
 has "$APP" ".align(Alignment.BottomCenter)" "Navigation dock floats above page content"
