@@ -63,6 +63,8 @@
 
 ## 当前调参边界
 
+日志中 `ENABLE_NIGHT_MULTIFRAME=false` 与 `persist.vendor.camera.overrideEnableMFNR=1` 同时出现。前者只关闭额外的 Morpho XML 夜景档；后者是基础档写入的 Qualcomm HAL 属性请求，应用会话参数可能覆盖它。属性读回为 1 不证明当前拍摄实际执行 MFNR。
+
 本次采集不能证明某个 CamX 参数会改善 UMI 的成像，也没有提供同场景 A/B 照片。现阶段不为 UMI 建立包含未经验证的专属 tuning 值的设备档。
 
 后续验证顺序：
