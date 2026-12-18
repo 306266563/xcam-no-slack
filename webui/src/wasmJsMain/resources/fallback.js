@@ -208,9 +208,10 @@
         return '<section class="fallback-card fallback-status ' + (enabled ? "" : "is-disabled") + '">' +
             '<div class="fallback-status-copy"><div class="fallback-status-title">' + (enabled ? "已启用" : "已停用") +
             '</div><div class="fallback-status-sub">' + escapeHtml(v) + '<br>当前档位 · ' + escapeHtml(p) +
-            '</div></div><svg class="fallback-status-mark" viewBox="0 0 100 100" aria-hidden="true">' +
-            '<circle cx="50" cy="50" r="41.667" fill="currentColor"/>' +
-            '<path d="M41.667 70.833 20.833 50 26.708 44.125 41.667 59.042 73.292 27.417 79.167 33.333Z" fill="var(--fallback-status-fill)"/>' +
+            '</div></div><svg class="fallback-status-mark" viewBox="0 0 24 24" aria-hidden="true">' +
+            (enabled
+                ? '<path d="M16.59 7.58L10 14.17l-3.59-3.58L5 12l5 5 8-8zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z" fill="currentColor" fill-rule="evenodd"/>'
+                : '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" fill="currentColor"/>') +
             '</svg></section>';
     }
 
