@@ -504,7 +504,7 @@ fun XCamApp() {
 
 private val features = listOf(
     Feature("ENABLE_FAST_CAMERA", "快速启动", "减少相机启动与拍摄链路的额外开销"),
-    Feature("ENABLE_NIGHT_MULTIFRAME", "夜景多帧", "调整夜景多帧合成与降噪参数"),
+    Feature("ENABLE_NIGHT_MULTIFRAME", "夜景多帧", "启用额外的 Morpho 夜景参数；不关闭基础档的 MFNR 属性请求"),
     Feature("ENABLE_PERF_THREAD", "线程调度", "调整相机处理线程的调度优先级"),
     Feature("ENABLE_PERF_CAMERA", "相机性能", "使用设备对应的相机性能档"),
     Feature("ENABLE_PERF_THERMAL", "拍照温控", "调整拍照场景的 CPU 降频点，可能增加发热"),
