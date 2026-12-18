@@ -127,7 +127,10 @@ for state in modulesListState repositoryListState diagnosticsListState settingsL
 	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
 done
 grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
-grep -Fq 'val unit = size.minDimension / 100f' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'drawCircle(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式大尺寸圆环勾选标记" || bad "状态卡圆环勾选标记缺失"
+grep -Fq 'Icons.Outlined.CheckCircle' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'Icons.Outlined.Info' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡使用 LiquidFrame 的 CheckCircle / Info 图标" || bad "LiquidFrame 状态图标接入缺失"
+grep -Fq 'material-icons-extended:1.7.3' "$SRC/webui/build.gradle.kts" && ok "Material Icons Extended 依赖已声明" || bad "缺少 Material Icons Extended 依赖"
+grep -Fq 'HomeStatusCard' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡实现注明 LiquidFrame 源码来源" || bad "缺少 LiquidFrame 源码归属说明"
+grep -Fq 'check_circle_outline/materialicons/24px.svg' "$SRC/THIRD_PARTY_NOTICES.md" && ok "outlined 图标来源与许可已记录" || bad "缺少 outlined 图标来源说明"
 grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
 
 grep -Fq 'window.xcamRootBridge, window.ksu, window.apatch, window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
