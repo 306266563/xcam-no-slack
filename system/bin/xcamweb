@@ -41,7 +41,7 @@ cmd_selftest() {
 
 	if [ -d "$MODDIR" ]; then kv self_moddir_exists "1"; else kv self_moddir_exists "0"; fi
 	_missing=""
-	for _f in module.prop customize.sh service.sh \
+	for _f in module.prop service.sh \
 	          system/bin/xcamctl system/bin/xcamweb system/bin/xcam_common.sh \
 	          system/bin/xcam_apply.sh config/xcam.conf; do
 		[ -e "$MODDIR/$_f" ] || _missing="$_missing $_f"
@@ -57,7 +57,7 @@ cmd_selftest() {
 	_x_ok=1
 	_x_bad=""
 	for _f in system/bin/xcamctl system/bin/xcamweb system/bin/xcam-scan \
-	          system/bin/xcam-overlay service.sh customize.sh; do
+	          system/bin/xcam-overlay service.sh; do
 		_p="$MODDIR/$_f"
 		[ -e "$_p" ] || continue
 		if [ ! -x "$_p" ]; then _x_ok=0; _x_bad="$_x_bad $_f"; fi
@@ -176,8 +176,8 @@ cmd_logs() {
 		          ro.build.version.sdk ro.miui.ui.version.name; do
 			printf '%-34s = %s\n' "$_k" "$(getprop "$_k" 2>/dev/null)"
 		done
-		printf '\n本模块识别: 代号=%s 平台=%s 世代=%s 厂商=%s\n' \
-			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
+		printf '\n本模块识别: 代号=%s 平台=%s 芯片型号=%s 相机档位族=%s 厂商策略=%s\n' \
+			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_label)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
 	} > "$_tmp/02-device.txt" 2>&1
 
 	{
