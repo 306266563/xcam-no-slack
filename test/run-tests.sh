@@ -508,6 +508,9 @@ else
 #!/bin/sh
 case "$1" in
 	ro.product.brand) printf 'Xiaomi\n' ;;
+	ro.product.device) printf 'umi\n' ;;
+	ro.product.marketname) printf 'Xiaomi 17 Pro Max\n' ;;
+	ro.product.model) printf '2509FPN0BC\n' ;;
 	ro.board.platform) printf 'sm8550\n' ;;
 	*) printf '\n' ;;
 esac
@@ -517,6 +520,8 @@ EOF
 	[ "$(xc_oem)" = "xiaomi" ] && ok "厂商探测: xiaomi" || bad "厂商探测失败: $(xc_oem)"
 	[ "$(xc_platform)" = "qcom" ] && ok "平台探测: qcom" || bad "平台探测失败: $(xc_platform)"
 	[ "$(xc_soc_series)" = "qcom-8gen2" ] && ok "SoC 世代映射: qcom-8gen2" || bad "SoC 映射失败: $(xc_soc_series)"
+[ "$(xc_soc_label)" = "Snapdragon 865" ] && ok "umi 芯片型号优先按设备代号识别为 Snapdragon 865" || bad "umi 芯片型号显示错误: $(xc_soc_label)"
+[ "$(xc_model_display)" = "Xiaomi Mi 10" ] && ok "umi 机型名称覆盖 ROM 伪装的 marketname" || bad "umi 机型名称错误: $(xc_model_display)"
 fi
 
 # ---------------------------------------------------------------------------
