@@ -27,17 +27,15 @@
     }
 
     function moduleDir() {
-        if (api && typeof api.moduleInfo === "function") {
-            try {
-                var rawInfo = api.moduleInfo();
-                var info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
-                if (info && typeof info.moduleDir === "string" && info.moduleDir.charAt(0) === "/" &&
-                    info.moduleDir.split("/").indexOf("..") === -1) {
-                    return info.moduleDir;
-                }
-            } catch (_) {}
+        if (!api || typeof api.moduleInfo !== "function") return FALLBACK_DIR;
+        var rawInfo = api.moduleInfo();
+        var info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+        if (!info || info.moduleDir == null) return FALLBACK_DIR;
+        if (typeof info.moduleDir !== "string" ||
+            !/^[/]data[/]adb[/]modules[/][A-Za-z0-9._-]+$/.test(info.moduleDir)) {
+            throw new Error("管理器返回了不安全或不受支持的模块目录");
         }
-        return FALLBACK_DIR;
+        return info.moduleDir;
     }
 
     function showError(message) {
@@ -51,7 +49,13 @@
             callback(new Error("当前管理器没有提供兼容的 Root Shell WebUI API"), null);
             return;
         }
-        var dir = moduleDir();
+        var dir;
+        try {
+            dir = moduleDir();
+        } catch (error) {
+            callback(error, null);
+            return;
+        }
         var executable = dir + "/system/bin/xcamweb";
         var command = "MODDIR=" + quote(dir) + " sh " + quote(executable) + " ui";
         args.forEach(function (arg) { command += " " + quote(arg); });
@@ -64,7 +68,7 @@
             completed = true;
             delete window[callbackName];
             callback(new Error("管理器 Root Shell 请求超时"), null);
-        }, 18000);
+        }, 35000);
         window[callbackName] = function (code, stdout, stderr) {
             if (completed) return;
             completed = true;
