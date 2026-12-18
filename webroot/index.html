@@ -55,7 +55,6 @@
     background:var(--card); border:1px solid var(--line);
     border-radius:var(--radius); padding:14px 16px; margin:12px 0;
     box-shadow:var(--shadow);
-    animation:rise .36s var(--ease) both;
   }
   @keyframes rise{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
   .card h2{font-size:13px;font-weight:600;letter-spacing:.3px;color:var(--sub);margin:0 0 10px}
@@ -129,11 +128,11 @@
   /* 分页 */
   .page{display:none}
   .page.on{display:block}
-  .page.on .card{animation:rise .34s var(--ease) both}
-  .page.on .card:nth-child(2){animation-delay:.03s}
-  .page.on .card:nth-child(3){animation-delay:.06s}
-  .page.on .card:nth-child(4){animation-delay:.09s}
-  .page.on .card:nth-child(5){animation-delay:.12s}
+  .page.on .card:not(.seen){animation:rise .22s var(--ease) both}
+  .page.on .card:nth-child(2){animation-delay:.02s}
+  .page.on .card:nth-child(3){animation-delay:.04s}
+  .page.on .card:nth-child(4){animation-delay:.06s}
+  .page.on .card:nth-child(5){animation-delay:.08s}
   .tiles b{transition:color .25s var(--ease)}
   .hero-t strong{transition:opacity .3s var(--ease)}
 
@@ -147,8 +146,6 @@
     background:var(--bar-bg); border:1px solid var(--line);
     border-radius:999px; z-index:7;
     box-shadow:0 4px 20px rgba(0,0,0,.12);
-    backdrop-filter:blur(20px) saturate(180%);
-    -webkit-backdrop-filter:blur(20px) saturate(180%);
     transition:background .3s var(--ease), box-shadow .3s var(--ease), border-radius .3s var(--ease),
                transform .3s var(--ease), width .3s var(--ease), bottom .3s var(--ease);
   }
@@ -173,7 +170,7 @@
     backdrop-filter:none; -webkit-backdrop-filter:none;
     background:var(--card); box-shadow:0 -8px 26px rgba(0,0,0,.16);
   }
-  /* 液态玻璃：只改 tabbar 本身（悬浮胶囊），浅色/深色按 data-theme 分 */
+  /* 液态玻璃：只改 tabbar 本身（悬浮胶囊），浅色/深色按 data-theme 分；底栏 80% 透明（alpha .2）+ 高斯模糊 */
   html[data-glass="on"] .tabbar::before{
     content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
     background:
@@ -186,11 +183,10 @@
      实机 Chromium WebView 不支持 url() 加在 backdrop-filter 里，所以折射用“边缘色带 + 高光层”模拟。 */
   html[data-glass="on"] .tabbar{
     --gl-x:50%; --gl-y:0%;
-    /* 底更薄：默认档是半透明实底（看不清背后），玻璃档放行 90% 背景再靠 blur 重糊回去，
-       两者在视觉上必须一眼分得出来，不然「开了跟没开一样」。 */
-    background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
-    backdrop-filter:blur(42px) saturate(320%) brightness(1.22) contrast(1.08);
-    -webkit-backdrop-filter:blur(42px) saturate(320%) brightness(1.22) contrast(1.08);
+    /* 底栏放行 80%（rgba alpha .2），靠高强度高斯模糊把背后糊成一片，边缘留镜面高光。 */
+    background:rgba(255,255,255,.2);
+    backdrop-filter:blur(30px) saturate(190%);
+    -webkit-backdrop-filter:blur(30px) saturate(190%);
     border-color:transparent;
     box-shadow:
       0 10px 36px rgba(0,0,0,.22),
@@ -202,7 +198,9 @@
       inset -2px 0 2px rgba(150,200,255,.12);
   }
   html[data-glass="on"][data-theme="dark"] .tabbar{
-    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
+    background:rgba(255,255,255,.2);
+    backdrop-filter:blur(30px) saturate(170%);
+    -webkit-backdrop-filter:blur(30px) saturate(170%);
     box-shadow:
       0 10px 36px rgba(0,0,0,.55),
       0 1px 1px rgba(0,0,0,.30),
@@ -522,6 +520,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
 (function(){
   "use strict";
   var html = document.documentElement;
+  try {
+    var _t = localStorage.getItem("xcam.theme") || "auto";
+    html.setAttribute("data-theme", _t);
+    html.setAttribute("data-glass", localStorage.getItem("xcam.glass.v2") === "1" ? "on" : "off");
+    html.setAttribute("data-tabbar", localStorage.getItem("xcam.float") === "0" ? "docked" : "float");
+    html.setAttribute("data-compact", localStorage.getItem("xcam.compact") === "1" ? "on" : "off");
+  } catch (e) {}
   var bridges = [];
 
   function bridgeExec(cmd, cb){
@@ -613,7 +618,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       kv("Android", state.android) + kv("HyperOS/MIUI", state.miui);
     $("camkv").innerHTML =
       kv("相机包名", state.campkg) + kv("相机版本", state.camver || "未知") +
-      kv("HAL 指纹", state.hal);
+      kv("HAL 指纹", state.hal || "—");
     $("statekv").innerHTML =
       kv("版本", state.version) + kv("档位", state.profile) +
       kv("风险", state.risk) + kv("运行", state.enabled === "true" ? "已启用" : "已停用");
@@ -779,7 +784,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     })();
     var ok = bridgeExec("[ -x " + bin + " ] && sh " + bin + " webui " + args + " || xcamctl webui " + args, finish);
     if (!ok) { finish("\n@XERR\tno-bridge"); return; }
-    var limit = ms || (args === "state" ? 12000 : 45000);
+    var limit = ms || (args === "state" ? 20000 : 45000);
     timer = setTimeout(function(){ finish("\n@XERR\ttimeout"); }, limit);
   }
 
@@ -906,8 +911,9 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     Array.prototype.forEach.call($("tabbar").querySelectorAll("button"), function(b){
       b.setAttribute("aria-selected", b.getAttribute("data-tab") === name ? "true" : "false");
     });
+    var pg = document.getElementById("page-" + name);
+    if (pg) Array.prototype.forEach.call(pg.querySelectorAll(".card"), function(c){ c.classList.add("seen"); });
     moveTabInk();
-    try { localStorage.setItem("xcam.tab", name); } catch (e) {}
   }
   (function(){
     var bar = $("tabbar"), ink = bar.querySelector(".tab-ink");
@@ -1066,13 +1072,12 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   $("sw-compact").onclick = function(){ applyCompact($("sw-compact").getAttribute("aria-checked") !== "true"); };
   $("refresh").onclick = function(){ refresh(true); };
 
-  var savedTheme = "auto", savedFloat = "1", savedGlass = "0", savedCompact = "0", savedTab = "home";
+  var savedTheme = "auto", savedFloat = "1", savedGlass = "0", savedCompact = "0";
   try {
     savedTheme = localStorage.getItem("xcam.theme") || "auto";
     savedFloat = localStorage.getItem("xcam.float") || "1";
     savedGlass = localStorage.getItem("xcam.glass.v2") || "0";
     savedCompact = localStorage.getItem("xcam.compact") || "0";
-    savedTab = localStorage.getItem("xcam.tab") || "home";
   } catch (e) {}
   applyTheme(savedTheme);
   applyFloat(savedFloat !== "0");
@@ -1133,7 +1138,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     $("help").setAttribute("aria-expanded", open ? "true" : "false");
   };
 
-  showTab(savedTab);
+  showTab("home");
   var snap = loadSnap();
   if (snap) { state = parse(snap); render(); }
   document.documentElement.setAttribute("data-boot", "1");

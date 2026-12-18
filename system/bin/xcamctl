@@ -2418,42 +2418,25 @@ xc_webui_state() {
 	xc_webui_kv "miui" "$_osv"
 	xc_webui_kv "soc" "$(xc_soc_series 2>/dev/null)"
 	# 相机包信息缓存 10 分钟：dumpsys 在部分机型上要几百毫秒到秒级，每次刷 state 都跑会把页面拖慢。
-	# 相机包版本（dumpsys）与 HAL 指纹（sha256）互不依赖，缓存都失效时并发跑，冷启动少等一半。
+	# HAL 指纹已不在页面上显示，state 不再计算它。
 	_camcache="$MODDIR/run/.camcache"
-	_hc="$MODDIR/run/.halcache"
 	_camv=""
-	_hal=""
 	if [ -f "$_camcache" ]; then
 		_cm="$(stat -c %Y "$_camcache" 2>/dev/null)"
 		_cn="$(date +%s 2>/dev/null)"
 		if { [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; } && [ -f "$_camcache" ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; case "$_camv" in *"|未知|"*) _camv="" ;; esac; fi
 	fi
-	if [ -f "$_hc" ]; then
-		_hm="$(stat -c %Y "$_hc" 2>/dev/null)"
-		_hn="$(date +%s 2>/dev/null)"
-		if [ -z "$_hm" ] || [ $((_hn - _hm)) -lt 600 ]; then _hal="$(cat "$_hc" 2>/dev/null)"; fi
-	fi
-	if [ -z "$_camv" ] || [ -z "$_hal" ]; then
-		_ws_pre=".wstmp."
-		_td="$MODDIR/run/$_ws_pre$(printf '%s' "$$")"
+	if [ -z "$_camv" ]; then
+		_td="$MODDIR/run/.wstmp.$$"
 		mkdir -p "$_td" 2>/dev/null
-		if [ -z "$_camv" ]; then
-			( xc_cam_pkg_version 2>/dev/null > "$_td/cam" ) </dev/null >/dev/null 2>&1 &
-		fi
-		if [ -z "$_hal" ]; then
-			( xc_cam_hal_sig 2>/dev/null > "$_td/hal" ) </dev/null >/dev/null 2>&1 &
-		fi
+		( xc_cam_pkg_version 2>/dev/null > "$_td/cam" ) </dev/null >/dev/null 2>&1 &
 		wait 2>/dev/null
-		if [ -z "$_camv" ] && [ -s "$_td/cam" ]; then
+		if [ -s "$_td/cam" ]; then
 			_camv="$(cat "$_td/cam" 2>/dev/null)"
 			# 版本名是「未知」的缓存不落盘：下进来再试一次，别让它卡 10 分钟
 			case "$_camv" in *'|未知|'*) : ;; *)
 				[ -n "$_camv" ] && printf '%s' "$_camv" > "$_camcache" 2>/dev/null ;;
 			esac
-		fi
-		if [ -z "$_hal" ] && [ -s "$_td/hal" ]; then
-			_hal="$(cat "$_td/hal" 2>/dev/null)"
-			[ -n "$_hal" ] && printf '%s' "$_hal" > "$_hc" 2>/dev/null
 		fi
 		rm -rf "$_td" 2>/dev/null
 	fi
@@ -2480,7 +2463,8 @@ xc_webui_state() {
 		;;
 	esac
 	xc_webui_kv "camver" "$_cver"
-	xc_webui_kv "hal" "$_hal"
+	# 页面上不再显示 HAL 指纹（只给内部设备签名用），输出保持空串，页面渲染成横杠
+	xc_webui_kv "hal" ""
 	xc_webui_kv "enabled" "$(xc_conf ENABLE true)"
 	xc_webui_kv "risk" "$(xc_conf RISK_LEVEL safe)"
 	# 当前档位：run/state 里写的是上次 apply 的那个，可能为空（还没应用过）
