@@ -23,7 +23,7 @@ sh "$ROOT/build-webui.sh"
 rm -rf "$STAGE"
 mkdir -p "$STAGE" "$DIST"
 
-for item in module.prop customize.sh action.sh uninstall.sh service.sh diagnose.sh config profiles system webroot; do
+for item in module.prop customize.sh action.sh uninstall.sh service.sh diagnose.sh config profiles system webroot THIRD_PARTY_NOTICES.md third_party; do
 	[ -e "$item" ] || { echo "  跳过（不存在）: $item"; continue; }
 	mkdir -p "$STAGE/$(dirname "$item")"
 	cp -a "$item" "$STAGE/$item"
