@@ -8,6 +8,10 @@
 - 配置写入统一使用同目录 hard-link 原子锁，不依赖 `flock`；锁获取时绑定唯一 owner token，锁遗留时 fail-closed，并覆盖六进程并发写入测试。
 - 新增 `window.xcamRootBridge` 管理器适配入口；未提供兼容 root bridge 的管理器继续使用操作入口和 CLI。
 - WebUI 的 SoC 标签显示实际芯片型号；共享的 SM8250 tuning family 保持不变。
+- 已登记设备优先使用设备代号/注册表机型名，避免移植 ROM 的 marketname 覆盖真实硬件；UMI 显示为 Xiaomi Mi 10 / Snapdragon 865。
+- 运行时自检不再要求安装后被管理器移除的 `customize.sh`；profile 解析器跳过空格/制表符行与缩进注释。
+- 保存 UMI 相机 HAL 与传感器采集记录；明确区分属性写入、HAL 读取和实拍效果验证。
+- 修正 `safe-runtime` 文案，不再将 MFNR/PDAF/depth-focus 属性描述为无成像影响的零风险优化。
 
 ## v1.5.0
 
