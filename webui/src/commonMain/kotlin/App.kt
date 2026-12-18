@@ -121,7 +121,7 @@ private external fun markComposeReady()
             }
             if (info && info.moduleDir != null) {
                 if (typeof info.moduleDir !== "string" ||
-                    !/^\\/data\\/adb\\/modules\\/[A-Za-z0-9._-]+$/.test(info.moduleDir)) {
+                    !/^[/]data[/]adb[/]modules[/][A-Za-z0-9._-]+$/.test(info.moduleDir)) {
                     onFailure("管理器返回了不安全或不受支持的模块目录");
                     return;
                 }
