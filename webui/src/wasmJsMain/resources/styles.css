@@ -126,12 +126,11 @@ body {
 
 .fallback-status-mark {
     position: absolute;
-    right: -22px;
-    top: 50%;
-    width: 118px;
-    height: 118px;
-    transform: translateY(-50%);
-    opacity: .55;
+    right: -20px;
+    bottom: -22px;
+    width: 112px;
+    height: 112px;
+    opacity: .82;
 }
 
 .fallback-warning {
