@@ -599,17 +599,16 @@ private fun OverviewPage(
                             val iconColor = statusColor.copy(alpha = 0.55f)
                             drawCircle(
                                 color = iconColor,
-                                radius = 42f * unit,
+                                radius = 41.667f * unit,
                                 center = center,
                             )
                             val cutout = Path().apply {
-                                moveTo(38.7f * unit, 67.9f * unit)
-                                lineTo(23.8f * unit, 52.9f * unit)
-                                lineTo(29.6f * unit, 47.0f * unit)
-                                lineTo(41.7f * unit, 59.0f * unit)
-                                lineTo(70.3f * unit, 30.4f * unit)
-                                lineTo(76.2f * unit, 36.3f * unit)
-                                lineTo(44.6f * unit, 67.9f * unit)
+                                moveTo(41.667f * unit, 70.833f * unit)
+                                lineTo(20.833f * unit, 50f * unit)
+                                lineTo(26.708f * unit, 44.125f * unit)
+                                lineTo(41.667f * unit, 59.042f * unit)
+                                lineTo(73.292f * unit, 27.417f * unit)
+                                lineTo(79.167f * unit, 33.333f * unit)
                                 close()
                             }
                             drawPath(path = cutout, color = statusFill)
