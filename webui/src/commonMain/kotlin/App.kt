@@ -1,7 +1,6 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,14 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -597,31 +595,15 @@ private fun OverviewPage(
                                 color = statusColor,
                             )
                         }
-                        Canvas(
+                        Icon(
+                            imageVector = if (enabled) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = statusColor.copy(alpha = 0.82f),
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(x = 24.dp)
-                                .size(116.dp),
-                        ) {
-                            val unit = size.minDimension / 100f
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val iconColor = statusColor.copy(alpha = 0.55f)
-                            drawCircle(
-                                color = iconColor,
-                                radius = 41.667f * unit,
-                                center = center,
-                            )
-                            val cutout = Path().apply {
-                                moveTo(41.667f * unit, 70.833f * unit)
-                                lineTo(20.833f * unit, 50f * unit)
-                                lineTo(26.708f * unit, 44.125f * unit)
-                                lineTo(41.667f * unit, 59.042f * unit)
-                                lineTo(73.292f * unit, 27.417f * unit)
-                                lineTo(79.167f * unit, 33.333f * unit)
-                                close()
-                            }
-                            drawPath(path = cutout, color = statusFill)
-                        }
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 20.dp, y = 22.dp)
+                                .size(112.dp),
+                        )
                     }
                 }
 
