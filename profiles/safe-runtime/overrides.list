@@ -1,8 +1,8 @@
-# safe-runtime —— 零风险运行时档位（安装默认）
-# 只注入内存属性: 不写分区、不换库、不碰启动分区，断电即消失；改善管线状态，不改成像算法。
-# 生效方式：xcamd 开流前 setprop 写入，xcamctl disable 立即撤销，xcamctl rollback 还原原值。
-# 证据等级：verified —— 本档只写「关日志/关转储/固定开关」这类行为确定的键，写没写成当场可读。
-#           它不承诺画质提升，A/B 也不必做；改的是开销，不是成像。
+# safe-runtime —— 低风险运行时属性档位（安装默认）
+# 只注入 resetprop 运行时属性，不改 /vendor 文件、不替换 HAL 库；重启后属性值会消失。
+# 本档包含日志/转储开关，也包含 MFNR、PDAF、depth focus 请求；后几项可能影响 HAL 行为，不能视为纯性能优化。
+# 属性写入成功只代表 property area 读回目标值，不代表 HAL 一定读取，也不代表拍摄效果已验证。
+# 回滚会按 run/applied_props.txt 记录恢复原值；需要判断成像影响时必须做同场景 A/B。
 
 # ---------- 1. 降低 HAL 开销（最确定的收益） ----------
 # 日志掩码 ->0x0: verbose、性能统计、FPS 日志都省掉，连拍与多帧合成少掉帧。
@@ -12,13 +12,15 @@ prop-set|persist.vendor.camera.logPerfInfoMask|0x0
 prop-set|persist.vendor.camera.logInfoMask|0x0
 prop-set|persist.vendor.camera.enableFPSLog|FALSE
 
-# ---------- 2. 多帧降噪（夜景最直接的机制） ----------
-# MFNR 关->开: 幂等，厂商已开时写入无变化，被关掉过时打开即恢复多帧。
-# 联发科上该键不存在会自动跳过（MTK 多帧策略在 dwp 里，属性层碰不到）。
+# ---------- 2. MFNR 请求（不是多帧效果保证） ----------
+# 请求 Qualcomm HAL 启用 MFNR；应用会话参数 org.codeaurora.qcamera3.sessionParameters.enableMFNR 可能覆盖该属性。
+# 属性读回为 1 只证明请求写入成功，不证明每个相机 App / usecase 实际执行多帧，也不证明照片更干净。
+# 联发科不使用这个 Qualcomm 属性；MTK 多帧策略不由本档控制。
 prop-set|persist.vendor.camera.overrideEnableMFNR|1
 
-# ---------- 3. 对焦链状态固定 ----------
-# PDAF ->0 保持开启、深度焦点 ->1 显式打开: 防止被其它魔改包改坏，写入安全值无副作用
+# ---------- 3. 对焦相关属性 ----------
+# disablePDAF=0 与 af.depthfocus=1 会向 HAL 写入对焦相关请求；不同固件对键的读取和默认值可能不同。
+# 不把它们视为无副作用的通用开关；若出现对焦行为变化，应立即 rollback 并记录 HAL 版本。
 prop-set|persist.vendor.camera.disablePDAF|0
 prop-set|persist.vendor.camera.af.depthfocus|1
 
@@ -30,7 +32,7 @@ prop-set|persist.vendor.camera.offlineImageDumpOnly|0
 prop-set|persist.vendor.camera.reprocessDump|0
 
 # ---------- 三个档位怎么选 ----------
-# safe-runtime 是基线: 只要属性层的零风险改善就停在这里。
+# safe-runtime 是低风险基线: 不写厂商配置文件，但其中部分属性仍可能改变 HAL 行为。
 # perf-camera 在它之上加合成算力: 帧率更稳、对齐成功率更高，代价是功耗与发热。
 # night-multiframe 走 morpho XML 改帧数与降噪: 真正压夜景噪点的那一档，风险高于属性层。
 

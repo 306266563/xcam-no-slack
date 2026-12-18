@@ -70,6 +70,9 @@ for token in 'ui)       cmd_ui' 'status) ui_status' 'settings) ui_settings' 'pro
 done
 grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "WebUI 使用 FPatch callback API" || bad "FPatch WebView API 缺失"
 grep -Fq 'xc_profile_chain()' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 继承链解析器存在" || bad "缺少 Profile 继承链解析器"
+grep -Fq '[ -n "$_kind" ] || continue' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 跳过空指令类型" || bad "Profile 空白行仍会进入指令分发"
+if grep -F 'for _f in module.prop customize.sh service.sh' "$SRC/system/bin/xcamweb" >/dev/null; then bad "自检错误要求刷入后保留 customize.sh"; else ok "自检不再要求安装器删除的 customize.sh"; fi
+if grep -F 'for f in module.prop customize.sh service.sh' "$SRC/diagnose.sh" >/dev/null; then bad "诊断脚本错误要求 customize.sh 留存"; else ok "诊断脚本不再把 customize.sh 判为缺失"; fi
 grep -Fq 'xc_backup_missing()' "$SRC/system/bin/xcam_common.sh" && ok "新建文件备份记录存在" || bad "缺少新建文件备份记录"
 
 # FolkPatch/APatch sources customize.sh into its installer shell. Do not exit that shell.
@@ -82,7 +85,7 @@ grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使�
 
 # The Miuix large title is connected to the active scrollable through its documented nested-scroll contract.
 grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏连接列表滚动事件" || bad "Miuix nestedScroll 连接缺失"
-grep -Fq 'expandable = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏支持 LSPosed 式大标题折叠" || bad "顶栏大标题折叠未启用"
+grep -Fq 'expandable = page == Page.Overview' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览大标题折叠，二级页固定标题栏" || bad "页面顶栏配置缺失"
 grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
 
 # The Miuix glass surfaces share a page backdrop source.
@@ -96,6 +99,9 @@ grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照�
 grep -Fq 'api.exec(resolvedCommand, "window." + callbackName)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch callback 使用 window 全局路径" || bad "FPatch callback 路径错误"
 grep -Fq 'top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix Glass 官方组件库依赖" || bad "Miuix Glass 依赖缺失"
 grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "浮动 Dock 使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
+grep -Fq 'THIRD_PARTY_NOTICES.md third_party' "$SRC/build.sh" && ok "Linux ZIP 包含第三方许可" || bad "Linux ZIP 漏掉第三方许可"
+grep -Fq "'THIRD_PARTY_NOTICES.md'" "$SRC/build.ps1" && ok "Windows ZIP 包含第三方许可" || bad "Windows ZIP 漏掉第三方许可"
+[ -s "$SRC/THIRD_PARTY_NOTICES.md" ] && [ -s "$SRC/third_party/licenses/Apache-2.0.txt" ] && ok "Material 图标归属与 Apache 许可已保存" || bad "缺少第三方图标许可文件"
 grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
 grep -Fq 'GlassDropdownPreference(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "菜单选择使用 Miuix GlassDropdownPreference" || bad "GlassDropdownPreference 未接入"
 for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
@@ -106,11 +112,11 @@ grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasm
 # KernelSU/APatch edge-to-edge and non-Wasm fallback.
 grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "KernelSU Edge-to-Edge 入口存在" || bad "KernelSU Edge-to-Edge 调用缺失"
 grep -Fq 'enableInsets(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "APatch Insets 入口存在" || bad "APatch Insets 调用缺失"
-grep -Fq 'FALLBACK_VERSION = "v1.5.0"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
+grep -Fq 'FALLBACK_VERSION = "v1.5.1"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
 grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
 [ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
 grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
-grep -Fq 'WEBUI_VERSION = "v1.5.0"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
+grep -Fq 'WEBUI_VERSION = "v1.5.1"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
 awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
@@ -121,10 +127,13 @@ for state in modulesListState repositoryListState diagnosticsListState settingsL
 	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
 done
 grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
-grep -Fq 'val unit = size.minDimension / 100f' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'drawCircle(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "LSPosed 式大尺寸圆环勾选标记" || bad "状态卡圆环勾选标记缺失"
+grep -Fq 'Icons.Outlined.CheckCircle' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'Icons.Outlined.Info' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡使用 LiquidFrame 的 CheckCircle / Info 图标" || bad "LiquidFrame 状态图标接入缺失"
+grep -Fq 'material-icons-extended:1.7.3' "$SRC/webui/build.gradle.kts" && ok "Material Icons Extended 依赖已声明" || bad "缺少 Material Icons Extended 依赖"
+grep -Fq 'HomeStatusCard' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡实现注明 LiquidFrame 源码来源" || bad "缺少 LiquidFrame 源码归属说明"
+grep -Fq 'check_circle_outline/materialicons/24px.svg' "$SRC/THIRD_PARTY_NOTICES.md" && ok "outlined 图标来源与许可已记录" || bad "缺少 outlined 图标来源说明"
 grep -Fq 'Page.Repository -> RepositoryPage' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航包含配置仓库" || bad "仓库页面未接入"
 
-grep -Fq 'window.ksu || window.apatch || window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
+grep -Fq 'window.xcamRootBridge, window.ksu, window.apatch, window.fpatch' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "管理器 Root Shell bridge 适配" || bad "管理器 bridge 适配缺失"
 grep -Fq 'resolvedCommand = command.split' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "动态读取管理器模块目录" || bad "模块目录动态解析缺失"
 grep -Fq '配置写入后校验不一致' "$SRC/system/bin/xcamctl" && ok "配置写入包含回读校验" || bad "配置回读校验缺失"
 grep -Fq '无法写入运行时配置' "$SRC/system/bin/xcamctl" && ok "配置写入失败提供原因" || bad "配置写入错误说明缺失"
@@ -135,7 +144,7 @@ for need in webui/settings.gradle.kts webui/build.gradle.kts webui/gradlew webui
 done
 grep -Fq 'top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06' "$SRC/webui/build.gradle.kts" && ok "Miuix 官方组件库依赖" || bad "Miuix 依赖缺失"
 grep -Fq 'ComposeViewport' "$SRC/webui/src/wasmJsMain/kotlin/Main.wasmJs.kt" && ok "WebAssembly Compose 入口" || bad "ComposeViewport 入口缺失"
-grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "FPatch 原生 WebView 桥接" || bad "FPatch 桥接缺失"
+grep -Fq 'window.xcamRootBridge' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "通用 Root Shell WebView 桥接" || bad "Root Shell Bridge 缺失"
 if grep -R -q 'from "kernelsu"' "$SRC/webui" "$SRC/webroot" 2>/dev/null; then
 	bad "残留 KernelSU ES Module 导入"
 else
@@ -465,7 +474,9 @@ xc_conf_set RISK_LEVEL file
 xc_conf_set ENABLE_FILE true
 mkdir -p "$MOD/profiles/parent" "$MOD/profiles/child"
 cat > "$MOD/profiles/parent/overrides.list" <<'EOF'
-# parent
+   # parent comment with indentation
+   
+	
 file|FAKEDIR|camxoverridesettings.txt|parentKey|1
 EOF
 printf 'parent\n' > "$MOD/profiles/child/base"
@@ -479,7 +490,8 @@ sed -i "s#FAKEDIR#$fakedir#g" "$MOD/profiles/parent/overrides.list" "$MOD/profil
 	awk -v d="$fakedir" '{gsub(/FAKEDIR/,d); print}' "$MOD/profiles/child/overrides.list" > "$TMP/y" && mv "$TMP/y" "$MOD/profiles/child/overrides.list"
 }
 
-xc_apply_profile child >/dev/null 2>&1
+xc_apply_profile child > "$TMP/profile-apply.log" 2>&1
+if grep -q '未知指令:' "$TMP/profile-apply.log"; then bad "Profile 空白行触发未知指令警告"; else ok "Profile 空白行与缩进注释被忽略"; fi
 if grep -q '^parentKey=1$' "$fakedir/camxoverridesettings.txt"; then ok "父档条目已应用"; else bad "父档未应用"; fi
 if grep -q '^childKey=2$' "$fakedir/camxoverridesettings.txt"; then ok "子档条目已应用"; else bad "子档未应用"; fi
 if [ "$(cat "$MOD/run/state")" = "child" ]; then ok "状态记录为最外层 profile"; else bad "状态记录错误: $(cat "$MOD/run/state")"; fi
@@ -499,6 +511,9 @@ else
 #!/bin/sh
 case "$1" in
 	ro.product.brand) printf 'Xiaomi\n' ;;
+	ro.product.device) printf 'umi\n' ;;
+	ro.product.marketname) printf 'Xiaomi 17 Pro Max\n' ;;
+	ro.product.model) printf '2509FPN0BC\n' ;;
 	ro.board.platform) printf 'sm8550\n' ;;
 	*) printf '\n' ;;
 esac
@@ -508,6 +523,8 @@ EOF
 	[ "$(xc_oem)" = "xiaomi" ] && ok "厂商探测: xiaomi" || bad "厂商探测失败: $(xc_oem)"
 	[ "$(xc_platform)" = "qcom" ] && ok "平台探测: qcom" || bad "平台探测失败: $(xc_platform)"
 	[ "$(xc_soc_series)" = "qcom-8gen2" ] && ok "SoC 世代映射: qcom-8gen2" || bad "SoC 映射失败: $(xc_soc_series)"
+[ "$(xc_soc_label)" = "Snapdragon 865" ] && ok "umi 芯片型号优先按设备代号识别为 Snapdragon 865" || bad "umi 芯片型号显示错误: $(xc_soc_label)"
+[ "$(xc_model_display)" = "Xiaomi Mi 10" ] && ok "umi 机型名称覆盖 ROM 伪装的 marketname" || bad "umi 机型名称错误: $(xc_model_display)"
 fi
 
 # ---------------------------------------------------------------------------

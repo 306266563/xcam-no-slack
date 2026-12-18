@@ -1,7 +1,6 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,14 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -73,7 +71,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MODULE_DIR = "/data/adb/modules/xcam_no_slack"
-private const val WEBUI_VERSION = "v1.5.0"
+private const val WEBUI_VERSION = "v1.5.1"
 
 private enum class Page(val title: String) {
     Overview("概览"),
@@ -102,20 +100,32 @@ private external fun markComposeReady()
 
 @JsFun(
     """(command, onSuccess, onFailure) => {
-        const api = window.ksu || window.apatch || window.fpatch;
-        if (!api || typeof api.exec !== "function") {
-            onFailure("当前管理器未提供兼容的 Root Shell WebUI API");
+        const api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch]
+            .find(candidate => candidate && typeof candidate.exec === "function");
+        if (!api) {
+            onFailure("当前管理器未提供 Root Shell WebUI Bridge；模块操作仍可通过管理器操作入口或 xcamctl 执行");
             return;
         }
         let resolvedCommand = command;
-        try {
-            if (typeof api.moduleInfo === "function") {
-                const info = JSON.parse(api.moduleInfo());
-                if (info && typeof info.moduleDir === "string" && info.moduleDir.startsWith("/data/adb/")) {
-                    resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
-                }
+        if (typeof api.moduleInfo === "function") {
+            let rawInfo;
+            let info;
+            try {
+                rawInfo = api.moduleInfo();
+                info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+            } catch (error) {
+                onFailure("管理器返回的模块信息无法读取：" + String(error && error.message ? error.message : error));
+                return;
             }
-        } catch (_) { }
+            if (info && info.moduleDir != null) {
+                if (typeof info.moduleDir !== "string" ||
+                    !/^[/]data[/]adb[/]modules[/][A-Za-z0-9._-]+$/.test(info.moduleDir)) {
+                    onFailure("管理器返回了不安全或不受支持的模块目录");
+                    return;
+                }
+                resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
+            }
+        }
         window.__xcamExecSequence = (window.__xcamExecSequence || 0) + 1;
         const callbackName = "__xcam_exec_" + window.__xcamExecSequence;
         let finished = false;
@@ -124,7 +134,7 @@ private external fun markComposeReady()
             finished = true;
             delete window[callbackName];
             onFailure("模块命令执行超时。请检查管理器 Root Shell Bridge 和模块安装状态。");
-        }, 15000);
+        }, 35000);
         window[callbackName] = (code, stdout, stderr) => {
             if (finished) return;
             finished = true;
@@ -388,14 +398,86 @@ fun XCamApp() {
                 largeTitle = if (page == Page.Overview) "Wake up the camera" else page.title,
                 subtitle = subtitle,
                 isContentScrolled = currentContentScrolled,
-                expandable = true,
+                expandable = page == Page.Overview,
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
                 bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
                 defaultWindowInsetsPadding = true,
             )
         },
-        bottomBar = {
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(innerPadding),
+            ) {
+                when (page) {
+                    Page.Overview -> OverviewPage(
+                        snapshot = snapshot,
+                        isLoading = isLoading,
+                        errorMessage = errorMessage,
+                        output = output,
+                        scrollState = overviewScrollState,
+                        scrollModifier = pageScrollModifier,
+                        onRetry = ::reload,
+                        onOpenLogs = {
+                            page = Page.Diagnostics
+                            loadLogs()
+                        },
+                        onAction = ::performAction,
+                    )
+                    Page.Modules -> ModulesPage(
+                        snapshot = snapshot,
+                        selectedProfile = selectedProfile,
+                        isBusy = isBusy,
+                        listState = modulesListState,
+                        scrollModifier = pageScrollModifier,
+                        backdrop = backdrop,
+                        onProfileChange = { selectedProfile = it },
+                        onAction = ::performAction,
+                        onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
+                    )
+                    Page.Repository -> RepositoryPage(
+                        snapshot = snapshot,
+                        selectedProfile = selectedProfile,
+                        isBusy = isBusy,
+                        listState = repositoryListState,
+                        scrollModifier = pageScrollModifier,
+                        onApply = { profile -> performAction("apply", listOf(profile), true) },
+                        onRefresh = ::reload,
+                    )
+                    Page.Diagnostics -> DiagnosticsPage(
+                        output = output,
+                        errorMessage = errorMessage,
+                        isBusy = isBusy,
+                        listState = diagnosticsListState,
+                        scrollModifier = pageScrollModifier,
+                        onAction = ::performAction,
+                        onLogs = ::loadLogs,
+                    )
+                    Page.Settings -> SettingsPage(
+                        snapshot = snapshot,
+                        listState = settingsListState,
+                        scrollModifier = pageScrollModifier,
+                        backdrop = backdrop,
+                        onToggle = { key, value -> saveSetting(key, value.toString()) },
+                        onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
+                        onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
+                        onRollback = { performAction("rollback") },
+                        errorMessage = errorMessage,
+                    )
+                }
+            }
+            if (isBusy) {
+                Text(
+                    text = "正在执行…",
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+                    color = Color.Gray,
+                )
+            }
             GlassNavigationBar(
                 items = navItems,
                 selectedIndex = selectedNavIndex,
@@ -408,88 +490,19 @@ fun XCamApp() {
                     }
                 },
                 backdrop = backdrop,
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth(),
                 defaultWindowInsetsPadding = true,
             )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(MiuixTheme.colorScheme.surface)
-                .padding(innerPadding),
-        ) {
-            when (page) {
-                Page.Overview -> OverviewPage(
-                    snapshot = snapshot,
-                    isLoading = isLoading,
-                    errorMessage = errorMessage,
-                    output = output,
-                    scrollState = overviewScrollState,
-                    scrollModifier = pageScrollModifier,
-                    onRetry = ::reload,
-                    onOpenLogs = {
-                        page = Page.Diagnostics
-                        loadLogs()
-                    },
-                    onAction = ::performAction,
-                )
-                Page.Modules -> ModulesPage(
-                    snapshot = snapshot,
-                    selectedProfile = selectedProfile,
-                    isBusy = isBusy,
-                    listState = modulesListState,
-                    scrollModifier = pageScrollModifier,
-                    backdrop = backdrop,
-                    onProfileChange = { selectedProfile = it },
-                    onAction = ::performAction,
-                    onToggle = { key, value -> saveSetting(key, value.toString(), apply = true) },
-                )
-                Page.Repository -> RepositoryPage(
-                    snapshot = snapshot,
-                    selectedProfile = selectedProfile,
-                    isBusy = isBusy,
-                    listState = repositoryListState,
-                    scrollModifier = pageScrollModifier,
-                    onApply = { profile -> performAction("apply", listOf(profile), true) },
-                    onRefresh = ::reload,
-                )
-                Page.Diagnostics -> DiagnosticsPage(
-                    output = output,
-                    errorMessage = errorMessage,
-                    isBusy = isBusy,
-                    listState = diagnosticsListState,
-                    scrollModifier = pageScrollModifier,
-                    onAction = ::performAction,
-                    onLogs = ::loadLogs,
-                )
-                Page.Settings -> SettingsPage(
-                    snapshot = snapshot,
-                    listState = settingsListState,
-                    scrollModifier = pageScrollModifier,
-                    backdrop = backdrop,
-                    onToggle = { key, value -> saveSetting(key, value.toString()) },
-                    onRiskChange = { value -> saveSetting("RISK_LEVEL", value, apply = true) },
-                    onBackupChange = { value -> saveSetting("BACKUP_KEEP", value) },
-                    onRollback = { performAction("rollback") },
-                    errorMessage = errorMessage,
-                )
-            }
-            if (isBusy) {
-                Text(
-                    text = "正在执行…",
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                    color = Color.Gray,
-                )
-            }
         }
     }
 }
 
 private val features = listOf(
     Feature("ENABLE_FAST_CAMERA", "快速启动", "减少相机启动与拍摄链路的额外开销"),
-    Feature("ENABLE_NIGHT_MULTIFRAME", "夜景多帧", "调整夜景多帧合成与降噪参数"),
+    Feature("ENABLE_NIGHT_MULTIFRAME", "夜景多帧", "启用额外的 Morpho 夜景参数；不关闭基础档的 MFNR 属性请求"),
     Feature("ENABLE_PERF_THREAD", "线程调度", "调整相机处理线程的调度优先级"),
     Feature("ENABLE_PERF_CAMERA", "相机性能", "使用设备对应的相机性能档"),
     Feature("ENABLE_PERF_THERMAL", "拍照温控", "调整拍照场景的 CPU 降频点，可能增加发热"),
@@ -514,7 +527,8 @@ private fun OverviewPage(
             .fillMaxSize()
             .then(scrollModifier)
             .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when {
@@ -581,35 +595,16 @@ private fun OverviewPage(
                                 color = statusColor,
                             )
                         }
-                        Canvas(
+                        // Adapted from LiquidFrame HomeStatusCard (Apache-2.0; see THIRD_PARTY_NOTICES.md).
+                        Icon(
+                            imageVector = if (enabled) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = statusColor.copy(alpha = 0.82f),
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(x = 24.dp)
-                                .size(116.dp),
-                        ) {
-                            val unit = size.minDimension / 100f
-                            val checkColor = statusColor.copy(alpha = 0.55f)
-                            drawCircle(
-                                color = checkColor,
-                                radius = 42f * unit,
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                style = Stroke(width = 7f * unit),
-                            )
-                            val checkPath = Path().apply {
-                                moveTo(27f * unit, 51f * unit)
-                                lineTo(43f * unit, 66f * unit)
-                                lineTo(74f * unit, 34f * unit)
-                            }
-                            drawPath(
-                                path = checkPath,
-                                color = checkColor,
-                                style = Stroke(
-                                    width = 8f * unit,
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round,
-                                ),
-                            )
-                        }
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 20.dp, y = 22.dp)
+                                .size(112.dp),
+                        )
                     }
                 }
 
@@ -746,7 +741,7 @@ private fun ModulesPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("基础配置") }
@@ -819,7 +814,7 @@ private fun RepositoryPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().then(scrollModifier),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SmallTitle("配置仓库") }
@@ -885,8 +880,8 @@ private fun DiagnosticsPage(
     )
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxSize().then(scrollModifier),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("诊断工具") }
@@ -941,8 +936,8 @@ private fun SettingsPage(
     val backupItems = listOf("3", "5", "10")
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxSize().then(scrollModifier),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { SmallTitle("运行") }

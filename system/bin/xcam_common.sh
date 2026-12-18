@@ -332,6 +332,42 @@ xc_soc_series() {
 	esac
 }
 
+# 面向用户显示的实际 SoC 名称。Profile family 与芯片型号分开处理。
+xc_soc_label() {
+	_dev="$(xc_device_code 2>/dev/null)"
+	case "$_dev" in
+		umi|cmi|lmi|lmipro) printf 'Snapdragon 865'; return 0 ;;
+		alioth|aliothin|thyme) printf 'Snapdragon 870'; return 0 ;;
+	esac
+
+	_soc_raw="$(getprop ro.soc.model 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+	case "$_soc_raw" in
+		*sm8250*ac*|*sm8250-ac*|*sm8250_ac*|*snapdragon*870*) printf 'Snapdragon 870'; return 0 ;;
+		*sm8250*ab*|*sm8250-ab*|*sm8250_ab*|*snapdragon*865*plus*|*snapdragon*865+*) printf 'Snapdragon 865 Plus'; return 0 ;;
+		*sm8250*|*snapdragon*865*) printf 'Snapdragon 865'; return 0 ;;
+	esac
+
+	case "$(xc_soc_series 2>/dev/null)" in
+		qcom-845) printf 'Snapdragon 845' ;;
+		qcom-835) printf 'Snapdragon 835' ;;
+		qcom-855) printf 'Snapdragon 855' ;;
+		qcom-870) printf 'SM8250 family (model unknown)' ;;
+		qcom-888) printf 'Snapdragon 888' ;;
+		qcom-8gen1) printf 'Snapdragon 8 Gen 1' ;;
+		qcom-8gen2) printf 'Snapdragon 8 Gen 2' ;;
+		qcom-8gen3) printf 'Snapdragon 8 Gen 3' ;;
+		qcom-8elite) printf 'Snapdragon 8 Elite' ;;
+		qcom-8elite-gen5) printf 'Snapdragon 8 Elite Gen 5' ;;
+		qcom-8elite-gen6) printf 'Snapdragon 8 Elite Gen 6' ;;
+		mtk-d9300) printf 'Dimensity 9300 family' ;;
+		mtk-d9200) printf 'Dimensity 9200 family' ;;
+		mtk-d9000) printf 'Dimensity 9000 family' ;;
+		mtk-d8xxx) printf 'Dimensity 8000 family' ;;
+		mtk-d6xxx) printf 'Dimensity 6000 family' ;;
+		*) printf '%s' "$(xc_soc_series 2>/dev/null)" ;;
+	esac
+}
+
 # 粗判机型世代（用于给 845 这类老机器更贴合的提示）
 # 输出：flagship | midrange | unknown
 xc_device_tier() {
@@ -1061,11 +1097,18 @@ xc_device_code() {
 # 给人看的机型名：优先市场名（Redmi K60 Pro），退回型号。返回值已带品牌，
 # 调用方不要再拼，否则出 "Xiaomi Xiaomi 15"。
 xc_model_display() {
+	_dev="$(xc_device_code 2>/dev/null)"
+	# 设备代号来自产品配置；ROM 移植可能会伪装 marketname/model，已知代号优先使用注册表。
+	case "$_dev" in
+		umi) printf 'Xiaomi Mi 10'; return 0 ;;
+		cmi) printf 'Xiaomi Mi 10 Pro'; return 0 ;;
+	esac
+	_registered="$(xc_dev_lookup "$_dev" 2 2>/dev/null)"
+	if [ -n "$_registered" ]; then printf '%s' "$_registered"; return 0; fi
 	_brd="$(getprop ro.product.brand 2>/dev/null)"
 	_mkt="$(getprop ro.product.marketname 2>/dev/null)"
 	if [ -n "$_mkt" ]; then
-		# 极少数机型的 marketname 不带品牌（MIX 2S）才补。比较忽略大小写：
-		# K60 Ultra 的 marketname 是 "REDMI K60 Ultra"、brand 是 "Redmi"，逐字比会出重复品牌。
+		# 未登记设备再使用厂商 marketname，并避免重复品牌。
 		_lc_mkt="$(printf '%s' "$_mkt" | tr 'A-Z' 'a-z')"
 		_lc_brd="$(printf '%s' "$_brd" | tr 'A-Z' 'a-z')"
 		case "$_lc_mkt" in

@@ -41,7 +41,7 @@ cmd_selftest() {
 
 	if [ -d "$MODDIR" ]; then kv self_moddir_exists "1"; else kv self_moddir_exists "0"; fi
 	_missing=""
-	for _f in module.prop customize.sh service.sh \
+	for _f in module.prop service.sh \
 	          system/bin/xcamctl system/bin/xcamweb system/bin/xcam_common.sh \
 	          system/bin/xcam_apply.sh config/xcam.conf; do
 		[ -e "$MODDIR/$_f" ] || _missing="$_missing $_f"
@@ -57,7 +57,7 @@ cmd_selftest() {
 	_x_ok=1
 	_x_bad=""
 	for _f in system/bin/xcamctl system/bin/xcamweb system/bin/xcam-scan \
-	          system/bin/xcam-overlay service.sh customize.sh; do
+	          system/bin/xcam-overlay service.sh; do
 		_p="$MODDIR/$_f"
 		[ -e "$_p" ] || continue
 		if [ ! -x "$_p" ]; then _x_ok=0; _x_bad="$_x_bad $_f"; fi
@@ -176,8 +176,9 @@ cmd_logs() {
 		          ro.build.version.sdk ro.miui.ui.version.name; do
 			printf '%-34s = %s\n' "$_k" "$(getprop "$_k" 2>/dev/null)"
 		done
-		printf '\n本模块识别: 代号=%s 平台=%s 世代=%s 厂商=%s\n' \
-			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
+		printf '\n设备识别名称: %s\n' "$(xc_model_display)"
+		printf '本模块识别: 代号=%s 平台=%s 芯片型号=%s 相机档位族=%s 厂商策略=%s\n' \
+			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_label)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
 	} > "$_tmp/02-device.txt" 2>&1
 
 	{
@@ -317,7 +318,8 @@ ui_status() {
 	[ -n "$_ui_model" ] || _ui_model="$(getprop ro.product.model 2>/dev/null)"
 	_ui_device="$(xc_device_code 2>/dev/null)"
 	_ui_platform="$(xc_platform 2>/dev/null)"
-	_ui_soc="$(xc_soc_series 2>/dev/null)"
+	_ui_soc="$(xc_soc_label 2>/dev/null)"
+	_ui_soc_profile="$(xc_soc_series 2>/dev/null)"
 	_ui_profile="$(cat "$MODDIR/run/state" 2>/dev/null)"
 	[ -n "$_ui_profile" ] || _ui_profile="$(xc_conf ACTIVE_PROFILE '未应用')"
 	_ui_enabled="$(xc_conf ENABLE true)"
@@ -340,6 +342,7 @@ ui_status() {
 	printf ',"device":'; json_value "$_ui_device"
 	printf ',"platform":'; json_value "$_ui_platform"
 	printf ',"soc":'; json_value "$_ui_soc"
+	printf ',"socProfile":'; json_value "$_ui_soc_profile"
 	printf ',"android":'; json_value "$(getprop ro.build.version.release 2>/dev/null)"
 	printf ',"abi":'; json_value "$(getprop ro.product.cpu.abi 2>/dev/null)"
 	printf ',"profile":'; json_value "$_ui_profile"

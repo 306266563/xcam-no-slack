@@ -7,7 +7,6 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 MODDIR="$TMP/module"
 mkdir -p "$MODDIR/config" "$MODDIR/run" "$MODDIR/system/bin" "$TMP/bin"
-command -v flock >/dev/null 2>&1 || { echo "FAIL: flock unavailable in test environment" >&2; exit 1; }
 cp "$ROOT/system/bin/xcam_common.sh" "$TMP/xcam_common.sh"
 cp "$ROOT/system/bin/xcam-conf-write" "$MODDIR/system/bin/xcam-conf-write"
 XC_STAGE=test
@@ -69,7 +68,7 @@ for _n in 1 2 3 4 5 6; do
 done
 for _pid in $_pids; do
 	if ! wait "$_pid"; then
-		printf 'LOCK: %s\n' "$(cat "$XC_CONF_APPLIED.lock/pid" 2>/dev/null || printf none)" >&2
+		printf 'LOCK: %s\n' "$(cat "$XC_CONF_APPLIED.lock.link" 2>/dev/null || printf none)" >&2
 		cat "$XC_CONF_APPLIED" >&2 || true
 		cat "$XC_CONF_APPLIED.trace" >&2 || true
 		fail "concurrent configuration write (pid=$_pid)"
@@ -85,11 +84,10 @@ for _n in 1 2 3 4 5 6; do
 		fail "concurrent value $_n persisted"
 	fi
 done
-[ -f "${XC_CONF_APPLIED}.lock" ] || fail "persistent lock file missing"
-exec 8>"${XC_CONF_APPLIED}.lock"
-flock -n -x 8 || fail "writer lock was not released"
-flock -u 8 || fail "writer lock could not be released"
-exec 8>&-
-[ -z "$(find "$MODDIR/run" -name 'applied.conf.tmp.*' -print -quit)" ] || fail "temporary file cleaned up"
+[ ! -e "${XC_CONF_APPLIED}.lock.link" ] || fail "hard-link lock was not released"
+xc_conf_set LOCK_RELEASE checked || fail "writer lock could not be reacquired"
+[ "$(xc_conf LOCK_RELEASE)" = "checked" ] || fail "write after lock release"
+[ ! -e "${XC_CONF_APPLIED}.lock.link" ] || fail "hard-link lock remained after follow-up write"
+[ -z "$(find "$MODDIR/run" \( -name 'applied.conf.tmp.*' -o -name 'applied.conf.lock.link.token.*' \) -print -quit)" ] || fail "temporary files and lock token cleaned up"
 
-pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and six-writer concurrency"
+pass "runtime config read/write, key isolation, atomic updates, duplicate cleanup and six-writer hard-link-lock concurrency"

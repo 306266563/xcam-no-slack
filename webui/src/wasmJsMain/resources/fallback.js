@@ -3,9 +3,11 @@
 
     var root = document.getElementById("fallbackApp");
     var composeRoot = document.getElementById("composeApp");
-    var FALLBACK_VERSION = "v1.5.0";
+    var FALLBACK_VERSION = "v1.5.1";
     var FALLBACK_DIR = "/data/adb/modules/xcam_no_slack";
-    var api = window.ksu || window.apatch || window.fpatch || null;
+    var api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch].find(function (candidate) {
+        return candidate && typeof candidate.exec === "function";
+    }) || null;
     var state = null;
     var page = "overview";
     var output = "";
@@ -25,15 +27,15 @@
     }
 
     function moduleDir() {
-        if (api && typeof api.moduleInfo === "function") {
-            try {
-                var info = JSON.parse(api.moduleInfo());
-                if (info && typeof info.moduleDir === "string" && info.moduleDir.indexOf("/data/adb/") === 0) {
-                    return info.moduleDir;
-                }
-            } catch (_) {}
+        if (!api || typeof api.moduleInfo !== "function") return FALLBACK_DIR;
+        var rawInfo = api.moduleInfo();
+        var info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+        if (!info || info.moduleDir == null) return FALLBACK_DIR;
+        if (typeof info.moduleDir !== "string" ||
+            !/^[/]data[/]adb[/]modules[/][A-Za-z0-9._-]+$/.test(info.moduleDir)) {
+            throw new Error("管理器返回了不安全或不受支持的模块目录");
         }
-        return FALLBACK_DIR;
+        return info.moduleDir;
     }
 
     function showError(message) {
@@ -47,7 +49,13 @@
             callback(new Error("当前管理器没有提供兼容的 Root Shell WebUI API"), null);
             return;
         }
-        var dir = moduleDir();
+        var dir;
+        try {
+            dir = moduleDir();
+        } catch (error) {
+            callback(error, null);
+            return;
+        }
         var executable = dir + "/system/bin/xcamweb";
         var command = "MODDIR=" + quote(dir) + " sh " + quote(executable) + " ui";
         args.forEach(function (arg) { command += " " + quote(arg); });
@@ -60,7 +68,7 @@
             completed = true;
             delete window[callbackName];
             callback(new Error("管理器 Root Shell 请求超时"), null);
-        }, 18000);
+        }, 35000);
         window[callbackName] = function (code, stdout, stderr) {
             if (completed) return;
             completed = true;
@@ -197,12 +205,14 @@
         var enabled = !!(s && s.enabled);
         var v = (s && s.version ? s.version : "未知") + " (" + (s && s.versionCode ? s.versionCode : "0") + ")";
         var p = s && s.profile ? s.profile : "未应用";
+        // Material check_circle_outline/info vectors mirror LiquidFrame HomeStatusCard (Apache-2.0).
         return '<section class="fallback-card fallback-status ' + (enabled ? "" : "is-disabled") + '">' +
             '<div class="fallback-status-copy"><div class="fallback-status-title">' + (enabled ? "已启用" : "已停用") +
             '</div><div class="fallback-status-sub">' + escapeHtml(v) + '<br>当前档位 · ' + escapeHtml(p) +
-            '</div></div><svg class="fallback-status-mark" viewBox="0 0 100 100" aria-hidden="true">' +
-            '<circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="7"/>' +
-            '<path d="M27 51 L43 66 L74 34" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '</div></div><svg class="fallback-status-mark" viewBox="0 0 24 24" aria-hidden="true">' +
+            (enabled
+                ? '<path d="M16.59 7.58L10 14.17l-3.59-3.58L5 12l5 5 8-8zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z" fill="currentColor" fill-rule="evenodd"/>'
+                : '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" fill="currentColor"/>') +
             '</svg></section>';
     }
 

@@ -29,40 +29,57 @@ esac
 
 dir="$(dirname "$conf_file")"
 mkdir -p "$dir" 2>/dev/null || exit 1
-lock="${conf_file}.lock"
+command -v ln >/dev/null 2>&1 || {
+	printf '%s\n' "hard-link locking requires the ln applet" >&2
+	exit 1
+}
+lock_file="${conf_file}.lock.link"
+token_file="${lock_file}.token.$$"
 tmp="${conf_file}.tmp.$$"
 locked=0
-
-if ! command -v flock >/dev/null 2>&1; then
-	printf '%s\n' "flock is required for safe configuration writes" >&2
-	exit 1
-fi
-
-umask 077
-exec 9>"$lock" 2>/dev/null || {
-	printf '%s\n' "cannot open configuration lock: $lock" >&2
-	exit 1
-}
-flock -x 9 || {
-	printf '%s\n' "cannot acquire configuration lock: $lock" >&2
-	exit 1
-}
-locked=1
+wait_limit=30
 
 trace_write() {
 	[ "${XC_CONF_WRITE_TRACE:-0}" = "1" ] || return 0
-	printf '%s %s %s conf=%s lock=%s\n' "$$" "$1" "$key" "$conf_file" "$lock" >> "${conf_file}.trace"
+	printf '%s %s %s conf=%s lock=%s mode=hardlink\n' "$$" "$1" "$key" "$conf_file" "$lock_file" >> "${conf_file}.trace"
 }
 
 cleanup() {
-	[ "$locked" -eq 1 ] || return 0
-	trace_write cleanup
-	rm -f "$tmp" 2>/dev/null
-	exec 9>&-
+	if [ "$locked" -eq 1 ]; then
+		trace_write cleanup
+		_owner_pid="$(cat "$lock_file" 2>/dev/null)"
+		if [ "$_owner_pid" = "$$" ]; then
+			rm -f "$lock_file" 2>/dev/null
+		fi
+	fi
+	rm -f "$tmp" "$token_file" 2>/dev/null
 	locked=0
 }
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
+
+# Create a unique owner token without overwriting a leftover token from a
+# previous process that happened to reuse this PID.
+if ! (set -C; : > "$token_file") 2>/dev/null; then
+	printf '%s\n' "cannot create unique configuration lock token: $token_file" >&2
+	exit 1
+fi
+printf '%s\n' "$$" > "$token_file" 2>/dev/null || exit 1
+
+_attempt=0
+while [ "$_attempt" -lt "$wait_limit" ]; do
+	# ln creates the lock name atomically and links it to this process's token.
+	if ln "$token_file" "$lock_file" 2>/dev/null; then
+		locked=1
+		break
+	fi
+	_attempt=$((_attempt + 1))
+	sleep 1
+done
+if [ "$locked" -ne 1 ]; then
+	printf '%s\n' "configuration lock timed out: $lock_file (inspect its owner before removing a stale lock)" >&2
+	exit 1
+fi
 
 trace_write acquire
 

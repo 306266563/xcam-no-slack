@@ -1,6 +1,6 @@
 # 设备与平台支持矩阵
 
-更新：2026-12-15 · 模块版本：v1.5.0
+更新：2026-12-18 · 模块版本：v1.5.1
 
 本页由当前设备注册表和 profile 目录整理。**已登记、可识别、存在 profile、有参数依据、实机验证通过是不同状态。** 登记不代表所有系统、相机 App、HAL 和 sensor 组合均已通过实机测试。
 
@@ -21,7 +21,7 @@
 |---|---|---|
 | `qcom-845` | `sdm845` / `sda845` | `soc-qcom-845` |
 | `qcom-855` | `sm8150` | `soc-qcom-855` |
-| `qcom-870` | `sm8250` | `soc-qcom-870` |
+| `qcom-870`（历史 profile family key） | `sm8250` / `kona` | `soc-qcom-870` |
 | `qcom-888` | `sm8350` | `soc-qcom-888` |
 | `qcom-8gen1` | `sm8450` / `sm8475` / `taro` / `waipio` | `soc-qcom-8gen1` |
 | `qcom-8gen2` | `sm8550` / `kalama` | `soc-qcom-8gen2` |
@@ -35,11 +35,13 @@
 | `mtk-d8xxx` | `mt6895` / `mt6893` / `mt6877` | `soc-mtk-d8xxx` |
 | `mtk-d6xxx` | `mt6789` / `mt6833` | `soc-mtk-d6xxx` |
 
-865 与 870 共用 `sm8250`，仅凭该平台属性无法可靠区分。旧引用 `soc-mtk-d8100` 保留为兼容别名，继承到 `soc-mtk-d8xxx`。Exynos 有基础平台识别，但没有专属世代档；未知平台回退到 `safe-defaults`。
+`qcom-870` 是沿用的相机 profile family key，不是精确芯片型号。Snapdragon 865、865 Plus 与 870 的平台属性可能同属 `sm8250` / `kona`；有登记设备代号或精确 `ro.soc.model` 时，WebUI 会分别显示 865、865 Plus 或 870；只有 `kona` 等模糊值时显示 SM8250 family，不猜具体型号。现有相机 profile 仍共用 `soc-qcom-870`，本次没有擅自把同平台设备拆成未经验证的新 tuning profile。旧引用 `soc-mtk-d8100` 保留为兼容别名，继承到 `soc-mtk-d8xxx`。Exynos 有基础平台识别，但没有专属世代档；未知平台回退到 `safe-defaults`。
 
 ## 设备注册表
 
 sensor 列为注册表提示值，不覆盖设备实时探测结果。未知值保持 `unknown`。
+
+注册表中的 `SoC 标签` 列表示 profile family key，不应直接当作芯片市场型号。`umi` / `cmi` / `lmi` 的实际芯片为 Snapdragon 865；`alioth` / `thyme` 为 Snapdragon 870。
 
 | 代号 | 机型 | 平台 | SoC 标签 | sensor 提示 | Profile 情况 |
 |---|---|---|---|---|---|
@@ -91,6 +93,8 @@ sensor 列为注册表提示值，不覆盖设备实时探测结果。未知值�
 
 当前注册表包含 63 个设备代号（45 条 Shell 记录）。Rust/Shell 注册表由 CI 测试校验代号与 SoC 映射一致性。
 
+UMI 采集记录（传感器模组、CamX 配置目录与本次诊断边界）见 [`project-docs/devices/umi.md`](./devices/umi.md)。该记录属于“已采集”，不是实机调参验证。
+
 ## 设备档案
 
 - `device-polaris`：MIX 2S 设备档。
@@ -141,7 +145,8 @@ xcamctl check
 | 管理器 | 模块脚本 | WebUI |
 |---|---|---|
 | KernelSU | 支持模块安装与服务脚本 | `window.ksu.exec` Root Shell Bridge；Kotlin/WASM 主界面，HTML fallback |
-| APatch | 支持模块脚本 | 通过兼容的 `window.ksu.exec` Bridge；使用 APatch Insets 接口 |
+| SukiSU-Zako | 支持模块安装与服务脚本 | [WebView 源码](https://github.com/Lama3L9R/SukiSU-Zako/blob/zako/manager/app/src/main/java/zako/zako/zako/ui/webui/WebViewInterface.kt) 提供 `window.ksu.exec(cmd, callback)` 与 JSON `moduleInfo()`；Activity 自行处理 edge-to-edge 和 WebView Insets |
+| APatch | 支持模块脚本 | 通过兼容的 `window.ksu.exec` Bridge；Insets 能力随版本变化 |
 | FPatch / FolkPatch | 需按具体版本确认 | 仅在 WebView 提供兼容 `ksu.exec` API 时可用 |
 | Magisk | 支持安装、服务和 CLI | 当前没有 Magisk 专属 WebUI Root Shell Bridge；通过操作按钮或 root CLI |
 

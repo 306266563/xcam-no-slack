@@ -125,6 +125,39 @@ EOF
 		printf '  [FAIL] %-12s 期望 %s，得到 %s\n' "$1" "$2" "$_got"
 	fi
 }
+_probe_soc_label() {
+	# $1 = device code, $2 = ro.soc.model, $3 = board platform, $4 = expected label
+	_d="$(mktemp -d 2>/dev/null || echo "/tmp/xc-soc-label.$")"
+	mkdir -p "$_d" 2>/dev/null
+	cat > "$_d/getprop" <<EOF
+#!/bin/sh
+case "\$1" in
+  ro.product.device) echo "$1" ;;
+  ro.soc.model) echo "$2" ;;
+  ro.board.platform) echo "$3" ;;
+  *) exit 0 ;;
+esac
+EOF
+	chmod +x "$_d/getprop"
+	_got="$(PATH="$_d:$PATH" MODDIR="$LAB" sh -c '
+		. "$MODDIR/system/bin/xcam_common.sh" >/dev/null 2>&1
+		xc_soc_label
+	')"
+	rm -rf "$_d" 2>/dev/null
+	if [ "$_got" = "$4" ]; then
+		_pass=$((_pass + 1))
+	else
+		_fail=$((_fail + 1))
+		printf '  [FAIL] SoC label device=%s model=%s board=%s expected=%s got=%s\n' "$1" "$2" "$3" "$4" "$_got"
+	fi
+}
+_probe_soc_label umi "" kona "Snapdragon 865"
+_probe_soc_label alioth "" kona "Snapdragon 870"
+_probe_soc_label unknown "SM8250-AC" kona "Snapdragon 870"
+_probe_soc_label unknown "SM8250-AB" kona "Snapdragon 865 Plus"
+_probe_soc_label unknown "" kona "SM8250 family (model unknown)"
+printf '  （5 条 SoC 实际型号显示规则已校验）\n'
+
 _probe_soc sun          qcom-8elite
 _probe_soc sm8750       qcom-8elite
 _probe_soc pineapple    qcom-8gen3

@@ -2,7 +2,7 @@
 
 面向 Xiaomi、Redmi 和 POCO 设备的相机配置、性能档位与诊断模块。
 
-当前版本：**v1.5.0**
+当前版本：**v1.5.1**
 
 源码：[mouya-q/xcam-no-slack](https://github.com/mouya-q/xcam-no-slack)  
 更新记录：[CHANGELOG](project-docs/CHANGELOG.md) · 设备与平台清单：[SUPPORTED](project-docs/SUPPORTED.md)
@@ -22,12 +22,34 @@
 
 | 管理器 | 安装与开机服务 | 图形界面 |
 |---|---|---|
-| KernelSU | 支持 | 使用管理器 WebUI Root Shell Bridge，支持 Kotlin/WASM 与 HTML 降级界面 |
-| APatch | 支持 | 使用兼容的 `ksu.exec` Bridge；通过 `enableInsets` 处理系统栏 Insets |
-| FPatch / FolkPatch | 支持模块脚本 | WebView 提供兼容的 `window.ksu.exec(command, callback)` API 时可使用 |
-| Magisk | 支持安装、开机服务、操作按钮与 root 终端命令 | 当前模块没有 Magisk 专属 WebUI Root Shell Bridge；通过操作按钮或命令行管理 |
+| KernelSU | 支持 | 使用 `window.ksu.exec`；支持 Kotlin/WASM 与 HTML 降级界面 |
+| SukiSU-Zako | 支持 | 源码提供 `window.ksu.exec(cmd, callback)` 与 JSON 字符串形式的 `moduleInfo()`；复用 KernelSU 兼容桥接 |
+| APatch | 支持 | 使用 APatch 提供的兼容 `ksu.exec` 接口；Insets 由管理器版本单独处理 |
+| FPatch / FolkPatch | 按版本验证 | 仅在 WebView 实际提供兼容 `exec` Bridge 时启用 |
+| Magisk | 支持安装、开机服务与 CLI | 没有模块内置的 Magisk WebUI Root Shell Bridge；使用模块操作入口或 root CLI |
+| 其他模块管理器 | 取决于模块格式与服务兼容性 | 提供兼容 Bridge 或注入 `window.xcamRootBridge` 时可使用完整界面；否则使用操作入口和 CLI |
 
-安装脚本可以识别管理器，但这不代表每个管理器都提供图形界面所需的 JavaScript Bridge。缺少兼容 Bridge 时，模块的开机服务、操作按钮和命令行功能仍可使用。
+模块安装、开机服务、管理器操作入口、Root Shell Bridge、Insets 和 WASM 是不同的兼容项。不能仅凭能刷入 ZIP 就认定 WebUI 的 root 操作也可用。
+
+## WebUI Bridge 接入
+
+管理器可在加载 `index.html` 前注入 `window.xcamRootBridge`。该接口与当前前端的调用约定一致：
+
+```javascript
+window.xcamRootBridge = {
+  exec(command, callbackExpression) {
+    // 执行 root shell 命令，并调用全局回调：
+    // callback(exitCode, stdout, stderr)
+  },
+  moduleInfo() {
+    return { moduleDir: "/data/adb/modules/xcam_no_slack" };
+  },
+  enableEdgeToEdge(enabled) {},
+  enableInsets(enabled) {}
+};
+```
+
+`moduleInfo()` 可返回对象，也可返回 JSON 字符串；若提供 `moduleDir`，必须匹配 `/data/adb/modules/<模块 ID>`，模块 ID 仅允许字母、数字、点、下划线和连字符。其他路径会被拒绝，不会拼入 root shell 命令。Insets 方法可选。管理器若不提供可执行 root bridge，页面不会绕过权限边界自行提权；此时仍可通过管理器操作入口或 root 终端执行 `xcamctl`。
 
 ## 设备与平台适配
 

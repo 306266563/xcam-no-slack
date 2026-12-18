@@ -100,7 +100,9 @@ $Include = @(
 	'config',
 	'profiles',
 	'system',
-	'webroot'
+	'webroot',
+	'THIRD_PARTY_NOTICES.md',
+	'third_party'
 )
 
 foreach ($item in $Include) {
