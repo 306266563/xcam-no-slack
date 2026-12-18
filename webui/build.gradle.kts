@@ -20,6 +20,8 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
+            implementation("org.jetbrains.compose.material:material:1.13.0")
+            implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06")
             implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc06")
