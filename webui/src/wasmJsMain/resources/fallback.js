@@ -205,6 +205,7 @@
         var enabled = !!(s && s.enabled);
         var v = (s && s.version ? s.version : "未知") + " (" + (s && s.versionCode ? s.versionCode : "0") + ")";
         var p = s && s.profile ? s.profile : "未应用";
+        // Vector glyphs mirror LiquidFrame HomeStatusCard and the Apache-2.0 Material outline assets.
         return '<section class="fallback-card fallback-status ' + (enabled ? "" : "is-disabled") + '">' +
             '<div class="fallback-status-copy"><div class="fallback-status-title">' + (enabled ? "已启用" : "已停用") +
             '</div><div class="fallback-status-sub">' + escapeHtml(v) + '<br>当前档位 · ' + escapeHtml(p) +
