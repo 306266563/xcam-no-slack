@@ -1,6 +1,6 @@
 # 设备与平台支持矩阵
 
-更新：2026-12-17 · 模块版本：v1.5.1
+更新：2026-12-18 · 模块版本：v1.5.1
 
 本页由当前设备注册表和 profile 目录整理。**已登记、可识别、存在 profile、有参数依据、实机验证通过是不同状态。** 登记不代表所有系统、相机 App、HAL 和 sensor 组合均已通过实机测试。
 
@@ -143,7 +143,7 @@ xcamctl check
 | 管理器 | 模块脚本 | WebUI |
 |---|---|---|
 | KernelSU | 支持模块安装与服务脚本 | `window.ksu.exec` Root Shell Bridge；Kotlin/WASM 主界面，HTML fallback |
-| SukiSU-Zako | 支持模块安装与服务脚本 | 源码提供 `window.ksu.exec(cmd, callback)` 与 `moduleInfo()`；管理器自身启用 edge-to-edge 并处理 WebView Insets |
+| SukiSU-Zako | 支持模块安装与服务脚本 | [WebView 源码](https://github.com/Lama3L9R/SukiSU-Zako/blob/zako/manager/app/src/main/java/zako/zako/zako/ui/webui/WebViewInterface.kt) 提供 `window.ksu.exec(cmd, callback)` 与 JSON `moduleInfo()`；Activity 自行处理 edge-to-edge 和 WebView Insets |
 | APatch | 支持模块脚本 | 通过兼容的 `window.ksu.exec` Bridge；Insets 能力随版本变化 |
 | FPatch / FolkPatch | 需按具体版本确认 | 仅在 WebView 提供兼容 `ksu.exec` API 时可用 |
 | Magisk | 支持安装、服务和 CLI | 当前没有 Magisk 专属 WebUI Root Shell Bridge；通过操作按钮或 root CLI |
