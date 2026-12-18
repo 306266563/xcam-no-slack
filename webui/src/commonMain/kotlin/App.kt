@@ -109,16 +109,25 @@ private external fun markComposeReady()
             return;
         }
         let resolvedCommand = command;
-        try {
-            if (typeof api.moduleInfo === "function") {
-                const rawInfo = api.moduleInfo();
-                const info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
-                if (info && typeof info.moduleDir === "string" &&
-                    info.moduleDir.startsWith("/") && info.moduleDir.split("/").indexOf("..") === -1) {
-                    resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
-                }
+        if (typeof api.moduleInfo === "function") {
+            let rawInfo;
+            let info;
+            try {
+                rawInfo = api.moduleInfo();
+                info = typeof rawInfo === "string" ? JSON.parse(rawInfo) : rawInfo;
+            } catch (error) {
+                onFailure("管理器返回的模块信息无法读取：" + String(error && error.message ? error.message : error));
+                return;
             }
-        } catch (_) { }
+            if (info && info.moduleDir != null) {
+                if (typeof info.moduleDir !== "string" ||
+                    !/^\\/data\\/adb\\/modules\\/[A-Za-z0-9._-]+$/.test(info.moduleDir)) {
+                    onFailure("管理器返回了不安全或不受支持的模块目录");
+                    return;
+                }
+                resolvedCommand = command.split("/data/adb/modules/xcam_no_slack").join(info.moduleDir);
+            }
+        }
         window.__xcamExecSequence = (window.__xcamExecSequence || 0) + 1;
         const callbackName = "__xcam_exec_" + window.__xcamExecSequence;
         let finished = false;
@@ -127,7 +136,7 @@ private external fun markComposeReady()
             finished = true;
             delete window[callbackName];
             onFailure("模块命令执行超时。请检查管理器 Root Shell Bridge 和模块安装状态。");
-        }, 15000);
+        }, 35000);
         window[callbackName] = (code, stdout, stderr) => {
             if (finished) return;
             finished = true;
