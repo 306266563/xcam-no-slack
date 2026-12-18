@@ -3,7 +3,7 @@
 
     var root = document.getElementById("fallbackApp");
     var composeRoot = document.getElementById("composeApp");
-    var FALLBACK_VERSION = "v1.5.1";
+    var FALLBACK_VERSION = "v1.5.2";
     var FALLBACK_DIR = "/data/adb/modules/xcam_no_slack";
     var api = [window.xcamRootBridge, window.ksu, window.apatch, window.fpatch].find(function (candidate) {
         return candidate && typeof candidate.exec === "function";
@@ -203,12 +203,9 @@
 
     function statusView(s) {
         var enabled = !!(s && s.enabled);
-        var v = (s && s.version ? s.version : "未知") + " (" + (s && s.versionCode ? s.versionCode : "0") + ")";
-        var p = s && s.profile ? s.profile : "未应用";
-        // Material check_circle_outline/info vectors mirror LiquidFrame HomeStatusCard (Apache-2.0).
         return '<section class="fallback-card fallback-status ' + (enabled ? "" : "is-disabled") + '">' +
             '<div class="fallback-status-copy"><div class="fallback-status-title">' + (enabled ? "已启用" : "已停用") +
-            '</div><div class="fallback-status-sub">' + escapeHtml(v) + '<br>当前档位 · ' + escapeHtml(p) +
+            '</div><div class="fallback-status-sub">软件版本：' + escapeHtml(s && s.version ? s.version : "未知") +
             '</div></div><svg class="fallback-status-mark" viewBox="0 0 24 24" aria-hidden="true">' +
             (enabled
                 ? '<path d="M16.59 7.58L10 14.17l-3.59-3.58L5 12l5 5 8-8zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z" fill="currentColor" fill-rule="evenodd"/>'
@@ -216,11 +213,28 @@
             '</svg></section>';
     }
 
+    function metricView(title, value) {
+        return card('<div class="fallback-metric-label">' + escapeHtml(title) + '</div>' +
+            '<div class="fallback-metric-value">' + escapeHtml(value) + '</div>', 'fallback-metric');
+    }
+
     function renderOverview() {
         var s = state && state.status ? state.status : {};
         var html = '<div class="fallback-stack">';
         if (state) {
-            html += statusView(s);
+            var settings = state.settings ? (state.settings.settings || state.settings) : {};
+            var enabledKeys = [
+                "ENABLE_FAST_CAMERA", "ENABLE_NIGHT_MULTIFRAME", "ENABLE_PERF_THREAD",
+                "ENABLE_PERF_CAMERA", "ENABLE_PERF_THERMAL", "ENABLE_VIDEO_STABLE",
+                "ENABLE_MTK_LIVEVIEW"
+            ];
+            var enabledCount = enabledKeys.filter(function (key) { return !!settings[key]; }).length;
+            var profiles = state.profiles ? (state.profiles.profiles || []) : [];
+            html += '<div class="fallback-overview-grid">' + statusView(s) +
+                '<div class="fallback-metrics">' +
+                metricView("已启用选项", String(enabledCount)) +
+                metricView("可用档位", String(profiles.length)) +
+                '</div></div>';
             if (s.version && s.version !== FALLBACK_VERSION) {
                 html += card('<strong>模块文件版本不一致</strong><p>当前界面 ' + FALLBACK_VERSION + '，模块后端 ' +
                     escapeHtml(s.version) + '。请安装完整 ZIP，不要只替换 webroot。</p>', 'fallback-warning');
@@ -232,8 +246,9 @@
                     '请查看诊断日志。</p>', 'fallback-warning');
             }
             html += '<div class="fallback-label">设备信息</div>' + card(
-                info("设备", s.model) + info("设备代号", s.device) +
+                info("模块版本", s.version) + info("模块版本代码", s.versionCode) +
                 info("系统版本", "Android " + (s.android || "未知")) +
+                info("设备", s.model) + info("设备代号", s.device) +
                 info("系统架构", s.abi) + info("芯片平台", (s.platform || "未知") + " · " + (s.soc || "未知")) +
                 info("当前档位", s.profile) + info("配置叠加文件", s.overlayFiles)
             );
@@ -341,7 +356,11 @@
             page === "modules" ? "模块" :
             page === "repository" ? "仓库" :
             page === "settings" ? "设置" : "诊断";
-        var sub = state && state.status ? (state.status.version || "") : "兼容模式";
+        var sub = page === "overview"
+            ? (state && state.status ? state.status.version || FALLBACK_VERSION : FALLBACK_VERSION)
+            : page === "modules" ? "相机功能与性能档位"
+            : page === "repository" ? "本地设备与平台配置"
+            : page === "settings" ? "模块运行与写入策略" : "设备与相机状态检查";
         var body = page === "overview" ? renderOverview() :
             page === "modules" ? renderModules() :
             page === "repository" ? renderRepository() :

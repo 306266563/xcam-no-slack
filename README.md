@@ -2,7 +2,7 @@
 
 面向 Xiaomi、Redmi 和 POCO 设备的相机配置、性能档位与诊断模块。
 
-当前版本：**v1.5.1**
+当前版本：**v1.5.2**
 
 源码：[mouya-q/xcam-no-slack](https://github.com/mouya-q/xcam-no-slack)  
 更新记录：[CHANGELOG](project-docs/CHANGELOG.md) · 设备与平台清单：[SUPPORTED](project-docs/SUPPORTED.md)
@@ -124,6 +124,11 @@ xcamctl set RISK_LEVEL safe
 xcamctl rollback
 xcamctl disable
 ```
+
+
+## 致谢
+
+感谢 [LiquidFrame](https://github.com/mouya-q/LiquidFrame) 的状态卡和玻璃 Dock 实现，感谢 [Miuix](https://github.com/compose-miuix-ui/miuix) 提供的 Compose 组件，也感谢 [Material Design Icons](https://github.com/google/material-design-icons) 与 [LSPosed](https://github.com/LSPosed/LSPosed) 的开源工作
 
 ## 构建与测试
 

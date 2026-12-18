@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.5.2
+
+- 首页改为两列卡片布局，状态卡的配色、图标位置和尺寸按 LiquidFrame 对齐
+- 页面标题放回滚动内容，模块、仓库、设置和诊断页不再固定顶栏
+- Dock 独立采样完整页面内容，页面玻璃控件使用单独的背景采样层
+- HTML fallback 同步页面标题、状态卡布局和底部实时玻璃 Dock
+- README 补充项目致谢与引用仓库
+
 ## v1.5.1
 
 - 首页状态图标改用 LiquidFrame `HomeStatusCard` 的 `Icons.Outlined.CheckCircle` / `Icons.Outlined.Info`，包括右下角 112 dp 图标、偏移与 0.82 tint；HTML fallback 使用相同 outlined glyph。保留 LiquidFrame 与 Google Material Icons 的 Apache-2.0 来源说明。
