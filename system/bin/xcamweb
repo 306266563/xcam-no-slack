@@ -176,7 +176,8 @@ cmd_logs() {
 		          ro.build.version.sdk ro.miui.ui.version.name; do
 			printf '%-34s = %s\n' "$_k" "$(getprop "$_k" 2>/dev/null)"
 		done
-		printf '\n本模块识别: 代号=%s 平台=%s 芯片型号=%s 相机档位族=%s 厂商策略=%s\n' \
+		printf '\n设备识别名称: %s\n' "$(xc_model_display)"
+		printf '本模块识别: 代号=%s 平台=%s 芯片型号=%s 相机档位族=%s 厂商策略=%s\n' \
 			"$(xc_device_code)" "$(xc_platform)" "$(xc_soc_label)" "$(xc_soc_series)" "$(xc_iq_capability_text "$(xc_platform)")"
 	} > "$_tmp/02-device.txt" 2>&1
 
