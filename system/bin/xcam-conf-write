@@ -29,6 +29,10 @@ esac
 
 dir="$(dirname "$conf_file")"
 mkdir -p "$dir" 2>/dev/null || exit 1
+command -v ln >/dev/null 2>&1 || {
+	printf '%s\n' "hard-link locking requires the ln applet" >&2
+	exit 1
+}
 lock_file="${conf_file}.lock.link"
 token_file="${lock_file}.token.$$"
 tmp="${conf_file}.tmp.$$"
