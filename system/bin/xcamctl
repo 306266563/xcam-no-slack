@@ -2418,7 +2418,7 @@ xc_webui_state() {
 	xc_webui_kv "miui" "$_osv"
 	xc_webui_kv "soc" "$(xc_soc_series 2>/dev/null)"
 	# 相机包信息缓存 10 分钟：dumpsys 在部分机型上要几百毫秒到秒级，每次刷 state 都跑会把页面拖慢。
-	# HAL 指纹已不在页面上显示，state 不再计算它。
+	# 页面不显示 HAL 指纹，state 不再计算它。
 	_camcache="$MODDIR/run/.camcache"
 	_camv=""
 	if [ -f "$_camcache" ]; then
@@ -2427,7 +2427,7 @@ xc_webui_state() {
 		if { [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; } && [ -f "$_camcache" ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; case "$_camv" in *"|未知|"*) _camv="" ;; esac; fi
 	fi
 	if [ -z "$_camv" ]; then
-		_td="$MODDIR/run/.wstmp.$$"
+		_td="${MODDIR:-.}/run/.wstmp.$$"
 		mkdir -p "$_td" 2>/dev/null
 		( xc_cam_pkg_version 2>/dev/null > "$_td/cam" ) </dev/null >/dev/null 2>&1 &
 		wait 2>/dev/null
