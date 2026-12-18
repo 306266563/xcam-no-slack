@@ -5,7 +5,7 @@
 - 状态图标改为实心 check-circle，形态贴近 LSPosed 首页成功状态；未直接引入 GPL 图标文件。
 - 底部导航栏改为页面内容之上的悬浮层，使用同一 Backdrop 捕获滚动内容；各列表增加底部滚动留白。
 - 设置页列表接入 nested-scroll，非概览页使用固定顶栏；HTML fallback 增加粘性毛玻璃标题栏。
-- 配置写入在缺少或无法使用 `flock` 时回退到原子目录锁，并覆盖六进程并发写入测试。
+- 配置写入统一使用同目录 hard-link 原子锁，不依赖 `flock`；锁获取时绑定唯一 owner token，锁遗留时 fail-closed，并覆盖六进程并发写入测试。
 - 新增 `window.xcamRootBridge` 管理器适配入口；未提供兼容 root bridge 的管理器继续使用操作入口和 CLI。
 - WebUI 的 SoC 标签显示实际芯片型号；共享的 SM8250 tuning family 保持不变。
 
