@@ -70,6 +70,9 @@ for token in 'ui)       cmd_ui' 'status) ui_status' 'settings) ui_settings' 'pro
 done
 grep -Fq 'window.ksu' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "WebUI 使用 FPatch callback API" || bad "FPatch WebView API 缺失"
 grep -Fq 'xc_profile_chain()' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 继承链解析器存在" || bad "缺少 Profile 继承链解析器"
+grep -Fq '[ -n "$_kind" ] || continue' "$SRC/system/bin/xcam_apply.sh" && ok "Profile 跳过空指令类型" || bad "Profile 空白行仍会进入指令分发"
+if grep -F 'for _f in module.prop customize.sh service.sh' "$SRC/system/bin/xcamweb" >/dev/null; then bad "自检错误要求刷入后保留 customize.sh"; else ok "自检不再要求安装器删除的 customize.sh"; fi
+if grep -F 'for f in module.prop customize.sh service.sh' "$SRC/diagnose.sh" >/dev/null; then bad "诊断脚本错误要求 customize.sh 留存"; else ok "诊断脚本不再把 customize.sh 判为缺失"; fi
 grep -Fq 'xc_backup_missing()' "$SRC/system/bin/xcam_common.sh" && ok "新建文件备份记录存在" || bad "缺少新建文件备份记录"
 
 # FolkPatch/APatch sources customize.sh into its installer shell. Do not exit that shell.
@@ -468,7 +471,9 @@ xc_conf_set RISK_LEVEL file
 xc_conf_set ENABLE_FILE true
 mkdir -p "$MOD/profiles/parent" "$MOD/profiles/child"
 cat > "$MOD/profiles/parent/overrides.list" <<'EOF'
-# parent
+   # parent comment with indentation
+   
+	
 file|FAKEDIR|camxoverridesettings.txt|parentKey|1
 EOF
 printf 'parent\n' > "$MOD/profiles/child/base"
@@ -482,7 +487,8 @@ sed -i "s#FAKEDIR#$fakedir#g" "$MOD/profiles/parent/overrides.list" "$MOD/profil
 	awk -v d="$fakedir" '{gsub(/FAKEDIR/,d); print}' "$MOD/profiles/child/overrides.list" > "$TMP/y" && mv "$TMP/y" "$MOD/profiles/child/overrides.list"
 }
 
-xc_apply_profile child >/dev/null 2>&1
+xc_apply_profile child > "$TMP/profile-apply.log" 2>&1
+if grep -q '未知指令:' "$TMP/profile-apply.log"; then bad "Profile 空白行触发未知指令警告"; else ok "Profile 空白行与缩进注释被忽略"; fi
 if grep -q '^parentKey=1$' "$fakedir/camxoverridesettings.txt"; then ok "父档条目已应用"; else bad "父档未应用"; fi
 if grep -q '^childKey=2$' "$fakedir/camxoverridesettings.txt"; then ok "子档条目已应用"; else bad "子档未应用"; fi
 if [ "$(cat "$MOD/run/state")" = "child" ]; then ok "状态记录为最外层 profile"; else bad "状态记录错误: $(cat "$MOD/run/state")"; fi
