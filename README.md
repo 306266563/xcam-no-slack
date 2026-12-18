@@ -49,7 +49,7 @@ window.xcamRootBridge = {
 };
 ```
 
-`moduleInfo()` 可返回对象，也可返回 JSON 字符串；`moduleDir` 必须是绝对路径，且不能包含 `..` 路径段。Insets 方法可选。管理器若不提供可执行 root bridge，页面不会绕过权限边界自行提权；此时仍可通过管理器操作入口或 root 终端执行 `xcamctl`。
+`moduleInfo()` 可返回对象，也可返回 JSON 字符串；若提供 `moduleDir`，必须匹配 `/data/adb/modules/<模块 ID>`，模块 ID 仅允许字母、数字、点、下划线和连字符。其他路径会被拒绝，不会拼入 root shell 命令。Insets 方法可选。管理器若不提供可执行 root bridge，页面不会绕过权限边界自行提权；此时仍可通过管理器操作入口或 root 终端执行 `xcamctl`。
 
 ## 设备与平台适配
 
