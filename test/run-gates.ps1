@@ -44,8 +44,8 @@ if (-not $gateBash) {
 }
 
 # python：功能验证门要用
-$pyExe = 'C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
-if (-not (Test-Path $pyExe)) { $pyExe = (Get-Command python -ErrorAction SilentlyContinue).Source }
+$pyExe = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (-not $pyExe -and $env:DSH_PYTHON) { $pyExe = $env:DSH_PYTHON }
 
 # ---------------------------------------------------------------------------
 # 门禁清单
@@ -111,7 +111,7 @@ $gates += NewGate '角色判定' $gateBash @("$R/test/test-role-map.sh", $R) '�
 $gates += NewGate '平台判定' $gateBash @("$R/test/test-platform.sh", $R) 'sdm845 被判成 unknown' $true $false
 
 # 7 全命令审计门
-#   之前是用户测一次、我修一个、再测、又发现一个。根因是只测刚改的路径。
+#   只测刚改的路径，漏掉的命令流程只能等真机暴露。
 #   本门用假 dumpsys / 假 getprop / 真配置，把每条用户命令跑一遍。
 $gates += NewGate '全命令审计' $gateBash @("$R/test/audit-commands.sh", $R) '只测改动路径，其余命令静默失败' $true $false
 

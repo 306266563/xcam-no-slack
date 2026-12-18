@@ -234,7 +234,7 @@ README 加「7.5 网页界面（WebUI）」一节与目录结构里的 `webroot/
 ### 交付
 
 ```
-C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\xcam-v1.4.1.zip
+xcam-v1.4.1.zip
 ```
 
 ---
@@ -262,7 +262,7 @@ README 安装段补管理器内检查更新的说明；Release 附件名与打�
 ### 交付
 
 ```
-C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.4.0.zip
+相机不摆烂-v1.4.0.zip
 ```
 
 ---
@@ -287,7 +287,7 @@ C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机�
 ### 交付
 
 ```
-C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera\dist\相机不摆烂-v1.3.0.zip
+相机不摆烂-v1.3.0.zip
 ```
 
 ---

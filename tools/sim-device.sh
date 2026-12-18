@@ -16,14 +16,14 @@
 #        sh tools/sim-device.sh polaris verify      # 跑验证包 customize.sh
 #        sh tools/sim-device.sh polaris suite       # 常用组合，只建一次环境
 #
-#  suite 为什么存在（用户 m02485：跑一条要一两分钟，太慢）：
+#  suite 为什么存在（单条测试要一两分钟，太慢）：
 #    Git Bash 下一次 fork 约 90ms，而单条命令内部本来就有一两百次 fork。
 #    以前的用法是每条命令跑一次脚本，每次都重新 cp 一遍 config/profiles/system
 #    （几十个文件），光搭环境就占掉相当一部分时间。
 #    suite 把常用命令在一次会话里连着跑，临时目录只建一次，
 #    输出统一带标题分隔。总耗时和单跑一条命令差不多，能测的东西多一倍。
 #
-#  已固化的机型（数据来自用户真机回传）：
+#  已固化的机型（真机回传数据）：
 #    polaris  Xiaomi MIX 2S          sdm845  高通  Android 17，有 morpho（覆盖 id 0/1）
 #    xaga     Redmi Note 11T Pro     mt6895  联发科  Android 13，无 morpho
 #    dada     Xiaomi 15 (新世代)      sun     高通  CamX 键名未知

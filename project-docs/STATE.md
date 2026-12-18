@@ -27,7 +27,6 @@
 | 项 | 值 |
 |---|---|
 | 名称 | **相机不摆烂**（`xcam_no_slack`） |
-| 路径 | `C:\Users\1\Documents\deepseek-harness\default-workspace\xcam-camera` |
 | 形态 | Magisk / KernelSU / APatch 模块，纯离线 |
 | 路线 | 不榨取 ISP，只改相机链路的运行条件，外加诊断留证 |
 | 测试机 | 小米 MIX 2S（`polaris` / sdm845），KernelSU |
@@ -339,27 +338,15 @@ dist/
 
 ---
 
-## 十一、用户偏好
 
-- 要诚实：效果不保证就说不保证，做不到就说做不到
-- 不要只优化测试机：MIX 2S 只用来借鉴，不能当其他机型的默认
-- 不做侵权的事：不内置 GCam，不提取徕卡/小米专有资源
-- 优先"能用"：Rust 跑不了就用 shell
-- 兼容第一：不能因为改配置导致相机打不开
-- 要更新日志，陈述句、不用第二人称、按新增/修复/改进分组
-- 反复要求实测验证，不接受推测当结论
-- 交付文件名不带时间戳
-
----
 
 ## 十二、环境备忘
 
 | 项 | 值 |
 |---|---|
-| 真 bash | `D:\Git\bin\bash.exe` |
-| 7-Zip | `D:\7-Zip\7z.exe` |
-| Python | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
-| MIX 2S 固件 | `D:\mix2s刷机包\polaris_images_OS4.0.0.31...\images\` |
+| 真 bash | Git 自带的 bash |
+| 7-Zip | 已安装的 7z |
+| Python | 系统 PATH 中的 python |
 
 PowerShell 对 `${}`、`$rel:`、嵌套中文引号、反引号很容易出错，把 shell 写到文件里
 再执行，不要塞进 PowerShell 字符串。

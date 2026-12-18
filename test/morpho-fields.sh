@@ -172,7 +172,7 @@ fi
 
 #  ⑦ sensor 名清洗（真机回传暴露的问题）
 #
-#  用户真机（MIX 2S）回传的 tuning 表原始名是：
+#  MIX 2S 真机回传的 tuning 表原始名是：
 #      default primax_ov5675 semco_imx363 semco_s5k3m3
 #  第一版直接把原始名当 sensor 型号用，于是：
 #    · `default` 被当成一颗 sensor -> 报告写"合计 4 颗"（多了个不是 sensor 的）

@@ -2,7 +2,7 @@
 #  test/camera-list-fallback.sh —— xc_camera_list 的 provider 未运行回退
 #
 #  为什么需要（真机实测，2026-10-03，MIX 2S）
-#  用户两次刷包自检，xc_camera_list 两次都返回空。原因不是解析器错，
+#  两次刷包自检时 xc_camera_list 都返回空。原因不是解析器错，
 #  而是相机 provider 惰性启动 —— 开机后没开过相机时：
 #      Number of camera devices: 0
 #  于是解析结果为空，而且不报错（dumpsys 的其它段落照样有内容）。

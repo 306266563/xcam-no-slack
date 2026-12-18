@@ -1,7 +1,7 @@
 # PRD v1.3.0 — 证据等级：让「实测过的」和「还在试的」在输出上分得开
 
 > 状态：已实施（2026-12-09）
-> 关联：`m00520`（用户要求迭代升级 + 参考开源相机模块）
+> 关联：迭代升级 + 参考开源相机模块
 > 借鉴来源：`bitz010/OpenCamSilicon`（MIT）的三级验证状态
 > `unverified_draft` / `offline_candidate` / `live_verified`
 

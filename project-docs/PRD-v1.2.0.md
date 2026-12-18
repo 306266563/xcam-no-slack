@@ -115,8 +115,7 @@ WebUI 废弃后没有任何汇总出口。
 - 属性快照引入「读到旧值」的风险。这是本轮**唯一的高危改动**，必须有失效机制
   与一致性门禁，不能靠「反正没人改属性」这种假设。
 - `sh` 无 `local`，函数内变量必须带前缀（bug #11 的教训）。
-- 本机 `pwsh` 走 `C:\Users\1\.dsh\tools\pwsh7`；python 用
-  `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`。
+- 本机用 PowerShell 7 与系统 PATH 里的 python。
 - python 不认 MSYS 的 `/tmp`，脚本写项目目录下；跑 `erofs.py` 需
   `MSYS2_ARG_CONV_EXCL='*'` 与 `PYTHONIOENCODING=utf-8`。
 

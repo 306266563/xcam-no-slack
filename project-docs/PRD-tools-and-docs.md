@@ -69,7 +69,7 @@ data_off = 2816+32+16 = 2864
 ## 四、限制条件
 
 - 唯一的 EROFS 样本是 dada 的**残缺镜像**（vendor.img 92 MB / 声明 1.45 GB，只有 6.3%）。修好的判定标准只能是「在已下载区域内的文件能正确读出」；`/vendor/etc/` 这类目录 inode 落在截断区，读不到属正常，不算失败。
-- 本机 `pwsh` 必须走 `C:\Users\1\.dsh\tools\pwsh7`（加 PATH）；`powershell.exe` 5.1 跑不了门禁。
+- 需要 PowerShell 7（`pwsh`）；`powershell.exe` 5.1 跑不了门禁。
 - python 不认 MSYS 的 `/tmp`，脚本要写在项目目录下。
 - `MSYS2_ARG_CONV_EXCL='*'` 与 `PYTHONIOENCODING=utf-8` 两个环境变量跑 erofs.py 时必须设。
 

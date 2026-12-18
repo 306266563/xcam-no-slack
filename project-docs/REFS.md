@@ -63,6 +63,6 @@
 
 ## 六、原文留存位置
 
-- 用户下载的 13 篇：`C:\Users\1\Downloads\*.md`
+- 下载的 13 篇参考文档（本地离线保存）
 - GitHub 直取的三篇：`local/refs/log2.md`、`tag.md`、`chicdk.md`（与用户下载的对应文件逐字节一致）
 - `local/` 在 `.gitignore` 内，不入库

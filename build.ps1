@@ -21,7 +21,7 @@ if (-not $Version -or -not $Id) { throw "module.prop 缺少 version 或 id" }
 # 包名用「xcam + 版本」：
 #   · 不用显示名 —— GitHub Release 资产名只认 ASCII，中文会被管理员（或 API）剥掉
 #     变成 "-vX.Y.Z.zip"，update.json 的 zipUrl 就 404（2026-12-16 实测）
-#   · 不带时间戳 —— 用户实测反馈：一堆同名不同时间的包分不清哪个过了验证。
+#   · 不带时间戳 —— 同名不同时间的包分不清哪个过了验证。
 #     版本号本身就能区分，改了东西就升版本，不要靠时间戳认包。
 #     重打包会覆盖同名旧包（下面那段先清 dist，再写新的），不留残骸。
 $ZipName = "xcam_no_slack-$Version.zip"
