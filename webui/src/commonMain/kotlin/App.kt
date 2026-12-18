@@ -595,6 +595,7 @@ private fun OverviewPage(
                                 color = statusColor,
                             )
                         }
+                        // Adapted from LiquidFrame HomeStatusCard (Apache-2.0; see THIRD_PARTY_NOTICES.md).
                         Icon(
                             imageVector = if (enabled) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
                             contentDescription = null,
