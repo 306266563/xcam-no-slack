@@ -29,6 +29,13 @@ has "$FALLBACK" "unhandledrejection" "WASM promise failures can enter fallback U
 has "$FALLBACK" "WebAssembly" "Fallback handles unavailable WebAssembly"
 
 has "$APP" "title = \"Wake up the camera\"" "Overview heading scrolls with page content"
+has "$APP" "topPadding = 50.dp" "Overview heading follows LiquidFrame top spacing"
+has "$APP" "Color(0xFFDDF8E4)" "Enabled status card matches LiquidFrame fill"
+has "$APP" "Color(0xFF56D47D)" "Enabled status mark matches LiquidFrame tint"
+has "$APP" "RoundedCornerShape(18.dp)" "Status and metric cards use LiquidFrame corner radius"
+has "$APP" "Modifier.weight(1f).aspectRatio(1f)" "Metric stack matches the status card height"
+has "$CSS" "padding: 50px 0 12px;" "Fallback heading matches LiquidFrame top spacing"
+has "$CSS" "background: #ddf8e4;" "Fallback status card matches LiquidFrame fill"
 has "$APP" "PageHeading(\"模块\"" "Modules heading scrolls with page content"
 has "$APP" "PageHeading(\"仓库\"" "Repository heading scrolls with page content"
 has "$APP" "PageHeading(\"设置\"" "Settings heading scrolls with page content"

@@ -34,7 +34,7 @@ body {
     overflow-y: auto;
     overscroll-behavior: contain;
     touch-action: pan-y;
-    padding: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 20px) 20px calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + 120px);
+    padding: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) 12px calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + 136px);
     box-sizing: border-box;
     background: #f6f6f6;
     color: #171717;
@@ -45,7 +45,7 @@ body {
     position: relative;
     z-index: 1;
     margin: 0;
-    padding: 24px 4px 12px;
+    padding: 50px 0 12px;
     background: transparent;
 }
 
@@ -56,9 +56,9 @@ body {
 
 .fallback-header h1 {
     margin: 0;
-    font-size: 34px;
+    font-size: 36px;
     line-height: 1.16;
-    font-weight: 500;
+    font-weight: 400;
 }
 
 .fallback-header p {
@@ -70,7 +70,7 @@ body {
 .fallback-stack {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .fallback-label {
@@ -100,12 +100,14 @@ body {
     display: flex;
     align-items: flex-start;
     box-sizing: border-box;
-    background: #ddf7e5;
+    border-radius: 18px;
+    padding: 16px;
+    background: #ddf8e4;
     color: #171717;
 }
 
 .fallback-status.is-disabled {
-    background: #eceff0;
+    background: #f0f0f2;
     color: #171717;
 }
 
@@ -116,7 +118,7 @@ body {
 }
 
 .fallback-status-title {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 600;
     margin-bottom: 7px;
 }
@@ -132,12 +134,12 @@ body {
     bottom: -22px;
     width: 112px;
     height: 112px;
-    color: #34c759;
+    color: #56d47d;
     opacity: .82;
 }
 
 .fallback-status.is-disabled .fallback-status-mark {
-    color: #8e8e93;
+    color: #6e6e73;
 }
 
 .fallback-metrics {
@@ -149,22 +151,24 @@ body {
 
 .fallback-metric {
     min-width: 0;
-    min-height: 82px;
+    min-height: 79px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: 16px;
+    justify-content: center;
+    padding: 14px;
+    border-radius: 18px;
 }
 
 .fallback-metric-label {
     color: #777;
-    font-size: 14px;
+    font-size: 13px;
+    font-weight: 500;
 }
 
 .fallback-metric-value {
     color: #171717;
-    font-size: 27px;
+    font-size: 24px;
     line-height: 1.05;
     font-weight: 550;
 }

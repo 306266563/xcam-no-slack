@@ -29,9 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.Icon
 import androidx.compose.material.icons.Icons
@@ -504,12 +507,11 @@ private val features = listOf(
 )
 
 @Composable
-private fun PageHeading(title: String, subtitle: String? = null) {
+private fun PageHeading(title: String, subtitle: String? = null, topPadding: Dp = 26.dp) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .padding(top = 26.dp, bottom = 8.dp),
+            .padding(top = topPadding, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
@@ -525,17 +527,23 @@ private fun PageHeading(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun MetricTile(title: String, value: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth().height(82.dp),
-        cornerRadius = 20.dp,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        colors = CardDefaults.defaultColors(color = Color.White, contentColor = Color(0xFF111113)),
+private fun MetricTile(title: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(text = title, fontSize = 14.sp, color = Color(0xFF777777))
-            Text(text = value, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Color(0xFF111113))
-        }
+        Text(title, color = Color(0xFF777777), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            value,
+            color = Color(0xFF111113),
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
@@ -557,13 +565,13 @@ private fun OverviewPage(
             .fillMaxSize()
             .then(scrollModifier)
             .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-            .padding(bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 136.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PageHeading(
             title = "Wake up the camera",
             subtitle = snapshot?.status?.string("version")?.ifBlank { WEBUI_VERSION } ?: WEBUI_VERSION,
+            topPadding = 50.dp,
         )
         when {
             isLoading -> {
@@ -587,49 +595,58 @@ private fun OverviewPage(
                 val enabled = snapshot.status.flag("enabled")
                 val hal = snapshot.status.string("hal")
                 val fuseCount = snapshot.status.string("fuse", "0")
-                val statusMark = if (enabled) Color(0xFF34C759) else Color(0xFF8E8E93)
-                val statusFill = if (enabled) Color(0xFFDDF7E5) else Color(0xFFECEFF0)
-                val profile = snapshot.status.string("profile").ifBlank { "未应用" }
+                val statusMark = if (enabled) Color(0xFF56D47D) else Color(0xFF6E6E73)
+                val statusFill = if (enabled) Color(0xFFDDF8E4) else Color(0xFFF0F0F2)
                 val installedVersion = snapshot.status.string("version").ifBlank { "未知" }
                 val enabledFeatureCount = features.count { snapshot.settings.flag(it.key) }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Card(
-                        modifier = Modifier.weight(1f).aspectRatio(1f),
-                        cornerRadius = 22.dp,
-                        insideMargin = PaddingValues(16.dp),
-                        colors = CardDefaults.defaultColors(color = statusFill, contentColor = Color(0xFF111113)),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(statusFill),
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Column(
-                                modifier = Modifier.align(Alignment.TopStart),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Text(
-                                    text = if (enabled) "已启用" else "已停用",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF111113),
-                                )
-                                Text(
-                                    text = "软件版本：$installedVersion",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF111113),
-                                )
-                            }
-                            // LiquidFrame HomeStatusCard: bottom-end outlined status mark.
-                            Icon(
-                                imageVector = if (enabled) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
-                                contentDescription = null,
-                                tint = statusMark.copy(alpha = 0.82f),
-                                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 20.dp, y = 22.dp).size(112.dp),
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Top,
+                        ) {
+                            Text(
+                                if (enabled) "已启用" else "已停用",
+                                color = Color(0xFF111113),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "软件版本：$installedVersion",
+                                color = Color(0xFF111113),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
+                        // LiquidFrame HomeStatusCard: bottom-end outlined status mark.
+                        Icon(
+                            imageVector = if (enabled) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = statusMark.copy(alpha = 0.82f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 20.dp, y = 22.dp)
+                                .size(112.dp),
+                        )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MetricTile("已启用选项", enabledFeatureCount.toString())
-                        MetricTile("可用档位", snapshot.profiles.size.toString())
+                    Column(
+                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MetricTile("已启用选项", enabledFeatureCount.toString(), Modifier.weight(1f))
+                        MetricTile("可用档位", snapshot.profiles.size.toString(), Modifier.weight(1f))
                     }
                 }
 
