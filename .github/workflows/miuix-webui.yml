@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate:
@@ -40,3 +40,27 @@ jobs:
           path: dist/xcam_no_slack-v1.5.2.zip
           if-no-files-found: error
           retention-days: 5
+
+      - name: Remove merged work branches
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git fetch --no-tags origin "refs/heads/master:refs/remotes/origin/master"
+          for branch in \
+            "feat/miuix-webui-settings" \
+            "fix/webui-glass-bridge-v151" \
+            "hardening/v1.5.0-compat"; do
+            remote_ref="refs/remotes/origin/cleanup-${branch//\//-}"
+            if ! git fetch --no-tags origin "refs/heads/$branch:$remote_ref" 2>/dev/null; then
+              echo "Already absent: $branch"
+              continue
+            fi
+            if git merge-base --is-ancestor "$remote_ref" refs/remotes/origin/master; then
+              gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/$branch"
+              echo "Deleted merged branch: $branch"
+            else
+              echo "Kept branch with commits not in master: $branch"
+            fi
+          done
