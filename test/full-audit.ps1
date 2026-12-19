@@ -221,7 +221,7 @@ ModuleFiles @('.sh','.ps1','xcamctl','xcamweb') | ForEach-Object {
 Head '9. AI 痕迹'
 $ai = 0
 ModuleFiles @('.sh','.ps1','.list','.conf','xcamctl','xcamweb','index.html') |
-	Where-Object { $_.FullName -notmatch 'strip-ai-style|full-audit|toybox-compat' } | ForEach-Object {
+	Where-Object { $_.FullName -notmatch 'full-audit|toybox-compat' } | ForEach-Object {
 	$c = Get-Content $_.FullName -Raw -Encoding UTF8 -EA SilentlyContinue
 	$n = ([regex]::Matches($c, '\*\*|【|】')).Count
 	if ($n -gt 0) { Fail "$($_.FullName.Replace($root+'\','')): $n 处"; $ai += $n }

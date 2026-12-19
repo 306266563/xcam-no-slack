@@ -40,37 +40,3 @@ jobs:
           path: dist/xcam_no_slack-v1.5.2.zip
           if-no-files-found: error
           retention-days: 5
-
-  cleanup-merged-branches:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: validate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Remove fully merged work branches
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          repo="$GITHUB_REPOSITORY"
-          for branch in \
-            "feat/miuix-webui-settings" \
-            "fix/webui-glass-bridge-v151" \
-            "hardening/v1.5.0-compat"; do
-            remote_ref="refs/remotes/origin/$branch"
-            if ! git show-ref --verify --quiet "$remote_ref"; then
-              echo "Already absent: $branch"
-              continue
-            fi
-            if git merge-base --is-ancestor "$remote_ref" refs/remotes/origin/master; then
-              gh api --silent --method DELETE "repos/$repo/git/refs/heads/$branch"
-              echo "Deleted fully merged branch: $branch"
-            else
-              echo "Kept branch with commits not in master: $branch"
-            fi
-          done
