@@ -83,16 +83,24 @@ else
 fi
 grep -Fq 'chown "$2:$3" "$1"' "$SRC/customize.sh" && ok "权限兜底函数使用正确的 owner/group 参数" || bad "权限兜底函数 owner/group 参数错误"
 
-# The Miuix large title is connected to the active scrollable through its documented nested-scroll contract.
-grep -Fq 'nestedScroll(scrollBehavior.nestedScrollConnection)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏连接列表滚动事件" || bad "Miuix nestedScroll 连接缺失"
-grep -Fq 'expandable = page == Page.Overview' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "概览大标题折叠，二级页固定标题栏" || bad "页面顶栏配置缺失"
-grep -Fq 'isContentScrolled = currentContentScrolled' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏状态跟随当前页面滚动" || bad "顶栏滚动状态未连接"
+# Page headings belong to each scrollable page; there is no pinned app bar on secondary pages.
+for title in 'title = "Wake up the camera"' 'PageHeading("模块"' 'PageHeading("仓库"' 'PageHeading("设置"' 'PageHeading("诊断"'; do
+	grep -Fq "$title" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "滚动页面标题: $title" || bad "缺少滚动页面标题: $title"
+done
+if grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt"; then
+	bad "WebUI 仍使用固定 GlassTopAppBar"
+else
+	ok "WebUI 不再把页面标题固定在顶栏"
+fi
 
-# The Miuix glass surfaces share a page backdrop source.
-grep -Fq 'rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复 Miuix Backdrop 图层" || bad "Backdrop 图层缺失"
-grep -Fq '.layerBackdrop(backdrop)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "页面提供玻璃采样源" || bad "Backdrop 采样源缺失"
-grep -Fq 'GlassTopAppBarDefaults.bandBrush' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "恢复顶栏玻璃带材质" || bad "顶栏玻璃带缺失"
-grep -Fq 'backdrop = backdrop' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock 与菜单使用共享玻璃采样" || bad "玻璃采样未接入组件"
+# The Miuix page controls and floating dock use independent live backdrop layers.
+grep -Fq 'val backdrop = rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "页面玻璃控件有独立 Backdrop" || bad "页面 Backdrop 缺失"
+grep -Fq 'val dockBackdrop = rememberLayerBackdrop()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock 有独立 Backdrop" || bad "Dock Backdrop 缺失"
+grep -Fq '.layerBackdrop(dockBackdrop)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock Backdrop 记录完整页面" || bad "Dock 页面采样层缺失"
+grep -Fq 'backdrop = dockBackdrop' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "GlassNavigationBar 采样完整页面" || bad "Dock 未连接页面采样层"
+grep -Fq 'backdrop = backdrop' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "下拉菜单采样页面玻璃层" || bad "页面玻璃控件未连接采样层"
+grep -Fq 'padding(innerPadding)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Scaffold 处理状态栏与安全区 Insets" || bad "页面安全区 Insets 未处理"
+grep -Fq 'alpha = 0.72f' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Dock 透明度与 LiquidFrame 一致" || bad "Dock 透明度缺失"
 
 # One root-shell call supplies startup state and the FPatch callback is a window property.
 grep -Fq 'snapshot) ui_snapshot' "$SRC/system/bin/xcamweb" && ok "首屏快照合并为一次 Shell 请求" || bad "缺少首屏快照接口"
@@ -102,7 +110,7 @@ grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "
 grep -Fq 'THIRD_PARTY_NOTICES.md third_party' "$SRC/build.sh" && ok "Linux ZIP 包含第三方许可" || bad "Linux ZIP 漏掉第三方许可"
 grep -Fq "'THIRD_PARTY_NOTICES.md'" "$SRC/build.ps1" && ok "Windows ZIP 包含第三方许可" || bad "Windows ZIP 漏掉第三方许可"
 [ -s "$SRC/THIRD_PARTY_NOTICES.md" ] && [ -s "$SRC/third_party/licenses/Apache-2.0.txt" ] && ok "Material 图标归属与 Apache 许可已保存" || bad "缺少第三方图标许可文件"
-grep -Fq 'GlassTopAppBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "顶栏使用 Miuix GlassTopAppBar" || bad "GlassTopAppBar 未接入"
+grep -Fq 'GlassNavigationBar(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "底部导航使用 Miuix GlassNavigationBar" || bad "GlassNavigationBar 未接入"
 grep -Fq 'GlassDropdownPreference(' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "菜单选择使用 Miuix GlassDropdownPreference" || bad "GlassDropdownPreference 未接入"
 for f in FontFaceDecl.kt WebFetch.kt WebFontPreload.kt WebFontTheme.kt; do
 	[ -f "$SRC/webui/src/wasmJsMain/kotlin/webfont/$f" ] && ok "MiSans 字体模块: $f" || bad "缺少 MiSans 字体模块: $f"
@@ -112,11 +120,11 @@ grep -Fq 'i02.appmifile.com/i18n/fonts/MiSans/vf/index.css' "$SRC/webui/src/wasm
 # KernelSU/APatch edge-to-edge and non-Wasm fallback.
 grep -Fq 'enableEdgeToEdge(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "KernelSU Edge-to-Edge 入口存在" || bad "KernelSU Edge-to-Edge 调用缺失"
 grep -Fq 'enableInsets(true)' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "APatch Insets 入口存在" || bad "APatch Insets 调用缺失"
-grep -Fq 'FALLBACK_VERSION = "v1.5.1"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
-grep -Fq 'defaultWindowInsetsPadding = true' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix 顶栏处理系统栏 Insets" || bad "顶栏 Insets 配置缺失"
+grep -Fq 'FALLBACK_VERSION = "v1.5.2"' "$SRC/webui/src/wasmJsMain/resources/fallback.js" && ok "Fallback 版本与模块版本一致" || bad "Fallback 版本不一致"
+grep -Fq 'padding(innerPadding)' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "Miuix Scaffold 处理系统栏 Insets" || bad "Scaffold Insets 配置缺失"
 [ -s "$SRC/webui/src/wasmJsMain/resources/fallback.js" ] && ok "HTML/JS 兼容界面存在" || bad "缺少 HTML/JS 兼容界面"
 grep -Fq 'fallback.js' "$SRC/webui/src/wasmJsMain/resources/index.html" && ok "兼容界面脚本接入" || bad "兼容界面脚本未接入"
-grep -Fq 'WEBUI_VERSION = "v1.5.1"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
+grep -Fq 'WEBUI_VERSION = "v1.5.2"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "前后端版本一致性检查" || bad "前后端版本检查缺失"
 
 # Compose/Wasm must own touch gestures, matching the official Miuix web example.
 awk 'index($0, "#composeApp {") == 1 { in_rule=1 } in_rule && /touch-action:[[:space:]]*none/ { found=1 } in_rule && /^}/ { in_rule=0 } END { exit !found }' "$SRC/webui/src/wasmJsMain/resources/styles.css" && ok "Compose 根节点独占触摸手势" || bad "Compose 根节点 touch-action 配置错误"
@@ -126,7 +134,7 @@ grep -Fq 'val overviewScrollState = rememberScrollState()' "$SRC/webui/src/commo
 for state in modulesListState repositoryListState diagnosticsListState settingsListState; do
 	grep -Fq "val $state = rememberLazyListState()" "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "独立列表状态: $state" || bad "列表状态缺失: $state"
 done
-grep -Fq 'MiuixScrollBehavior()' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "大标题使用 Miuix 滚动行为" || bad "Miuix 顶栏滚动行为缺失"
+grep -Fq 'PageHeading("设置"' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "设置页标题进入滚动列表" || bad "设置页滚动标题缺失"
 grep -Fq 'Icons.Outlined.CheckCircle' "$SRC/webui/src/commonMain/kotlin/App.kt" && grep -Fq 'Icons.Outlined.Info' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡使用 LiquidFrame 的 CheckCircle / Info 图标" || bad "LiquidFrame 状态图标接入缺失"
 grep -Fq 'material-icons-extended:1.7.3' "$SRC/webui/build.gradle.kts" && ok "Material Icons Extended 依赖已声明" || bad "缺少 Material Icons Extended 依赖"
 grep -Fq 'HomeStatusCard' "$SRC/webui/src/commonMain/kotlin/App.kt" && ok "状态卡实现注明 LiquidFrame 源码来源" || bad "缺少 LiquidFrame 源码归属说明"
