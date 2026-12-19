@@ -484,7 +484,7 @@ fun XCamApp() {
                     modifier = Modifier
                         .widthIn(max = 620.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, bottom = 5.dp),
+.padding(start = 24.dp, end = 24.dp, bottom = 5.dp),
                     defaultWindowInsetsPadding = false,
                     alpha = 0.72f,
                 )
