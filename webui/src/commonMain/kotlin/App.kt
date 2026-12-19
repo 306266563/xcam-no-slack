@@ -516,7 +516,7 @@ private fun PageHeading(title: String, subtitle: String? = null, topPadding: Dp 
     ) {
         Text(
             text = title,
-            fontSize = 34.sp,
+            fontSize = 36.sp,
             fontWeight = FontWeight.Normal,
             color = Color(0xFF111113),
         )

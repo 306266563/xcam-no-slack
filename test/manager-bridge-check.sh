@@ -30,6 +30,7 @@ has "$FALLBACK" "WebAssembly" "Fallback handles unavailable WebAssembly"
 
 has "$APP" "title = \"Wake up the camera\"" "Overview heading scrolls with page content"
 has "$APP" "topPadding = 50.dp" "Overview heading follows LiquidFrame top spacing"
+has "$APP" "fontSize = 36.sp" "Page heading follows LiquidFrame title size"
 has "$APP" "Color(0xFFDDF8E4)" "Enabled status card matches LiquidFrame fill"
 has "$APP" "Color(0xFF56D47D)" "Enabled status mark matches LiquidFrame tint"
 has "$APP" "RoundedCornerShape(18.dp)" "Status and metric cards use LiquidFrame corner radius"
