@@ -11,16 +11,27 @@ if [ ! -x "$WEBUI/gradlew" ]; then
 fi
 
 cd "$WEBUI"
+_build_log="$(mktemp)"
+trap 'rm -f "$_build_log"' 0 HUP INT TERM
 _attempt=1
 while :; do
-	if ./gradlew --no-daemon wasmJsBrowserDistribution; then
+	if ./gradlew --no-daemon wasmJsBrowserDistribution >"$_build_log" 2>&1; then
+		cat "$_build_log"
 		break
+	else
+		_build_status=$?
+	fi
+
+	cat "$_build_log"
+	if ! grep -Eiq 'Could not (GET|HEAD|resolve|download)|UnknownHostException|ConnectException|SocketTimeoutException|Read timed out|Connection reset|Temporary failure in name resolution|429 Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout' "$_build_log"; then
+		echo "Miuix WebUI build failed with exit code $_build_status; retry skipped" >&2
+		exit "$_build_status"
 	fi
 	if [ "$_attempt" -ge 3 ]; then
-		echo "Miuix WebUI build failed after 3 attempts"
-		exit 1
+		echo "Miuix WebUI dependency resolution failed after 3 attempts" >&2
+		exit "$_build_status"
 	fi
-	echo "Gradle dependency request failed; retrying ($_attempt/3)"
+	echo "Transient Gradle dependency/network failure; retrying ($_attempt/3)"
 	sleep $((_attempt * 20))
 	_attempt=$((_attempt + 1))
 done

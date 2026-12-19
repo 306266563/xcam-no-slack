@@ -32,14 +32,28 @@ $ZipPath = Join-Path $DistDir $ZipName
 $WebUiDir = Join-Path $Root 'webui'
 $WebUiGradle = Join-Path $WebUiDir 'gradlew.bat'
 if (-not (Test-Path $WebUiGradle)) { throw "找不到 Miuix WebUI Gradle Wrapper: $WebUiGradle" }
-$Attempt = 0
-do {
-	$Attempt++
-	& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution
-	if ($LASTEXITCODE -eq 0) { break }
-	if ($Attempt -ge 3) { throw "Miuix WebUI 编译连续失败 3 次" }
-	Start-Sleep -Seconds (20 * $Attempt)
-} while ($true)
+$BuildLog = Join-Path ([System.IO.Path]::GetTempPath()) "xcam-webui-$PID.log"
+try {
+	for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
+		& $WebUiGradle -p $WebUiDir --no-daemon wasmJsBrowserDistribution *> $BuildLog
+		$BuildExitCode = $LASTEXITCODE
+		Get-Content $BuildLog -ErrorAction SilentlyContinue
+
+		if ($BuildExitCode -eq 0) { break }
+
+		$TransientFailure = Select-String -Path $BuildLog -Pattern '(?i)Could not (GET|HEAD|resolve|download)|UnknownHostException|ConnectException|SocketTimeoutException|Read timed out|Connection reset|Temporary failure in name resolution|429 Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout' -Quiet -ErrorAction SilentlyContinue
+		if (-not $TransientFailure) {
+			throw "Miuix WebUI compilation failed with exit code $BuildExitCode; retry skipped"
+		}
+		if ($Attempt -ge 3) {
+			throw "Miuix WebUI dependency resolution failed after 3 attempts"
+		}
+		Write-Warning "Transient Gradle dependency/network failure; retrying ($Attempt/3)"
+		Start-Sleep -Seconds (20 * $Attempt)
+	}
+} finally {
+	if (Test-Path $BuildLog) { Remove-Item $BuildLog -Force -ErrorAction SilentlyContinue }
+}
 $WebUiDist = Join-Path $WebUiDir 'build/dist/wasmJs/productionExecutable'
 if (-not (Test-Path (Join-Path $WebUiDist 'index.html'))) { throw "WebUI 编译产物不完整: $WebUiDist" }
 $WebRoot = Join-Path $Root 'webroot'

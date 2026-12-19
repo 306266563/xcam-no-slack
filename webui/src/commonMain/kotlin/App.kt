@@ -598,6 +598,7 @@ private fun OverviewPage(
                 val statusMark = if (enabled) Color(0xFF56D47D) else Color(0xFF6E6E73)
                 val statusFill = if (enabled) Color(0xFFDDF8E4) else Color(0xFFF0F0F2)
                 val installedVersion = snapshot.status.string("version").ifBlank { "未知" }
+                val profile = snapshot.status.string("profile").ifBlank { "未应用" }
                 val enabledFeatureCount = features.count { snapshot.settings.flag(it.key) }
 
                 Row(
