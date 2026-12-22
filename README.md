@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.4.1 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.8.0 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ## 下载与安装
 
@@ -412,7 +412,7 @@ xcamctl status
 
 - **首页**：设备（机型、代号、平台、芯片、SoC 世代、Android、HyperOS/MIUI）、相机（包名、版本、HAL 指纹）、当前状态。
 - **配置**：「本机推荐」开关、风险等级分段（safe / file / lib）、18 个选项开关（每项标着「立即生效」或「重启后生效」）、档位列表（需 file / lib 的档位带标记）。
-- **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、紧凑模式、生成诊断包、关于。外观偏好存在页面 localStorage，不进配置文件。
+- **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、紧凑模式、生成诊断包、成片 LUT 后处理、关于。外观偏好存在页面 localStorage，不进配置文件。
   底栏本身就是玻璃质感（极薄底 + 强模糊饱和 + 边缘镜面高光），没有单独的开关；关掉「悬浮底栏」它才退成贴底的纯色条。
 
 没有「启用」这一步：点档位、点开关、套用推荐、改夜景参数都直接生效。
@@ -428,6 +428,23 @@ xcamctl status
 `toggle` 会按开关类型决定要不要 apply，不再一律写系统。
 
 没有执行桥的环境下页面只读显示状态 — 不是坏了。
+
+### 7.6 成片 LUT 后处理（M9 / M3）
+
+设置页的「成片 LUT 后处理」卡片可把 `/sdcard/DCIM/Camera` 最新一张非模块生成的照片用随包
+M9 或 M3 的 64³ LUT 调色，同目录另存为 `原名_m9.jpg` 或 `原名_m3.jpg`，不覆盖原片。
+只支持 Android API 21+ 的 arm64 设备和 8 位 JPEG；不处理 RAW / HEIF / PNG / 视频，也不改相机
+APK 或 HAL，原厂相机不会自动出这种效果。输出有损重编码（默认质量 95、4:4:4），保留
+EXIF / ICC / XMP，不重生成 EXIF 内的旧缩略图。真实查表调色不等同于徕卡 HAL 直出，也不保证逐像素一致。
+
+```sh
+xcamctl lut m9                         # 最新一张，另存 _m9.jpg
+xcamctl lut m3 latest --quality 95     # 指定质量
+xcamctl lut m9 --in /sdcard/DCIM/Camera/IMG_0001.jpg --out /sdcard/DCIM/Camera/IMG_0001_m9.jpg
+xcam-lut --help                        # 原生 CLI：单张或顶层目录批处理
+```
+
+批处理跳过已有 `_m9` / `_m3` 成片；单项失败不中断其他照片，最终汇总并非零退出。真机表现待验收。
 
 ---
 
@@ -523,6 +540,7 @@ xcamctl set RISK_LEVEL safe     # 退回零风险
 | `xcamctl vignette [check <图>]` | 镜头暗角自检：拍一张纯白图，比四角与中心的亮度 |
 | `xcamctl overlay [build\|list\|clear\|diff]` | 只读分区机型：生成配置叠加层（需重启生效） |
 | `xcamctl evidence [档位] [等级] ["依据"]` | 各档证据等级（实测/推断/未验证），只读 |
+| `xcamctl lut m9\|m3 [latest\|输入] [--out 输出] [--quality 1..100]` | 成片 LUT 后处理：默认处理相机目录最新原图并另存，不覆盖原片 |
 
 这组命令都是只读或探测为主，不写系统分区。`night-tune apply` 是唯一会写配置的
 （且只在 `RISK_LEVEL=file` 下）；`overlay build` 生成叠加层后需重启才生效。

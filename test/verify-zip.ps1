@@ -41,6 +41,31 @@ try {
 		if ($names -contains $must) { Ok "$must 在包根目录" }
 		else { Bad "$must 不在包根目录（Magisk 会认不出模块）" }
 	}
+	$lutEntry = $zip.Entries | Where-Object { $_.FullName -eq 'system/bin/xcam-lut' } | Select-Object -First 1
+	if (-not $lutEntry) {
+		Bad 'system/bin/xcam-lut 不在包内（成片 LUT 后处理不可用）'
+	} else {
+		$lutStream = $lutEntry.Open()
+		$lutMem = New-Object System.IO.MemoryStream
+		try { $lutStream.CopyTo($lutMem); $lutBytes = $lutMem.ToArray() } finally { $lutMem.Dispose(); $lutStream.Dispose() }
+		$sha = [System.Security.Cryptography.SHA256]::Create()
+		try { $lutHash = [Convert]::ToHexString($sha.ComputeHash($lutBytes)).ToLowerInvariant() } finally { $sha.Dispose() }
+		$isElf = $lutBytes.Length -ge 20 -and $lutBytes[0] -eq 0x7f -and $lutBytes[1] -eq 0x45 -and
+			$lutBytes[2] -eq 0x4c -and $lutBytes[3] -eq 0x46 -and $lutBytes[4] -eq 2 -and $lutBytes[18] -eq 0xb7 -and $lutBytes[19] -eq 0
+		if ($isElf -and $lutBytes.Length -gt 50000) { Ok "包内 xcam-lut 是 AArch64 ELF（$($lutBytes.Length) 字节）" }
+		else { Bad "包内 xcam-lut 不是预期的 AArch64 ELF 或已被截断（$($lutBytes.Length) 字节）" }
+		$srcBin = Join-Path $Root 'system\bin\xcam-lut'
+		if ((Test-Path $srcBin) -and ((Get-FileHash $srcBin -Algorithm SHA256).Hash.ToLowerInvariant() -eq $lutHash)) {
+			Ok "包内 xcam-lut 与源码树二进制 SHA256 一致（$lutHash）"
+		} else {
+			Bad '包内 xcam-lut 与源码树二进制不一致（打包过程损坏或包已过期）'
+		}
+		if ($names -contains 'native/xcam-lut/xcam_lut.c' -or $names -contains 'native/xcam-lut/vendor/stb_image.h') {
+			Bad 'native 源码头文件被塞进模块包'
+		} else {
+			Ok 'native 源码与构建目录未入包'
+		}
+	}
 
 	# --- 2. 绝对不能入包的东西 -------------------------------------------
 	Write-Host "`n-- 2. 不该入包的内容" -ForegroundColor White
@@ -56,6 +81,7 @@ try {
 		@{ pat = '\.zip$';            why = '嵌套压缩包' },
 		@{ pat = 'test/';             why = '开发期自测脚本（不必入包）' },
 		@{ pat = '^rust/';            why = 'Rust 源码与构建产物（二进制应单独放进 system/bin）' },
+		@{ pat = '^native/';          why = '主机测试源码/构建产物（只应发布 arm64 release 二进制）' },
 		@{ pat = '^\.stage/';         why = '打包暂存目录' }
 	)
 	$hit = 0
@@ -266,6 +292,11 @@ try {
 		@{ file = 'webroot/index.html';        pat = 'APatch';              desc = 'WebUI 页面探测 APatch 执行桥' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_webui';        desc = 'xcamctl 有 webui 子命令' },
 		@{ file = 'system/bin/xcamctl';        pat = 'xc_webui_allowed_key'; desc = 'webui 开关有白名单校验' }
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_cmd_lut';          desc = 'xcamctl 有 lut 成片后处理子命令' }
+		@{ file = 'system/bin/xcamctl';        pat = 'xc_lut_latest_photo'; desc = 'webui 后端支持 lut 动作' }
+		@{ file = 'webroot/index.html';        pat = 'runLut';             desc = 'WebUI 有成片 LUT 处理入口' }
+		@{ file = 'assets/leica/leica_m9_64.bin';  pat = '(?s).';           desc = 'M9 LUT 资源在包内' }
+		@{ file = 'assets/leica/leica_m3_64.bin';  pat = '(?s).';           desc = 'M3 LUT 资源在包内' }
 	)
 	foreach ($check in $checks) {
 		$entry = $zip.Entries | Where-Object { $_.FullName -eq $check.file } | Select-Object -First 1

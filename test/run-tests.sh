@@ -435,6 +435,73 @@ fi
 unset _lk
 
 # ---------------------------------------------------------------------------
+head1 "11. apply 解析去 tr 依赖与徕卡边界提示"
+
+# 模拟 WebUI root-exec 报障环境：tr 静默不认 [:space:] 类（输出空、退出 0）。
+# 修复前 xcam_apply.sh 的 kind 归一化走这里，会把整份档位变成一串空 kind 的未知指令。
+_real_tr="$(command -v tr)"
+mkdir -p "$TMP/brokentr"
+cat > "$TMP/brokentr/tr" <<EOF
+#!/bin/sh
+for _a in "\$@"; do
+	case "\$_a" in
+		*'[:space:]'*) cat >/dev/null 2>&1; exit 0 ;;
+	esac
+done
+exec "$_real_tr" "\$@"
+EOF
+chmod +x "$TMP/brokentr/tr"
+
+_parse_prof="$MOD/profiles/parse-fix"
+mkdir -p "$_parse_prof"
+{
+	printf 'file|%s|camxoverridesettings.txt|parseCRKey|1\r\n' "$fakedir"
+	printf '  file  |%s|camxoverridesettings.txt|parsePadKey|2   \r\n' "$fakedir"
+	printf 'file\t|%s|camxoverridesettings.txt|parseTabKey|3 \t\r\n' "$fakedir"
+	printf ' bogus |x|y \r\n'
+} > "$_parse_prof/overrides.list"
+
+xc_conf_set RISK_LEVEL file
+xc_conf_set ENABLE_FILE true
+_out="$( PATH="$TMP/brokentr:$PATH"; xc_apply_profile parse-fix </dev/null 2>&1 )"
+if grep -q '^parseCRKey=1$' "$fakedir/camxoverridesettings.txt"; then ok "CRLF 行尾的指令仍生效"; else bad "CRLF 行尾的指令未生效"; fi
+if grep -q '^parsePadKey=2$' "$fakedir/camxoverridesettings.txt"; then ok "kind/行尾带多余空白的指令仍生效"; else bad "kind/行尾带多余空白的指令未生效"; fi
+if grep -q '^parseTabKey=3$' "$fakedir/camxoverridesettings.txt"; then ok "Tab 分隔与行尾 Tab 的指令仍生效"; else bad "Tab 分隔的指令未生效"; fi
+if [ "$(cat "$MOD/run/state" 2>/dev/null)" = "parse-fix" ]; then ok "坏 tr 环境下状态仍记录最外层 profile"; else bad "坏 tr 环境下状态错误: $(cat "$MOD/run/state" 2>/dev/null)"; fi
+if printf '%s\n' "$_out" | grep -Fq '未知指令: bogus（原文:  bogus |x|y）'; then ok "未知指令告警带原始行文本"; else bad "未知指令告警缺原始行文本: $_out"; fi
+if printf '%s\n' "$_out" | grep -Fq '未知指令: （原文:'; then bad "仍出现空 kind 未知指令"; else ok "坏 tr 环境下空 kind 未知指令为 0"; fi
+if printf '%s\n' "$_out" | grep -Fq '已生效：3 条'; then ok "坏 tr 环境下三条有效指令全部记账"; else bad "坏 tr 环境生效计数不对: $(printf '%s\n' "$_out" | grep '已生效' | head -n 1)"; fi
+
+# 徕卡效果边界提示：默认全关不输出；开了才说明 HAL 通道与文件层门控做到哪一层。
+xc_conf_set ENABLE_LEICA_THEME false
+xc_conf_set ENABLE_LEICA_M9 false
+xc_conf_set ENABLE_LEICA_M3 false
+_out="$(xc_leica_effect_notes "  ")"
+if [ -z "$_out" ]; then ok "徕卡开关全关时摘要无额外输出"; else bad "徕卡全关仍有提示: $_out"; fi
+
+xc_conf_set ENABLE_LEICA_M9 true
+xc_conf_set RISK_LEVEL safe
+_out="$( xc_hal_has_legend_lut() { return 1; }
+	xc_leica_effect_notes "  " )"
+if printf '%s\n' "$_out" | grep -Fq '本机 HAL 无 legend LUT 调色通道，只有主题属性生效'; then ok "无 legend 通道时摘要写明只有主题属性生效"; else bad "无 legend 通道提示缺失: $_out"; fi
+if printf '%s\n' "$_out" | grep -Fq '已经跳过文件层'; then bad "提示文案写错"; elif printf '%s\n' "$_out" | grep -Fq '已跳过文件层（需要 lib）'; then ok "safe 下摘要标明已跳过文件层（需要 lib）"; else bad "safe 文件层跳过提示缺失: $_out"; fi
+
+xc_conf_set RISK_LEVEL file
+xc_conf_set ENABLE_LIB true
+_out="$( xc_hal_has_legend_lut() { return 0; }
+	xc_leica_effect_notes "  " )"
+if printf '%s\n' "$_out" | grep -Fq '本机 HAL 带 legend LUT 调色通道'; then ok "有 legend 通道时摘要写明通道存在"; else bad "有 legend 通道提示缺失: $_out"; fi
+if printf '%s\n' "$_out" | grep -Fq '已跳过文件层'; then bad "lib 等级下未开 LUT 却提示已跳过文件层"; else ok "lib 等级且 ENABLE_LIB=true 时不误报跳过"; fi
+
+xc_conf_set ENABLE_LIB false
+_out="$( xc_hal_has_legend_lut() { return 1; }
+	xc_leica_effect_notes "  " )"
+if printf '%s\n' "$_out" | grep -Fq '已跳过文件层（需要 lib）'; then ok "ENABLE_LIB=false 下摘要标明已跳过文件层（需要 lib）"; else bad "ENABLE_LIB=false 文件层跳过提示缺失: $_out"; fi
+
+if grep -Fq 'xc_leica_effect_notes' "$SRC/system/bin/xcamctl"; then ok "xcamctl status 已接徕卡边界提示"; else bad "xcamctl 未接徕卡边界提示"; fi
+if grep -Fq 'leica_m9_64.bin' "$SRC/system/bin/xcam_common.sh"; then ok "HAL 探测带 legend LUT 字面量"; else bad "HAL 探测缺 legend LUT 字面量"; fi
+
+# ---------------------------------------------------------------------------
 printf '\n\033[36m== 结果 ==\033[0m\n'
 printf '  通过: %s\n  失败: %s\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && { printf '\n\033[32m全部通过\033[0m\n'; exit 0; }

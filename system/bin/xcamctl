@@ -79,6 +79,9 @@ cat <<'EOF'
                                   相机库清单与替换检查（确认某库是不是原厂版本）
     xcamctl gcam                  谷歌相机可行性与选型（不下载任何 APK，只做检测与指路）
     xcamctl diag                  采集诊断包（属性、配置清单、指纹、日志）到内部存储
+    xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]
+                                  用随包 LUT 给已拍 JPEG 成片调色，另存 _m9/_m3，不改原图
+                                  （仅 arm64；输入可为目录；不处理 RAW/HEIF/PNG）
     xcamctl dump                  只打印相机相关属性与关键配置
     xcamctl version               只打印版本号（脚本里取值用）
     xcamctl webui state|toggle|profile|enable|disable
@@ -183,6 +186,7 @@ xc_cmd_status() {
 	printf '\n功能层     : props=%s xml=%s lib=%s\n' \
 		"$(xc_conf ENABLE_PROPS true)" "$(xc_conf ENABLE_XML true)" \
 		"$(xc_conf ENABLE_LIB false)"
+	command -v xc_leica_effect_notes >/dev/null 2>&1 && xc_leica_effect_notes ""
 	printf '\n相机配置目录:\n'
 	xc_camera_dirs | while IFS= read -r _d; do
 		printf '  %s (%s 个文件)\n' "$_d" "$(ls -1 "$_d" 2>/dev/null | wc -l | tr -d ' ')"
@@ -2565,6 +2569,103 @@ xc_webui_bg_apply() {
 	return 0
 }
 
+# ---------------------------------------------------------------------------
+# 成片 LUT 后处理。WebUI 只处理相机目录最新一张；命令行保留显式输入，
+# 目录批处理和 --quality/--out 原样交给 native xcam-lut，避免两套参数语义。
+XCAM_LUT_BIN="${XCAM_LUT_BIN:-}"
+XCAM_LUT_CAMERA_DIR="${XCAM_LUT_CAMERA_DIR:-/sdcard/DCIM/Camera}"
+
+xc_lut_bin() {
+	if [ -n "$XCAM_LUT_BIN" ]; then
+		printf '%s' "$XCAM_LUT_BIN"
+	else
+		printf '%s/system/bin/xcam-lut' "$MODDIR"
+	fi
+}
+
+xc_lut_is_jpeg() {
+	case "$1" in
+		*.[Jj][Pp][Gg]|*.[Jj][Pp][Ee][Gg]) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+xc_lut_is_derived() {
+	case "$1" in
+		*_[Mm]9.[Jj][Pp][Gg]|*_[Mm]9.[Jj][Pp][Ee][Gg]|\
+		*_[Mm]3.[Jj][Pp][Gg]|*_[Mm]3.[Jj][Pp][Ee][Gg]) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+xc_lut_latest_photo() {
+	[ -d "$XCAM_LUT_CAMERA_DIR" ] || return 0
+	_lbest=""
+	_lbt=""
+	for _lf in "$XCAM_LUT_CAMERA_DIR"/*; do
+		[ -f "$_lf" ] || continue
+		_lbase="${_lf##*/}"
+		xc_lut_is_jpeg "$_lbase" || continue
+		xc_lut_is_derived "$_lbase" && continue
+		_lm="$(stat -c %Y "$_lf" 2>/dev/null)"
+		case "$_lm" in ''|*[!0-9]*) continue ;; esac
+		if [ -z "$_lbt" ] || [ "$_lm" -gt "$_lbt" ]; then
+			_lbt="$_lm"
+			_lbest="$_lf"
+		fi
+	done
+	unset _lf _lbase _lm
+	printf '%s' "$_lbest"
+}
+
+xc_cmd_lut() {
+	_lstyle="${1:-}"
+	case "$_lstyle" in
+		"")
+			xc_err "用法: xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]"
+			return 1
+			;;
+		-h|--help|help)
+			printf '%s\n' "用法: xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]" \
+				"  m9|m3    使用内置 leica_m9_64.bin 或 leica_m3_64.bin 真实调色" \
+				"  无输入或 latest  处理 $XCAM_LUT_CAMERA_DIR 最新一张非派生 JPEG" \
+				"  文件输入  默认另存同目录 <原名>_<样式>.jpg；目录输入逐张另存并跳过派生文件" \
+				"  --out     指定输出文件，或目录批处理的输出目录；默认质量为 95"
+			return 0
+			;;
+		m9|m3) shift ;;
+		*)
+			xc_err "LUT 样式只能是 m9 或 m3"
+			return 1
+			;;
+	esac
+	_lbin="$(xc_lut_bin)"
+	if [ ! -f "$_lbin" ] || [ ! -x "$_lbin" ]; then
+		xc_err "未找到可执行的 xcam-lut: $_lbin（当前仅支持 arm64）"
+		return 1
+	fi
+	if [ $# -eq 0 ] || [ "$1" = "latest" ]; then
+		_lphoto="$(xc_lut_latest_photo)"
+		if [ -z "$_lphoto" ]; then
+			xc_err "没有可处理的 JPEG：请先拍照（目录 $XCAM_LUT_CAMERA_DIR）"
+			return 1
+		fi
+		_ldir="${_lphoto%/*}"
+		_lname="${_lphoto##*/}"
+		_stem="${_lname%.*}"
+		_out="$_ldir/${_stem}_${_lstyle}.jpg"
+		if [ "$1" = "latest" ]; then shift; fi
+		"$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" "$@"
+	else
+		# 位置参数是显式输入（文件或目录）；native 的接口是 --in <路径>。
+		# 已经手写 --in/--out/--quality 的高级调用照原样转发，不重复注入 --in。
+		case "$1" in
+			-*) "$_lbin" --style "$_lstyle" "$@" ;;
+			*) _lin="$1"; shift; "$_lbin" --style "$_lstyle" --in "$_lin" "$@" ;;
+		esac
+	fi
+}
+
 xc_cmd_webui() {
 	_act="${1:-state}"
 	shift 2>/dev/null
@@ -2676,6 +2777,37 @@ xc_cmd_webui() {
 				return 1
 			fi
 			;;
+		lut)
+			_lstyle="${1:-}"
+			case "$_lstyle" in
+				m9|m3) ;;
+				*) printf '@XERR\tLUT 样式只能是 m9 或 m3\n'; return 1 ;;
+			esac
+			_lphoto="$(xc_lut_latest_photo)"
+			if [ -z "$_lphoto" ]; then
+				printf '@XERR\t没有可处理的 JPEG：先拍一张照片到 %s\n' "$(xc_webui_val "$XCAM_LUT_CAMERA_DIR")"
+				return 1
+			fi
+			_lbin="$(xc_lut_bin)"
+			if [ ! -f "$_lbin" ] || [ ! -x "$_lbin" ]; then
+				printf '@XERR\txcam-lut 不可用：当前构建仅支持 arm64\n'
+				return 1
+			fi
+			_ldir="${_lphoto%/*}"
+			_lname="${_lphoto##*/}"
+			_stem="${_lname%.*}"
+			_out="$_ldir/${_stem}_${_lstyle}.jpg"
+			_log="$("$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" 2>&1)"
+			_lrc=$?
+			if [ "$_lrc" -eq 0 ]; then
+				printf '@XOK\tlut\t%s\n' "$(xc_webui_val "$_out")"
+			else
+				_last="$(printf '%s\n' "$_log" | tail -n 1)"
+				[ -n "$_last" ] || _last="xcam-lut 退出码 $_lrc"
+				printf '@XERR\t%s\n' "$(xc_webui_val "$_last")"
+				return 1
+			fi
+			;;
 		disable)
 			xc_cmd_disable >/dev/null 2>&1
 			printf '@XOK\tdisabled\n'
@@ -2719,6 +2851,7 @@ main() {
 		boot)     xc_cmd_boot "$1" ;;
 		dump)     xc_cmd_dump ;;
 		diag)     xc_cmd_diag ;;
+		lut)      xc_cmd_lut "$@" ;;
 		fuse)     case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
 		evidence) shift; xc_evidence_apply "$@" ;;
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;

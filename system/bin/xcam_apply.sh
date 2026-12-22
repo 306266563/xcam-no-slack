@@ -3,6 +3,8 @@
 # 所有 source 本文件的调用点都必须写带引号的路径，否则模块目录含空格会直接启动失败。
 
 XC_MODSTATE="${MODDIR:-.}/run/state"
+XC_CR="$(printf '\r')"
+XC_TAB="$(printf '\t')"
 
 # profile 行格式（| 分隔，每行一条）：
 #   prop|KEY|VALUE             注入属性（resetprop 改内存，可热撤销）
@@ -89,11 +91,12 @@ xc_apply_profile() {
 	while IFS= read -r _line; do
 		# 行规范化必须做：一处 CRLF 会让整份档位静默失效 —— 带 \r 的行读成 "file\r"，
 		# 匹配不上任何分支，既报"未知指令"又全跳过，生效条目 0。这个组合症状在设备上极难定位。
-		_line="$(printf '%s' "$_line" | tr -d '\r\n')"
-		# 去掉尾随空白（含全角空格），避免手写档位时多敲一个空格就失效
+		# 只用参数展开，不调 tr：WebUI root-exec 环境的 tr 可能不认 [:space:] 字符类，
+		# 那样会把 kind 抹空，整份档位全变「未知指令」，生效 0 条。
+		# 去掉尾随 CR、空格、Tab，避免手写档位时多敲一个空格就失效
 		while :; do
 			case "$_line" in
-				*' '|*'	') _line="${_line%?}" ;;
+				*"$XC_CR"|*' '|*"$XC_TAB") _line="${_line%?}" ;;
 				*) break ;;
 			esac
 		done
@@ -101,7 +104,18 @@ xc_apply_profile() {
 		_kind="${_line%%|*}"
 		_rest="${_line#*|}"
 		# kind 再做一次归一，防御"竖线前后多了空格"这类手滑
-		_kind="$(printf '%s' "$_kind" | tr -d '[:space:]')"
+		while :; do
+			case "$_kind" in
+				"$XC_CR"*|' '*|"$XC_TAB"*) _kind="${_kind#?}" ;;
+				*) break ;;
+			esac
+		done
+		while :; do
+			case "$_kind" in
+				*"$XC_CR"|*' '|*"$XC_TAB") _kind="${_kind%?}" ;;
+				*) break ;;
+			esac
+		done
 		# 早期阶段只跑属性类。XC_PROP_ONLY=1 由 post-fs-data.sh 设置：
 		# 那时 /vendor /odm 的叠加挂载还没完成、thermal 服务没起、dumpsys 也没有，
 		# 改文件与抬阈值只会落空甚至写坏；属性三条是纯内存 resetprop，
@@ -352,7 +366,7 @@ xc_apply_profile() {
 				xc_warn "raw 指令已忽略（安全策略）。如需执行请直接编辑 profile 并自行确认：$_rest"
 				;;
 			*)
-				xc_warn "未知指令: $_kind"
+				xc_warn "未知指令: $_kind（原文: $_line）"
 				;;
 		esac
 	done < "$_pfile"
@@ -373,6 +387,8 @@ xc_apply_profile() {
 		if [ "$_skipped" -gt 0 ]; then
 			printf '  已跳过：%s 条（本机没有对应的键/文件，属正常）\n' "$_skipped"
 		fi
+		# 徕卡档的生效边界：HAL 无 legend LUT 通道或文件层被门控跳过时，摘要里写明只做到哪一层。
+		command -v xc_leica_effect_notes >/dev/null 2>&1 && xc_leica_effect_notes "  "
 		# 证据等级：仅在本档低于 EVIDENCE_MIN_SHOWN 时提示，达标档不输出。
 		if command -v _xc_evidence_below_min >/dev/null 2>&1; then
 			if _xc_evidence_below_min "$_prof"; then

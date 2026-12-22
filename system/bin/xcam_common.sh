@@ -1210,6 +1210,54 @@ xc_cam_hal_sig() {
 	printf '%s' "${_out%,}"
 }
 
+# 本机相机 HAL 是否带 legend LUT 成片调色通道：HAL 库里能查到 leica_m9_64.bin / leica_m3_64.bin 字面量。
+# 只认 HAL 库，不认 /vendor/etc/camera 下的文件本身 —— 文件存在不代表 HAL 会查表。
+xc_hal_has_legend_lut() {
+	for _hal_lib in /vendor/lib64/hw/camera*.so /vendor/lib/hw/camera*.so \
+	                /odm/lib64/hw/camera*.so /odm/lib/hw/camera*.so \
+	                /vendor/lib64/hw/android.hardware.camera*.so /odm/lib64/hw/android.hardware.camera*.so \
+	                /vendor/lib64/camera/*.so /vendor/lib/camera/*.so \
+	                /odm/lib64/camera/*.so /odm/lib/camera/*.so \
+	                /vendor/lib64/libcamx*.so /vendor/lib/libcamx*.so \
+	                /vendor/lib64/libmtkcam*.so /vendor/lib/libmtkcam*.so \
+	                /odm/lib64/libcamx*.so /odm/lib/libcamx*.so \
+	                /odm/lib64/libmtkcam*.so /odm/lib/libmtkcam*.so \
+	                /vendor/lib64/hw/com.qti.chi.override.so /vendor/lib/hw/com.qti.chi.override.so \
+	                /odm/lib64/hw/com.qti.chi.override.so /odm/lib/hw/com.qti.chi.override.so ; do
+		[ -f "$_hal_lib" ] || continue
+		grep -qai 'leica_m9_64.bin' "$_hal_lib" 2>/dev/null && return 0
+		grep -qai 'leica_m3_64.bin' "$_hal_lib" 2>/dev/null && return 0
+	done
+	return 1
+}
+
+# 徕卡档效果边界提示。status 与 apply 摘要共用：只在开了任一徕卡开关时输出。
+# $1 是行首缩进（status 传空，apply 摘要传两个空格）。
+# 两种结论：HAL 没有 legend LUT 通道 → 只有主题属性生效；
+# M9/M3 被 safe 或 ENABLE_LIB=false 挡住 → 已跳过文件层（需要 lib）。
+xc_leica_effect_notes() {
+	_leica_prefix="${1:-}"
+	_leica_any=0
+	_leica_enh=0
+	for _leica_k in ENABLE_LEICA_THEME ENABLE_LEICA_M9 ENABLE_LEICA_M3; do
+		[ "$(xc_conf "$_leica_k" false)" = "true" ] || continue
+		_leica_any=1
+		case "$_leica_k" in
+			ENABLE_LEICA_M9|ENABLE_LEICA_M3) _leica_enh=1 ;;
+		esac
+	done
+	[ "$_leica_any" = "1" ] || return 0
+	if xc_hal_has_legend_lut; then
+		printf '%s徕卡通道   : 本机 HAL 带 legend LUT 调色通道\n' "$_leica_prefix"
+	else
+		printf '%s徕卡通道   : ⚠ 本机 HAL 无 legend LUT 调色通道，只有主题属性生效（M9/M3 不会有色彩效果）\n' "$_leica_prefix"
+	fi
+	if [ "$_leica_enh" = "1" ] && { [ "$(xc_conf RISK_LEVEL safe)" = "safe" ] || [ "$(xc_conf ENABLE_LIB false)" != "true" ]; }; then
+		printf '%s徕卡文件层 : ⚠ 已跳过文件层（需要 lib）—— LUT 未写入，只有主题属性生效\n' "$_leica_prefix"
+	fi
+	return 0
+}
+
 # 相机配置指纹（camxoverridesettings.txt 等；用于判断固件有没有换过调参）
 xc_cam_conf_sig() {
 	_out=""

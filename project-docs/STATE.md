@@ -2,7 +2,7 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-16，v1.4.7 出包（webui 卡顿/胶囊拖动/版本号/相机包名修复）。v1.2.2 出包。v1.2.0 清掉三样被误当成功能的东西
+> 最近一次收尾：2026-12-22，v1.8.0 出包（xcam-lut 成片 LUT 后处理、M9/M3 真查表另存；主机算法/接口/NDK 依赖与包自检已验，真机未跑）。上一版 v1.7.1 修 apply 解析与徕卡提示。
 > （`system/bin/webui/` 整目录、`xcamweb` 的五个 CGI 接口、`USE_RUST_CORE` 空开关），
 > `ENABLE_AUTO_CHECK` 从空开关改成真生效，`config/xcam.conf` 整份重写；v1.2.1 修掉 `action.sh`
 > 的 `bad number` 与 `status` 的冲突误报，新增 `xcamctl morpho`（看低光帧数）和 `xcamctl diff`
@@ -10,7 +10,32 @@
 > 22 道门禁全过。待办仍以真机才能做的量化验证为首。
 
 
-## [1.7.0] - 2026-12-22（当前）
+## [1.8.0] - 2026-12-22（当前）
+
+### 新增：成片 LUT 后处理 `xcam-lut`（M9 / M3）
+
+- **交付**：`native/xcam-lut/` C11 单文件，固定 stb_image v2.30 / stb_image_write v1.16 与许可证；NDK r27d / API 21 构建出 `system/bin/xcam-lut`（60288 B，AArch64 PIE，仅依赖 `libdl.so`、`libc.so`）。`xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]` 与 WebUI 设置页 M9/M3 按钮可调用，只处理 `/sdcard/DCIM/Camera` 顶层的非派生 JPEG。
+- **算法与文件安全**：两份随包 64³ LUT，整数三线性插值；默认另存 `_m9.jpg`/`_m3.jpg`，同路径/同 inode/硬链接拒绝覆盖，输出同目录临时文件后原子替换；保留 JFIF/EXIF（含 Orientation 与旧嵌入缩略图）/XMP/ICC，无损画质不在承诺内（默认 q95、4:4:4 有损重编码）。只支持 8 位 JPEG、arm64、上限 64 MiP；不支持 RAW/HEIF/PNG/视频和自定义 `.cube`。
+- **边界**：是真实查表调色，不改相机 APK/HAL，不代表原厂直出，也不保证与徕卡 HAL 逐像素一致。**主机与包级验证通过，真机尚未运行**，验收步骤见 `PRD-v1.8.0-lut-post.md` 第六节。
+- **验证**：主机核心对照 18080 点逐字节通过；`test-lut.sh` 30 项、`lut-native-gate.ps1` 58 项；27 道门禁全过。`verify-zip.ps1` 新增的 WebUI 动作断言首版写成了不存在的字面量 `xc_cmd_webui lut`，改成实际存在的 `xc_lut_latest_photo` 后复跑，出包 134/134 通过（包内 ELF AArch64、60288 B、与源码树 SHA256 一致、native 源码未入包）。
+- **产物**：`dist/xcam_no_slack-v1.8.0.zip`，1076.7 KB（解压 2174.1 KB），SHA256 `550650B988BE4EF77ED8FA7FDC9CAC72ACC4900A229F567E17245EEEF7D8AD04`。版本 v1.8.0 / 11800；更新日志与 README 已同步。未 git commit / push。
+- **文档**：`PRD-v1.8.0-lut-post.md`；changelog 同步写入 `project-docs/CHANGELOG.md`。
+
+---
+
+## [1.7.1] - 2026-12-22
+
+### 修复：WebUI 切档空指令 + 徕卡效果边界提示
+
+- **现象**：WebUI 切档后所有档位报「未知指令: 」、生效 0；开机流程同一版 v1.7.0 却正常。
+- **根因**：`xcam_apply.sh` 解析依赖外部 `tr -d '[:space:]'` 把 kind 清零，且 stderr 被吞；WebUI root-exec 与开机拿到的 `tr` 实现不同（推断）。此外 v1.7.0 PRD 承诺的 HAL 通道与跳过文件层提示原先未实现。
+- **修复**：解析改纯 shell 参数展开去 CR/空格/Tab 并加原文告警；`xcam_common.sh` 新增 `xc_hal_has_legend_lut` 与 `xc_leica_effect_notes`，接入 `xcamctl status` 及 apply 摘要。M9/M3 在 xaga 上即使开启开关，因 HAL 无 legend LUT 通道仍只有主题属性生效。
+- **验证**：`test/run-tests.sh` 83 项（新增 15 项）通过；25 道门全量通过；出包自检 verify-zip 通过；**真机未复测**。真机重点：WebUI 切档后 `run/webui-apply.log` 不再出现空 kind 告警，leica-theme 3 条 prop-set 计为生效。
+- **交接文档**：`PRD-v1.7.1-apply-parse.md`（问题、取舍、计划），`PRD-v1.7.0-leica.md` 成功标准第 3/4 条已补落地对照。
+
+---
+
+## [1.7.0] - 2026-12-22
 
 ### 徕卡：主题属性 + 随包两份 64³ LUT
 
@@ -112,23 +137,24 @@ xcam-camera/
 | 检查 | 命令 | 当前 |
 |---|---|---|
 | Rust 单元测试 | `pwsh rust/check.ps1` | 50/50 |
-| shell 语法（权威） | `pwsh test/bash-check.ps1` | 16/16 |
+| shell 语法（权威） | `pwsh test/bash-check.ps1` | 17/17 |
 | shell 静态 | `pwsh test/check-scripts.ps1` | 全部通过 |
 | 档位 lint | `pwsh test/lint-profiles.ps1` | 192/192 |
-| 包结构（开发期，查源目录） | `pwsh test/verify-zip.ps1` | 119/119 |
+| 包结构（出包 ZIP） | `pwsh test/verify-zip.ps1 -ZipPath dist/xcam_no_slack-v1.8.0.zip` | 134/134 |
 
-出包用的 22 道门禁由 `test/run-gates.ps1` 统一调度：
+出包用的 27 道门禁由 `test/run-gates.ps1` 统一调度：
 
 ```sh
-pwsh test/run-gates.ps1          # 完整模式，本机实测 640~870 秒（22 道，并发 4；串行 1033 秒）
+pwsh test/run-gates.ps1          # 完整模式，2026-12-22 实测 597 秒（27 道，并发 4）
 pwsh test/run-gates.ps1 -Fast    # 快速模式，约 15 秒
 ```
 
-完整模式 22 道：语法守门 17 / bash 语法 16 / 功能验证 12 / 解析器回归 3 /
+完整模式 27 道：语法守门 18 / bash 语法 17 / 功能验证 / 解析器回归 3 /
 角色判定 13 / 平台判定 56 / 全命令审计 36 / 读取回退 8 / morpho 字段 9 /
-scope 链路 28 / 文档不入包 1 / toybox 兼容 16 / 验证包结构 9 / 跨平台 15 /
-通用性一致性 11 / 新增功能 47 / 输出正确性 36 / sensor 手工表 24 /
-子命令冒烟 / 逻辑自检 61 / 机型显示 52 / 全盘排查 12 类。
+scope 链路 28 / 文档不入包 1 / toybox 兼容 17 / 验证包结构 9 / 跨平台 18 /
+通用性一致性 14 / 新增功能 47 / 输出正确性 40 / sensor 手工表 24 /
+子命令冒烟 / 逻辑自检 83 / 机型显示 52 / 证据等级 / 更新链路 / WebUI /
+LUT集成 30 / LUT原生 58 / 全盘排查 12 类。
 
 快速模式 6 道：语法守门 / 功能验证 / 解析器回归 / 角色判定 / 逻辑自检 / 全盘排查。
 

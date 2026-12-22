@@ -6,6 +6,35 @@
 
 ---
 
+## [1.8.0] - 2026-12-22
+
+### 新增
+- **成片 LUT 后处理（`xcam-lut`）**：`native/xcam-lut/xcam_lut.c` 用 C11 实现，固定 stb_image v2.30 / stb_image_write v1.16 头文件与许可证随源码保存。读取 `assets/leica/leica_m9_64.bin` 或 `leica_m3_64.bin`（严格 786432 B），按 B→G→R 轴序做整数三线性插值并重新编码 JPEG。NDK r27d / API 21 构建的 `system/bin/xcam-lut` 是 AArch64 PIE，仅动态依赖 Android 系统 `libdl.so`、`libc.so`，不随包夹带 `.so` 或运行时；支持单张显式输入输出、默认另存 `_m9.jpg` / `_m3.jpg` 以及顶层目录批处理。
+- **原图保护与元数据**：规范化路径、同 inode/硬链接及 Windows 文件身份均拒绝覆盖输入；输出先写目标同目录临时文件，再原子替换；失败清理临时文件且不破坏既有输出。复制源 JFIF / EXIF（含内嵌缩略图原始字节和 Orientation）/ XMP / ICC_PROFILE，剔除非白名单 APP 段；Orientation 只保留标记不旋转像素，旧缩略图不重生成。重编码默认质量 95，>90 使用 4:4:4，属于有损二次编码。
+- **`xcamctl lut` 与 WebUI**：`xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]`；`latest` 只查 `/sdcard/DCIM/Camera` 顶层 mtime 最新的非派生 JPEG。WebUI 设置页新增 M9 / M3 两个处理按钮、互斥忙态、300 秒超时及成片路径或可读失败提示。批处理单项失败继续并最终非零；超 64 MiP、坏 JPEG、坏 LUT、不可写等情况明确报错。
+- **版本与门禁**：版本 v1.8.0 / 11800；新增 `test/test-lut.sh`（30 项）与 `test/lut-native-gate.ps1`，接入原门禁调度器成为第 24、25 道，全盘排查仍最后执行，共 27 道。主机用同一份 C 源码编译 CLI 与核心对照程序，18080 个 RGB 点的 M9/M3 整数插值输出与独立 Python 参考逐字节一致；当前主机原生测试 58 项通过。
+
+### 边界
+- 只做手机端已有的 JPEG 成片后处理，不改相机 APK / HAL、不自动监听相册、不覆盖原片、不上传；不支持 RAW/DNG、HEIF/HEIC、PNG、视频、armv7、x86_64、自定义 `.cube`。
+- 这是用随包 LUT 做的真实调色，**不是**让原厂相机直出徕卡色彩，也不保证与徕卡 HAL 逐像素一致。本机主机算法、接口、交叉构建依赖与包自检已验；**真机尚未运行**，仍需按 PRD 第六节验收。
+- 2026-12-22 开发记录见 `PRD-v1.8.0-lut-post.md`、`PRD-v1.7.1-apply-parse.md` 与 `STATE.md`。
+
+---
+
+## [1.7.1] - 2026-12-22
+
+### 修复
+- **WebUI 切档后全部指令变成空 kind**：`xcam_apply.sh` 的 `read` 循环不再调用 `tr` 做行/指令名归一化，改用纯 POSIX sh 参数展开剥离行尾及 `kind` 首尾的 CR、空格、Tab。解析结果不再受调用环境里 `tr` 实现差异影响。
+- **未知指令告警带上原始行文本**：拼写错误、分隔符问题和空指令名可直接从日志区分。
+
+### 改动
+- **徕卡效果边界提示**：开启任一徕卡开关时，`xcamctl status` 与 apply 摘要显示 HAL 是否含 legend LUT 调色通道字面量；无通道时明确「只有主题属性生效（M9/M3 不会有色彩效果）」。
+- **文件层跳过提示**：M9/M3 因 `RISK_LEVEL=safe` 或 `ENABLE_LIB=false` 跳过 LUT 时，status 与 apply 摘要均提示「已跳过文件层（需要 lib）」，不再只在 debug 日志里可见。
+- `xcam_common.sh` 新增 `xc_hal_has_legend_lut`（只 grep 厂商 HAL 库字面量，不加载）与 `xc_leica_effect_notes`；`test/run-tests.sh` 新增坏 `tr` 环境解析与徕卡提示回归。
+- 版本 1.7.1 / 11701；`update.json`、`module.prop`、`changelog.md` 同步。真机未实测，待按 PRD 复测。
+
+---
+
 ## [1.7.0] - 2026-12-22
 
 ### 新增

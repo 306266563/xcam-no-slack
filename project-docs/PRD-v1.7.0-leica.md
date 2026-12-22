@@ -31,8 +31,8 @@
 
 1. 配置页出现三个新开关「徕卡主题（水印+专属入口）」「徕卡 M9」「徕卡 M3」，标「重启相机后生效」。
 2. 开任一开关 → `xcamctl apply` 后 `getprop` 读到 `ro.theme_customize=LCC`、`ro.leica.camera=true`、`ro.boot.product.theme_customize=P1_Leica`；关掉 → 属性回滚原值（或不再注入）。
-3. `/vendor/etc/camera/` 缺对应 LUT 且 `RISK_LEVEL≠safe` + `ENABLE_LIB=true` 时，模块把随包 LUT 装进去并记账；`safe` 等级下不写任何文件，摘要里标「已跳过文件层（需要 lib）」。
-4. 本机 HAL 不带 legend LUT 通道时，开关仍可开，status / apply 摘要写明只有主题属性生效。
+3. `/vendor/etc/camera/` 缺对应 LUT 且 `RISK_LEVEL≠safe` + `ENABLE_LIB=true` 时，模块把随包 LUT 装进去并记账；`safe` 等级下不写任何文件，摘要里标「已跳过文件层（需要 lib）」。（v1.7.1 落地：`xc_leica_effect_notes` 在 status 与 apply 摘要输出该句，`ENABLE_LIB=false` 同样标注。）
+4. 本机 HAL 不带 legend LUT 通道时，开关仍可开，status / apply 摘要写明只有主题属性生效。（v1.7.1 落地：`xc_hal_has_legend_lut` 查 HAL 库字面量 `leica_m9_64.bin` / `leica_m3_64.bin`，摘要输出「徕卡通道」判定。）
 5. 全量门禁通过、verify-zip 通过；新增门禁覆盖：两开关的 toggle 白名单、增强档映射、profile lint、zip 内含 LUT。
 6. 版本号 1.7.0 / 11700；README 7.5 开关数与十节内置档位同步。
 

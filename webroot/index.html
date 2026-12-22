@@ -497,6 +497,14 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   </div>
 
   <div class="card">
+    <h2>成片 LUT 调色</h2>
+    <div class="note">把已经拍好的 JPEG 交给随包 Leica M9 / M3 64³ LUT 真实查表调色，另存为「原名_m9.jpg」或「原名_m3.jpg」，原图不改。只取相机目录最新一张非派生照片；仅支持 arm64，效果不等同原厂相机直出。</div>
+    <button class="btn primary" type="button" id="lut-m9">M9 调色最近一张照片</button>
+    <button class="btn" type="button" id="lut-m3">M3 调色最近一张照片</button>
+    <div class="note" id="lutnote">仅处理 /sdcard/DCIM/Camera 最新一张 JPEG；处理时可继续操作页面。</div>
+  </div>
+
+  <div class="card">
     <h2>帮助</h2>
     <button class="btn" id="help" aria-expanded="false">使用方法</button>
     <div id="helppanel" class="steps-wrap" hidden>
@@ -1134,6 +1142,48 @@ html[data-theme="light"] .tabbar .tab-ink::after{
       } else { $("diagnote").textContent = "生成诊断包失败"; toast("生成诊断包失败", true); }
     }, 120000);
   };
+
+  var lutBusy = false;
+  function runLut(style){
+    if (lutBusy) return;
+    lutBusy = true;
+    var m9btn = $("lut-m9"), m3btn = $("lut-m3");
+    var active = style === "m3" ? m3btn : m9btn;
+    m9btn.disabled = true; m3btn.disabled = true;
+    active.textContent = "正在套用 " + style.toUpperCase() + " LUT…";
+    $("lutnote").textContent = "正在处理最新 JPEG…页面可继续操作，完成会提示。";
+    toast("正在做成片 LUT 调色…");
+    var t0 = Date.now();
+    var tick = setInterval(function(){
+      $("lutnote").textContent = "正在处理最新 JPEG…已用 " + Math.floor((Date.now() - t0) / 1000) + "s（页面可继续操作，完成会提示）";
+    }, 1000);
+    callWithTimeout("lut " + style, function(out){
+      clearInterval(tick);
+      lutBusy = false;
+      m9btn.disabled = false; m3btn.disabled = false;
+      m9btn.textContent = "M9 调色最近一张照片";
+      m3btn.textContent = "M3 调色最近一张照片";
+      var lines = String(out || "").split("\n");
+      var ok = lines.filter(function(l){ return l.indexOf("@XOK\t") === 0; })[0];
+      var err = lines.filter(function(l){ return l.indexOf("@XERR\t") === 0; })[0];
+      if (err) {
+        var msg = err.replace(/^@XERR\t/, "");
+        if (msg === "timeout") msg = "等待超过 5 分钟；处理可能仍在手机后台继续，请稍后检查输出文件。";
+        else if (msg === "no-bridge") msg = "WebUI 桥不可用";
+        $("lutnote").textContent = "调色失败：" + msg;
+        toast(msg, true);
+      } else if (ok) {
+        var dest = ok.split("\t")[2] || "";
+        $("lutnote").textContent = style.toUpperCase() + " 成片已另存：" + dest;
+        toast("成片已生成");
+      } else {
+        $("lutnote").textContent = "调色失败：未收到结果";
+        toast("调色失败", true);
+      }
+    }, 300000, true);
+  }
+  $("lut-m9").onclick = function(){ runLut("m9"); };
+  $("lut-m3").onclick = function(){ runLut("m3"); };
 
   var ntScope = "all";
   Array.prototype.forEach.call($("nt-scope").querySelectorAll("button"), function(b){
