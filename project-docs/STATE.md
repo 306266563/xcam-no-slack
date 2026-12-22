@@ -18,7 +18,8 @@
 - **算法与文件安全**：两份随包 64³ LUT，整数三线性插值；默认另存 `_m9.jpg`/`_m3.jpg`，同路径/同 inode/硬链接拒绝覆盖，输出同目录临时文件后原子替换；保留 JFIF/EXIF（含 Orientation 与旧嵌入缩略图）/XMP/ICC，无损画质不在承诺内（默认 q95、4:4:4 有损重编码）。只支持 8 位 JPEG、arm64、上限 64 MiP；不支持 RAW/HEIF/PNG/视频和自定义 `.cube`。
 - **边界**：是真实查表调色，不改相机 APK/HAL，不代表原厂直出，也不保证与徕卡 HAL 逐像素一致。**主机与包级验证通过，真机尚未运行**，验收步骤见 `PRD-v1.8.0-lut-post.md` 第六节。
 - **验证**：主机核心对照 18080 点逐字节通过；`test-lut.sh` 30 项、`lut-native-gate.ps1` 58 项；27 道门禁全过。`verify-zip.ps1` 新增的 WebUI 动作断言首版写成了不存在的字面量 `xc_cmd_webui lut`，改成实际存在的 `xc_lut_latest_photo` 后复跑，出包 134/134 通过（包内 ELF AArch64、60288 B、与源码树 SHA256 一致、native 源码未入包）。
-- **产物**：`dist/xcam_no_slack-v1.8.0.zip`，1076.7 KB（解压 2174.1 KB），SHA256 `550650B988BE4EF77ED8FA7FDC9CAC72ACC4900A229F567E17245EEEF7D8AD04`。版本 v1.8.0 / 11800；更新日志与 README 已同步。未 git commit / push。
+- **产物**：`dist/xcam_no_slack-v1.8.0.zip`，1076.7 KB（解压 2174.1 KB），SHA256 `550650B988BE4EF77ED8FA7FDC9CAC72ACC4900A229F567E17245EEEF7D8AD04`。版本 v1.8.0 / 11800；更新日志与 README 已同步。
+- **发布**：源码提交 `efba237f5db0e9158ed8f88ad5e8a04bf0c59c26` 与附注标签 `v1.8.0` 已推送 `master`；GitHub Release 已发布并标为 Latest，附件 `xcam_no_slack-v1.8.0.zip` 状态 uploaded，GitHub 侧 digest 与本地 SHA256 一致。`update.json` 的 zipUrl 指向该 Release 附件。
 - **文档**：`PRD-v1.8.0-lut-post.md`；changelog 同步写入 `project-docs/CHANGELOG.md`。
 
 ---

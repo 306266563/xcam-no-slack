@@ -1,6 +1,6 @@
 # PRD v1.8.0 —— 成片 LUT 后处理（xcam-lut）
 
-状态：主机实现与出包完成（2026-12-22）；真机验收待执行
+状态：主机实现、出包与 GitHub Release 发布完成（2026-12-22）；真机验收待执行
 日期：2026-12-22
 目标版本：v1.8.0 / 11800
 
@@ -113,5 +113,5 @@ WebUI 点按钮后提示成片路径。若要验证与厂商 HAL 的一致性，
 - 已交付 `system/bin/xcam-lut`（60288 B，AArch64 PIE，NEEDED 仅 `libdl.so` 与 `libc.so`）、`native/xcam-lut/` 源码/固定头文件/构建脚本/主机测试、`xcamctl lut` 与 WebUI 两个按钮。
 - 主机对照：同一份 C 源码编译的 CLI 与测试核心，用 18080 个 RGB 点（256 灰阶、24 个边界值三轴组合、4000 随机）分别验 M9/M3，输出与独立 Python 整数参考逐字节一致。主机集成 30 项、原生 58 项通过。
 - 27 道完整门禁全部通过；修订后的 `verify-zip.ps1` 对成品 134/134 通过，包内二进制是完整 AArch64 ELF 且 SHA256 与源码树一致，native 源文件未入包。
-- 成品：`dist/xcam_no_slack-v1.8.0.zip`（1076.7 KB，SHA256 `550650B988BE4EF77ED8FA7FDC9CAC72ACC4900A229F567E17245EEEF7D8AD04`）。未提交、未推送、未发布 Release。
+- 成品：`dist/xcam_no_slack-v1.8.0.zip`（1076.7 KB，SHA256 `550650B988BE4EF77ED8FA7FDC9CAC72ACC4900A229F567E17245EEEF7D8AD04`）。已推送源码提交 `efba237` 与标签 `v1.8.0`，GitHub Release 已发布并上传附件，服务端摘要与本地一致：https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.0 。
 - **未验**：Android 真机执行、系统 linker 实际加载、真实相册 JPEG 的视觉结果、原厂相机色彩/HAL 一致性。模拟器/交叉编译通过不等于真机已验收。
