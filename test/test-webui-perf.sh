@@ -100,7 +100,9 @@ while [ "$_i" -lt 80 ]; do
 done
 _starts="$(grep -c '^START' "$_log" 2>/dev/null || true)"
 _ends="$(grep -c '^END' "$_log" 2>/dev/null || true)"
-if [ "$_starts" -ge 1 ] && [ "$_starts" -le 2 ] && [ "$_starts" = "$_ends" ]; then ok "三次入队只跑 ${_starts} 轮且全部收尾"; else bad "worker 轮次异常 starts=$_starts ends=$_ends"; fi
+# 三次入队最多对应三轮；前一轮若在下次入队前已结束（并发门禁忙时更常见），
+# 实际会跑三轮，这仍是单 worker 串行。只断言不超三次、全部配对收尾。
+if [ "$_starts" -ge 1 ] && [ "$_starts" -le 3 ] && [ "$_starts" = "$_ends" ]; then ok "三次入队最多跑 ${_starts} 轮且全部收尾"; else bad "worker 轮次异常 starts=$_starts ends=$_ends"; fi
 if grep -q '^OVERLAP' "$_log" 2>/dev/null; then bad 'detected 并行 apply'; else ok '全程没有并行 worker'; fi
 expect_eq '最后执行的是最新档位 profile-c' 'profile-c' "$(awk '/^START/{p=$4} END{print p}' "$_log")"
 [ ! -d "$_lock" ] && ok '完成后锁已释放' || bad '完成后锁已释放'

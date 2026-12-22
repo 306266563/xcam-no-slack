@@ -39,6 +39,7 @@ TEST_JS = r"""
   function sleep(ms){ return new Promise(function(resolve){ setTimeout(resolve, ms); }); }
   function by(key){ return document.querySelector('#switches button.sw[data-switch="' + key + '"]'); }
   function reco(){ return document.querySelector('#reco button.sw'); }
+  function pill(id){ return document.querySelector('#tasks .task-pill[data-task="' + id + '"]'); }
   function args(){ return T.pending.map(function(x){ return x.args; }); }
   function respond(want, out){
     for (var i = 0; i < T.pending.length; i++) {
@@ -69,14 +70,18 @@ TEST_JS = r"""
     by("ENABLE_FAST_CAMERA").click();
     by("ENABLE_FAST_CAMERA").click();
     pass("连点立即显示乐观值", by("ENABLE_FAST_CAMERA").getAttribute("aria-checked") === "false" && by("ENABLE_FAST_CAMERA").style.opacity === "0.55", by("ENABLE_FAST_CAMERA").outerHTML);
-    await sleep(120);
+    pass("点击开关立即出现对应进度胶囊", !!pill("sw:ENABLE_FAST_CAMERA") && pill("sw:ENABLE_FAST_CAMERA").textContent.indexOf("正在保存：快速相机") >= 0, document.getElementById("tasks").innerHTML);
+    await sleep(220);
     pass("去抖后只请求自动启用", args().length === 1 && args()[0] === "enable", JSON.stringify(args()));
+    pass("等待自动启用时有启用进度提示", !!pill("enable") && pill("enable").textContent.indexOf("正在启用模块") >= 0, document.getElementById("tasks").innerHTML);
     by("ENABLE_HDR").click();
-    await sleep(120);
+    await sleep(220);
     pass("不同开关复用同一轮启用", args().length === 1 && args()[0] === "enable" && by("ENABLE_HDR").getAttribute("aria-checked") === "true", JSON.stringify(args()));
     pass("启用成功回包", respond("enable", "@XOK\tenable\n"));
+    pass("启用完成后只留仍在处理的开关胶囊", !pill("enable") && !!pill("sw:ENABLE_FAST_CAMERA") && !!pill("sw:ENABLE_HDR"), document.getElementById("tasks").innerHTML);
     pass("启用后两键各发最终值且无中间值", args().length === 2 && args().indexOf("toggle ENABLE_FAST_CAMERA off") >= 0 && args().indexOf("toggle ENABLE_HDR on") >= 0, JSON.stringify(args()));
     pass("HDR 先完成不解除快速相机的等待", respond("toggle ENABLE_HDR on", "@XOK\ttoggle\n") && by("ENABLE_HDR").style.opacity === "" && by("ENABLE_HDR").getAttribute("aria-checked") === "true" && by("ENABLE_FAST_CAMERA").style.opacity === "0.55", by("ENABLE_HDR").outerHTML + " | " + by("ENABLE_FAST_CAMERA").outerHTML);
+    pass("先完成的开关移除自己的胶囊", !pill("sw:ENABLE_HDR") && !!pill("sw:ENABLE_FAST_CAMERA"), document.getElementById("tasks").innerHTML);
     pass("HDR 独立完成不回跳仍在途的快速相机", by("ENABLE_FAST_CAMERA").getAttribute("aria-checked") === "false" && args().length === 1, JSON.stringify(args()) + " | " + by("ENABLE_FAST_CAMERA").outerHTML);
     pass("快速相机完成回包", respond("toggle ENABLE_FAST_CAMERA off", "@XOK\ttoggle\n") && by("ENABLE_FAST_CAMERA").style.opacity === "" && by("ENABLE_FAST_CAMERA").getAttribute("aria-checked") === "false", by("ENABLE_FAST_CAMERA").outerHTML);
     await sleep(600);
@@ -86,10 +91,10 @@ TEST_JS = r"""
 
     // 同键已有请求在途：新目标不同则等旧回包后只补发最新值。
     by("ENABLE_FAST_CAMERA").click();
-    await sleep(120);
+    await sleep(220);
     pass("在途请求只发一次", args().length === 1 && args()[0] === "toggle ENABLE_FAST_CAMERA on", JSON.stringify(args()));
     by("ENABLE_FAST_CAMERA").click();
-    await sleep(120);
+    await sleep(220);
     pass("在途期间再点不并发、不回退界面", by("ENABLE_FAST_CAMERA").getAttribute("aria-checked") === "false" && args().length === 1, JSON.stringify(args()) + " | " + by("ENABLE_FAST_CAMERA").outerHTML);
     pass("旧请求成功回调", respond("toggle ENABLE_FAST_CAMERA on", "@XOK\ttoggle\n"));
     pass("旧回包不确认过时目标，立即补发最新值", args().length === 1 && args()[0] === "toggle ENABLE_FAST_CAMERA off" && by("ENABLE_FAST_CAMERA").getAttribute("aria-checked") === "false" && by("ENABLE_FAST_CAMERA").style.opacity === "0.55", JSON.stringify(args()) + " | " + by("ENABLE_FAST_CAMERA").outerHTML);
@@ -97,15 +102,17 @@ TEST_JS = r"""
 
     // 后端失败：只撤回仍是最新目标的键到上次确认值，并透传错误原文。
     by("ENABLE_HDR").click();
-    await sleep(120);
+    await sleep(220);
     pass("失败场景请求已发", args().length === 1 && args()[0] === "toggle ENABLE_HDR off", JSON.stringify(args()));
     pass("错误回包可触发", respond("toggle ENABLE_HDR off", "@XERR\t模拟写入失败\n"));
     pass("失败回滚到服务端确认值并解除等待", by("ENABLE_HDR").getAttribute("aria-checked") === "true" && by("ENABLE_HDR").style.opacity === "" && document.getElementById("toast").textContent.indexOf("模拟写入失败") >= 0, by("ENABLE_HDR").outerHTML + " | " + document.getElementById("toast").textContent);
+    pass("失败同时移除对应开关胶囊", !pill("sw:ENABLE_HDR"), document.getElementById("tasks").innerHTML);
 
     reco().click();
-    await sleep(120);
+    await sleep(220);
     pass("推荐开关使用同一串行队列", args().length === 1 && args()[0] === "recommend off", JSON.stringify(args()));
     pass("推荐开关成功落定", respond("recommend off", "@XOK\trecommend\n") && reco().getAttribute("aria-checked") === "false" && reco().style.opacity === "", reco().outerHTML);
+    pass("全部开关落定后无残留胶囊", document.querySelectorAll("#tasks .task-pill").length === 0 && document.getElementById("tasks").hidden, document.getElementById("tasks").outerHTML);
 
     var failed = results.filter(function(x){ return x.indexOf("FAIL ") === 0; });
     var pre = document.createElement("pre");

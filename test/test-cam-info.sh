@@ -60,6 +60,13 @@ if [ "${1:-}" = "path" ]; then
 	fi
 	exit 1
 fi
+if [ "${1:-}:${2:-}:${3:-}" = "list:packages:--show-versioncode" ]; then
+	if [ -n "${XCAM_TEST_PM_VERSION:-}" ] && [ "${4:-}" = "com.android.camera" ]; then
+		echo "package:com.android.camera versionCode:${XCAM_TEST_PM_VERSION} minSdk:29"
+		exit 0
+	fi
+	exit 1
+fi
 if [ "${1:-}:${2:-}" = "list:packages" ]; then
 	if [ "${XCAM_TEST_PM_MODE:-}" = "vendor" ]; then
 		printf '%s\n' \
@@ -107,12 +114,34 @@ expect_eq 'dumpsys 正常多行输出' 'com.android.camera|5.1.001360.0|51001360
 write_dump com.android.camera '    versionName=5.1.001360.0 extra\r\n    versionCode=420010000 minSdk=29 targetSdk=34\r\n'
 expect_eq 'CRLF、前导空白、属性同行附加字段' 'com.android.camera|5.1.001360.0|420010000' "$(xc_cam_pkg_version)"
 
+write_dump com.android.camera '    versionName = 5.1.001360.0 extra\r\n    versionCode : 420010000 minSdk=29\r\n'
+expect_eq '等号/冒号两侧空白不吞版本值' 'com.android.camera|5.1.001360.0|420010000' "$(xc_cam_pkg_version)"
+
 _long="5.$(printf 'a%.0s' {1..80})"
 write_dump com.android.camera 'versionName=%s\nversionCode=77 minSdk=29\n' "$_long"
 expect_eq '超长版本截到 64 字符且不串入 minSdk' "com.android.camera|${_long:0:64}|77" "$(xc_cam_pkg_version)"
 
 write_dump com.android.camera 'versionName=com.android.camera\nversionCode=510013600\n'
-expect_eq '版本字段等于包名时源头丢弃' 'com.android.camera|未知|510013600' "$(xc_cam_pkg_version)"
+expect_eq '版本名是包名时展示真实 versionCode' 'com.android.camera|510013600|510013600' "$(xc_cam_pkg_version)"
+
+write_dump com.android.camera 'versionName=null\nversionCode=510013600\n'
+expect_eq 'versionName=null 时展示真实 versionCode' 'com.android.camera|510013600|510013600' "$(xc_cam_pkg_version)"
+
+write_dump com.android.camera 'versionName=Unknown\nversionCode=510013600\n'
+expect_eq 'versionName=Unknown 时展示真实 versionCode' 'com.android.camera|510013600|510013600' "$(xc_cam_pkg_version)"
+
+write_dump com.android.camera 'versionName=null\nversionCode=null\n'
+write_dump com.miui.camera 'versionName=5.2.000222.0\nversionCode=520000222\n'
+expect_eq '首个候选空壳时继续找带版本名的真相机包' 'com.miui.camera|5.2.000222.0|520000222' "$(xc_cam_pkg_version)"
+rm -f "$_tmp/dumpsys/com.miui.camera"
+
+write_dump com.android.camera 'versionName=null\nversionCode=510013600\n'
+expect_eq '仅 versionCode 可用时不再返回未知版本' 'com.android.camera|510013600|510013600' "$(xc_cam_pkg_version)"
+
+rm -f "$_tmp/dumpsys/com.android.camera" "$_tmp/cmd/com.android.camera"
+export XCAM_TEST_PM_VERSION=610013700
+expect_eq 'dump 都失败时用 pm 清单补 versionCode' 'com.android.camera|610013700|610013700' "$(xc_cam_pkg_version)"
+unset XCAM_TEST_PM_VERSION
 
 rm -f "$_tmp/dumpsys/com.android.camera"
 write_dump com.android.camera 'versionName=6.2.000123.0\r\nversionCode=620000123 minSdk=31\r\n'
@@ -130,6 +159,8 @@ echo '== 二、相机元组校验与变量隔离 =='
 
 xc_cam_tuple_parse 'com.android.camera|5.1.001360.0|510013600'
 expect_eq '合法三元组解析成功' '0|com.android.camera|5.1.001360.0' "$?|$XC_CAM_PKG|$XC_CAM_VER"
+xc_cam_tuple_parse 'com.android.camera|510013600|510013600'
+expect_eq 'versionCode 代作展示版本也是合法三元组' '0|com.android.camera|510013600' "$?|$XC_CAM_PKG|$XC_CAM_VER"
 xc_cam_tuple_parse '|com.android.camera|510013600'
 expect_eq '空包名无效且不保留版本' '1||' "$?|$XC_CAM_PKG|$XC_CAM_VER"
 xc_cam_tuple_parse 'com.android.camera|com.android.camera|510013600'

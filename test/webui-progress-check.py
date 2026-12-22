@@ -69,12 +69,17 @@ TEST_JS = r"""
 
     // A：LUT 与诊断同时运行；先结束诊断，LUT 继续逐秒计时。
     el("lut-m9").click();
-    pass("M9 点击后启动对应命令", pending().length === 1 && mock.pending[0].args === "lut m9", JSON.stringify(mock.pending.map(function(x){ return x.args; })));
+    pass("M9 点击的同步阶段先画提示、不调用阻塞桥", pending().length === 0 && !el("tasks").hidden && !!pill("lut"), JSON.stringify(mock.pending.map(function(x){ return x.args; })) + " | " + el("tasks").outerHTML);
     pass("LUT 运行显示独立胶囊", !el("tasks").hidden && !!pill("lut") && pill("lut").querySelector(".task-label").textContent === "正在生成 M9 成片", el("tasks").innerHTML);
     pass("LUT 初始耗时为零", pill("lut").querySelector(".task-time").textContent === "已用 0s", pill("lut").textContent);
     pass("LUT 胶囊含旋转指示器", !!pill("lut").querySelector(".spinner"), pill("lut").innerHTML);
     pass("M9 忙碌标签与两按钮互斥禁用", el("lut-m9").disabled && el("lut-m3").disabled && el("lut-m9").textContent === "正在生成 M9…" && el("lut-m3").textContent === "M3 调色最近一张照片", el("lut-m9").textContent + " | " + el("lut-m3").textContent);
     pass("LUT 开始立即给普通 toast", cls(el("toast")).indexOf("show") >= 0 && text("toast").indexOf("正在生成 M9 成片") >= 0, cls(el("toast")) + " | " + text("toast"));
+    requestAnimationFrame(function(){
+      pass("绘制帧中仍是处理中，执行桥等到帧后再启动", pending().length === 0 && !!pill("lut") && el("lut-m9").disabled, el("tasks").outerHTML);
+    });
+    await sleep(80);
+    pass("M9 跨过绘制帧后只启动一次对应命令", pending().length === 1 && mock.pending[0].args === "lut m9", JSON.stringify(mock.pending.map(function(x){ return x.args; })));
 
     advance(300);
     await sleep(350);
@@ -91,6 +96,8 @@ TEST_JS = r"""
     pass("LUT 已用时间逐秒更新", pill("lut").querySelector(".task-time").textContent === "已用 2s", pill("lut").textContent);
 
     el("diag").click();
+    pass("诊断点击先显示处理中胶囊而不立即占用桥", pending().every(function(x){ return x.args !== "diag"; }) && !!pill("diag") && el("diag").disabled, JSON.stringify(mock.pending.map(function(x){ return x.args; })) + " | " + el("tasks").innerHTML);
+    await sleep(80);
     pass("诊断点击发出后端命令", mock.pending.some(function(x){ return x.args === "diag"; }), JSON.stringify(mock.pending.map(function(x){ return x.args; })));
     pass("两任务并存为两颗可辨认胶囊", pills().length === 2 && !!pill("lut") && !!pill("diag") && pill("diag").querySelector(".task-label").textContent === "正在生成诊断包", el("tasks").innerHTML);
     pass("诊断按钮忙碌禁用并改标签", el("diag").disabled && el("diag").textContent === "正在生成诊断包…", el("diag").textContent);
@@ -115,7 +122,7 @@ TEST_JS = r"""
     pass("LUT indexed 完成隐藏进度容器", el("tasks").hidden && pills().length === 0, el("tasks").outerHTML);
     pass("LUT 完成恢复两按钮原标签与可点", !el("lut-m9").disabled && !el("lut-m3").disabled && el("lut-m9").textContent === "M9 调色最近一张照片" && el("lut-m3").textContent === "M3 调色最近一张照片", el("lut-m9").textContent + " | " + el("lut-m3").textContent);
     pass("indexed 卡片留路径、已确认和耗时", text("lutnote").indexOf("IMG_m9.jpg") >= 0 && text("lutnote").indexOf("已加入媒体库（入库已确认）") >= 0 && text("lutnote").indexOf("耗时 5s") >= 0, text("lutnote"));
-    pass("indexed toast 只夸已确认入库", text("toast") === "M9 成片已生成，已加入媒体库" && cls(el("toast")).indexOf("err") < 0 && cls(el("toast")).indexOf("warn") < 0, cls(el("toast")) + " | " + text("toast"));
+    pass("indexed toast 明确调色完成且只夸已确认入库", text("toast") === "M9 调色完成，已加入媒体库" && cls(el("toast")).indexOf("err") < 0 && cls(el("toast")).indexOf("warn") < 0, cls(el("toast")) + " | " + text("toast"));
 
     // B：诊断先开始，M3 后开始但先结束；M3 submitted 不冒充已入库，诊断错误原文透传。
     el("diag").click();
@@ -143,29 +150,32 @@ TEST_JS = r"""
 
     // C：failed、原生失败、未知状态、桥不可用均在 finally 中恢复，不残留计时器。
     el("lut-m9").click();
-    await sleep(50);
+    await sleep(100);
     pass("LUT failed 回调可触发", respond("lut m9", "@XOK\tlut\t/sdcard/DCIM/Camera/BAD_m9.jpg\tfailed"));
     pass("failed 卡片保留成片路径与重试说明", text("lutnote").indexOf("BAD_m9.jpg") >= 0 && text("lutnote").indexOf("媒体库登记失败") >= 0 && text("lutnote").indexOf("相册刷新媒体库后重试") >= 0 && text("lutnote").indexOf("耗时 0s") >= 0, text("lutnote"));
     pass("failed toast 明说登记失败且为错误色", text("toast") === "M9 成片已生成，但媒体库登记失败" && cls(el("toast")).indexOf("err") >= 0, cls(el("toast")) + " | " + text("toast"));
     pass("failed 也恢复按钮并隐藏胶囊", el("tasks").hidden && !el("lut-m9").disabled && !el("lut-m3").disabled && !el("diag").disabled, el("tasks").outerHTML);
 
     el("lut-m3").click();
-    await sleep(50);
+    await sleep(100);
     var nativeErr = "输入不是有效 JPEG";
     pass("LUT native 错误回调可触发", respond("lut m3", "@XERR\t" + nativeErr));
     pass("原生失败原文进入卡片并恢复", text("lutnote") === "调色失败：" + nativeErr + "（耗时 0s）" && text("toast") === nativeErr && cls(el("toast")).indexOf("err") >= 0 && el("tasks").hidden && !el("lut-m9").disabled && el("lut-m3").textContent === "M3 调色最近一张照片", text("lutnote") + " | " + text("toast"));
     pass("原生失败不产生任何额外扫描请求", !mock.pending.some(function(x){ return x.args === "lut m3"; }), JSON.stringify(mock.pending.map(function(x){ return x.args; })));
 
     el("lut-m9").click();
-    await sleep(50);
+    await sleep(100);
     respond("lut m9", "@XOK\tlut\t/sdcard/DCIM/Camera/OLD_m9.jpg");
     pass("旧三列协议不冒充三态，状态未知诚实提示", text("lutnote").indexOf("未收到媒体库登记状态") >= 0 && text("toast") === "M9 成片已生成，媒体库状态未知" && cls(el("toast")).indexOf("warn") >= 0 && el("tasks").hidden, text("lutnote") + " | " + cls(el("toast")));
 
     var saved = window.APatch;
     window.APatch = null;
     el("lut-m3").click();
+    await sleep(80);
     pass("无执行桥时 LUT 立即清理，不残留 300 秒计时器", el("tasks").hidden && !el("lut-m9").disabled && !el("lut-m3").disabled && text("lutnote") === "调色失败：WebUI 桥不可用（耗时 0s）" && text("toast") === "WebUI 桥不可用", text("lutnote") + " | " + text("toast"));
     el("diag").click();
+    pass("无执行桥时诊断先留下处理中提示", !!pill("diag") && el("diag").disabled, el("tasks").outerHTML);
+    await sleep(80);
     pass("无执行桥时诊断立即清理并恢复", el("tasks").hidden && !el("diag").disabled && text("diagnote") === "生成失败：WebUI 桥不可用（耗时 0s）" && text("toast") === "WebUI 桥不可用" && el("diag").textContent === "生成诊断包", text("diagnote"));
     window.APatch = saved;
 

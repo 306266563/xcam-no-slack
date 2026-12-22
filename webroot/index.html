@@ -723,6 +723,19 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     }
     renderTasks();
   }
+  // 先让浏览器把“处理中”画出来，再把控制权交给执行桥。APatch 的同步 exec 会占住
+  // WebView 主线程到 shell 结束；若点击后立刻调用，前面刚改的 DOM 要等结束才首次上屏。
+  function afterPaint(fn){
+    var ran = false, guard = null;
+    function go(){ if (ran) return; ran = true; if (guard) clearTimeout(guard); fn(); }
+    if (document.hidden || typeof window.requestAnimationFrame !== "function") {
+      setTimeout(go, 0);
+      return;
+    }
+    // 个别 WebView 在后台或不可见状态不派发 rAF；兜底保证任务不会一直等帧。
+    guard = setTimeout(go, 60);
+    window.requestAnimationFrame(function(){ setTimeout(go, 0); });
+  }
   function bridgeErrorText(e){
     var s = e && e.message ? e.message : (e == null ? "" : String(e));
     return (s || "执行异常").replace(/[\r\n\t]+/g, " ");
@@ -793,14 +806,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     });
 
     // 风险等级
-    var rs = $("riskseg");
-    Array.prototype.forEach.call(rs.querySelectorAll("button"), function(b){
-      b.setAttribute("aria-pressed", b.getAttribute("data-risk") === state.risk ? "true" : "false");
-    });
-    $("risknote").textContent = state.risk === "safe"
-      ? "safe：只注入内存属性，不写任何文件。"
-      : (state.risk === "file" ? "file：允许改厂商相机配置，改前会备份。"
-      : "lib：允许替换 HAL 库，风险最高。");
+    paintRisk(state.risk);
 
     // 本机推荐开关
     var rb = $("reco"); rb.innerHTML = "";
@@ -885,6 +891,20 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   }
   function markBusy(){ document.documentElement.setAttribute("data-busy", "1"); }
   function unmarkBusy(){ document.documentElement.removeAttribute("data-busy"); }
+  var busyCount = 0;
+  function busyPush(){ busyCount++; if (busyCount === 1) markBusy(); }
+  function busyPop(){ if (busyCount > 0) busyCount--; if (busyCount === 0) unmarkBusy(); }
+  function paintRisk(lv){
+    var rs = $("riskseg");
+    if (!rs) return;
+    Array.prototype.forEach.call(rs.querySelectorAll("button"), function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-risk") === lv ? "true" : "false");
+    });
+    $("risknote").textContent = lv === "safe"
+      ? "safe：只注入内存属性，不写任何文件。"
+      : (lv === "file" ? "file：允许改厂商相机配置，改前会备份。"
+      : "lib：允许替换 HAL 库，风险最高。");
+  }
 
   function callWithTimeout(args, done, ms, silent){
     var finished = false;
@@ -935,25 +955,40 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     if (state.enabled === "true") { done(true); return; }
     if (ensureWaiters) { ensureWaiters.push(done); return; }
     ensureWaiters = [done];
-    callWithTimeout("enable", function(out){
+    taskStart("enable", "正在启用模块", Date.now());
+    function finish(out){
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
       var waiting = ensureWaiters; ensureWaiters = null;
+      taskEnd("enable");
       if (err) { toast(err.replace(/^@XERR\t/, ""), true); waiting.forEach(function(cb){ cb(false); }); return; }
       state.enabled = "true";
       toast("已自动启用模块");
       waiting.forEach(function(cb){ cb(true); });
-    }, 60000);
+    }
+    afterPaint(function(){
+      try { callWithTimeout("enable", finish, 60000); }
+      catch (e) { finish("\n@XERR\t" + bridgeErrorText(e)); }
+    });
   }
 
-  function run(args, okMsg, ms){
-    document.documentElement.setAttribute("data-busy", "1");
-    toast(okMsg + "…");
-    callWithTimeout(args, function(out){
+  var runSeq = 0;
+  function run(args, okMsg, ms, taskLabel){
+    var id = "action:" + (++runSeq), started = Date.now();
+    busyPush();
+    toast((taskLabel || okMsg) + "…");
+    taskStart(id, taskLabel || okMsg, started);
+    function finish(out){
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
       if (err) toast(err.replace(/^@XERR\t/, ""), true);
-      document.documentElement.removeAttribute("data-busy");
+      else toast(okMsg);
+      taskEnd(id);
+      busyPop();
       setTimeout(function(){ quietRefresh(); }, 80);
-    }, ms);
+    }
+    afterPaint(function(){
+      try { callWithTimeout(args, finish, ms); }
+      catch (e) { finish("\n@XERR\t" + bridgeErrorText(e)); }
+    });
   }
   var swPending = {};   // key -> want（发出 toggle、服务端 state 尚未确认期间保留乐观值，避免 render 打回旧状态）
   var swPendingAt = {}; // key -> 时间戳，超时 65s 自动作废，防止永远卡在乐观值
@@ -961,10 +996,9 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   var swDesc = {};      // key -> 显示名，供异步回调用
   var swInFlight = {};  // key -> 当前是否有请求；同键最多一个，不同键互不等待
   var swTimers = {};
-  var swBusyCount = 0;
   var swRefreshTimer = null;
   function pendingSw(key){ return swPending[key]; }
-  function clearPendingSw(key){ delete swPending[key]; delete swPendingAt[key]; }
+  function clearPendingSw(key){ delete swPending[key]; delete swPendingAt[key]; taskEnd("sw:" + key); }
   function swButton(key){
     if (key === "__reco__") {
       var r = $("reco"); return r ? r.querySelector("button.sw") : null;
@@ -980,8 +1014,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     if (want !== null) b.setAttribute("aria-checked", want ? "true" : "false");
   }
   function swEndBusy(){
-    if (swBusyCount > 0) swBusyCount--;
-    if (swBusyCount === 0) unmarkBusy();
+    busyPop();
   }
   function scheduleQuietRefresh(delay){
     if (swRefreshTimer) clearTimeout(swRefreshTimer);
@@ -994,6 +1027,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     var ws = want ? "true" : "false";
     swPending[key] = ws; swPendingAt[key] = Date.now();
     swPaint(key, want, true);
+    taskStart("sw:" + key, "正在保存：" + (swDesc[key] || key), Date.now());
     if (key === "__reco__") {
       var note = $("reconote");
       if (note) note.textContent = (want ? "正在切到本机推荐档位：" : "正在回到默认档位：") + (state.best || "—");
@@ -1019,7 +1053,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     var want = swPending[key];
     if (want === undefined || swInFlight[key]) return;
     swInFlight[key] = true;
-    swBusyCount++; markBusy();
+    busyPush();
     var word = want === "true" ? "on" : "off";
     var args = key === "__reco__" ? ("recommend " + word) : ("toggle " + key + " " + word);
     callWithTimeout(args, function(out){
@@ -1082,7 +1116,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
       b.setAttribute("aria-current", t === name ? "true" : "false");
     });
     $("tileProfile").textContent = name || "—";
-    run("profile " + name, "已切到 " + name);
+    run("profile " + name, "已切到 " + name, undefined, "正在切换档位：" + name);
   }
 
   // 分页
@@ -1283,7 +1317,11 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   applyCompact(savedCompact === "1");
 
   Array.prototype.forEach.call($("riskseg").querySelectorAll("button"), function(b){
-    b.onclick = function(){ run("risk " + b.getAttribute("data-risk"), "风险等级已切到 " + b.getAttribute("data-risk")); };
+    b.onclick = function(){
+      var lv = b.getAttribute("data-risk");
+      paintRisk(lv);
+      run("risk " + lv, "风险等级已切到 " + lv, undefined, "正在应用风险等级：" + lv);
+    };
   });
 
   $("diag").onclick = function(){
@@ -1324,11 +1362,10 @@ html[data-theme="light"] .tabbar .tab-ink::after{
         btn._busy = false; btn.disabled = false; btn.textContent = "生成诊断包";
       }
     }
-    try {
-      callWithTimeout("diag", finish, 120000);
-    } catch (e) {
-      finish("\n@XERR\t" + bridgeErrorText(e));
-    }
+    afterPaint(function(){
+      try { callWithTimeout("diag", finish, 120000); }
+      catch (e) { finish("\n@XERR\t" + bridgeErrorText(e)); }
+    });
   };
 
   var lutBusy = false;
@@ -1365,7 +1402,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
           var saved = label + " 成片已另存：" + dest;
           if (status === "indexed") {
             $("lutnote").textContent = saved + "；已加入媒体库（入库已确认）；耗时 " + elapsed + "s";
-            toast(label + " 成片已生成，已加入媒体库");
+            toast(label + " 调色完成，已加入媒体库");
           } else if (status === "submitted") {
             $("lutnote").textContent = saved + "；已通知媒体库，等待系统确认；耗时 " + elapsed + "s";
             toast("成片已生成，已通知媒体库", "warn");
@@ -1389,11 +1426,14 @@ html[data-theme="light"] .tabbar .tab-ink::after{
         taskEnd("lut");
       }
     }
-    try {
-      callWithTimeout("lut " + style, finish, 300000, true);
-    } catch (e) {
-      finish("\n@XERR\t" + bridgeErrorText(e));
-    }
+    afterPaint(function(){
+      if (settled) return;
+      try {
+        callWithTimeout("lut " + style, finish, 300000, true);
+      } catch (e) {
+        finish("\n@XERR\t" + bridgeErrorText(e));
+      }
+    });
   }
   $("lut-m9").onclick = function(){ runLut("m9"); };
   $("lut-m3").onclick = function(){ runLut("m3"); };
@@ -1411,7 +1451,7 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     var m = ($("nt-m").value || "").trim(), y = ($("nt-y").value || "").trim();
     ensureEnabled(function(ok1){
       if (!ok1) return;
-      run("tune " + (m || "-") + " " + (y || "-") + " " + ntScope, "多帧 / 降噪已应用");
+      run("tune " + (m || "-") + " " + (y || "-") + " " + ntScope, "多帧 / 降噪已应用", undefined, "正在应用多帧 / 降噪");
     });
   };
 

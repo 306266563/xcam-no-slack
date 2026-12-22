@@ -1109,66 +1109,141 @@ xc_sha256_str() {
 # 选档前提是知道"这台机器是什么"：SoC 定基线，相机 App 版本与 HAL 库决定厂商有没有改掉所依赖的键。
 # 用途是变化告警：版本一变，此前的参数结论作废，需要重验。
 
+# 从 dumpsys/cmd 的一行属性取值：兼容 `versionName=`、`versionName: ` 与等号后空白。
+xc_cam_field_value() {
+	_xcfv_raw="$1"
+	_xcfv_key="$2"
+	case "$_xcfv_raw" in
+		*"$_xcfv_key"*) _xcfv_raw="${_xcfv_raw#*"$_xcfv_key"}" ;;
+	esac
+	# 只剥掉属性名之后的第一个分隔符，避免把后面的 minSdk=29 当版本值。
+	_xcfv_raw="${_xcfv_raw#"${_xcfv_raw%%[![:space:]]*}"}"
+	case "$_xcfv_raw" in
+		[=:]*) _xcfv_raw="${_xcfv_raw#?}" ;;
+	esac
+	# 不能直接 ${var%%[[:space:]]*}：值以空白开头时会把真正的值一起删空。
+	while :; do
+		case "$_xcfv_raw" in
+			[[:space:]]*) _xcfv_raw="${_xcfv_raw#?}" ;;
+			*) break ;;
+		esac
+	done
+	_xcfv_raw="${_xcfv_raw%%[[:space:]]*}"
+	printf '%s' "$_xcfv_raw"
+}
+
 # 系统相机包名 + 版本号
-# 输出：<包名>|<版本名>|<版本号>   找不到则输出空串
+# 输出：<包名>|<展示版本>|<版本号>   找不到则输出空串
+# 展示版本优先 versionName；拿不到可用 versionName 时退回纯数字 versionCode。
 xc_cam_pkg_fields() {
 	# 只解析一个包的 versionName/versionCode，结果放 _xcpf_vn / _xcpf_vc。
 	# 这里必须用自己的变量名：旧实现直接改调用方的 _p/_vn，嵌套函数与管道撞名后
 	# 会把包名或空值塞进版本字段（真机状态曾打印 "版本 com.android.camera"）。
-	# 先取原行，再剥掉第一个等号前的前缀，遇到首个空白为止；不依赖 awk，
-	# 也不做会粘连字段的“先 tr -d ' '”：versionCode 行后面通常紧跟 minSdk。
+	# 管理器壳的 PATH 可能不含系统目录；补齐后 dumpsys 脚本内部的 cmd 才找得到。
+	_xcpf_path="$PATH"
+	for _xcpf_dir in /system/bin /system/xbin /vendor/bin /system_ext/bin /product/bin /odm/bin /debug_ramdisk; do
+		case ":$PATH:" in
+			*":$_xcpf_dir:"*) ;;
+			*) PATH="${PATH:+$PATH:}$_xcpf_dir" ;;
+		esac
+	done
+	export PATH
 	_xcpf_pkg="$1"
 	_xcpf_vn=""
 	_xcpf_vc=""
 	_xcpf_raw=""
 	if xc_has_cmd dumpsys; then
-		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionName=' | tr -d '\r')"
-		_xcpf_vn="${_xcpf_raw#*=}"
-		_xcpf_vn="${_xcpf_vn%%[[:space:]]*}"
-		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionCode=' | tr -d '\r')"
-		_xcpf_vc="${_xcpf_raw#*=}"
-		_xcpf_vc="${_xcpf_vc%%[[:space:]]*}"
+		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 -E 'versionName[[:space:]]*[=:]' | tr -d '\r')"
+		_xcpf_vn="$(xc_cam_field_value "$_xcpf_raw" versionName)"
+		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 -E 'versionCode[[:space:]]*[=:]' | tr -d '\r')"
+		_xcpf_vc="$(xc_cam_field_value "$_xcpf_raw" versionCode)"
 	fi
 	# dumpsys 拿不到时再试 cmd package（新 ROM 上更快更稳）；两项各自兜底。
 	if xc_has_cmd cmd; then
 		if [ -z "$_xcpf_vn" ]; then
-			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionName=' | tr -d '\r')"
-			_xcpf_vn="${_xcpf_raw#*=}"
-			_xcpf_vn="${_xcpf_vn%%[[:space:]]*}"
+			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 -E 'versionName[[:space:]]*[=:]' | tr -d '\r')"
+			_xcpf_vn="$(xc_cam_field_value "$_xcpf_raw" versionName)"
 		fi
 		if [ -z "$_xcpf_vc" ]; then
-			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionCode=' | tr -d '\r')"
-			_xcpf_vc="${_xcpf_raw#*=}"
-			_xcpf_vc="${_xcpf_vc%%[[:space:]]*}"
+			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 -E 'versionCode[[:space:]]*[=:]' | tr -d '\r')"
+			_xcpf_vc="$(xc_cam_field_value "$_xcpf_raw" versionCode)"
 		fi
+		if [ -z "$_xcpf_vc" ]; then
+			_xcpf_raw="$(cmd package list packages --show-versioncode "$_xcpf_pkg" 2>/dev/null | grep -m1 "package:$_xcpf_pkg" | tr -d '\r')"
+			case "$_xcpf_raw" in
+				*versionCode:*) _xcpf_vc="${_xcpf_raw#*versionCode:}" ;;
+				*versionCode=*) _xcpf_vc="${_xcpf_raw#*versionCode=}" ;;
+			esac
+			[ -n "$_xcpf_vc" ] && _xcpf_vc="$(xc_cam_field_value "versionCode=$_xcpf_vc" versionCode)"
+		fi
+	fi
+	# 两个 dump 入口都失败时，pm 的轻量清单仍可能给出纯数字版本号。
+	if [ -z "$_xcpf_vc" ] && xc_has_cmd pm; then
+		_xcpf_raw="$(pm list packages --show-versioncode "$_xcpf_pkg" 2>/dev/null | grep -m1 "package:$_xcpf_pkg" | tr -d '\r')"
+		case "$_xcpf_raw" in
+			*versionCode:*) _xcpf_vc="${_xcpf_raw#*versionCode:}" ;;
+			*versionCode=*) _xcpf_vc="${_xcpf_raw#*versionCode=}" ;;
+		esac
+		[ -n "$_xcpf_vc" ] && _xcpf_vc="$(xc_cam_field_value "versionCode=$_xcpf_vc" versionCode)"
+	fi
+	if [ -n "$_xcpf_vc" ]; then
+		_xcpf_vc="$(printf '%s' "$_xcpf_vc" | head -n 1 | tr -cd '0-9' | cut -c1-64)"
 	fi
 	# 版本名/版本号只应是单行短串：dumpsys 格式异常时可能抓到整段文本，
 	# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
 	_xcpf_vn="$(printf '%s' "$_xcpf_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-	_xcpf_vc="$(printf '%s' "$_xcpf_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-	# 缺陷输入可能把包名塞到版本字段；在源头丢弃，避免下游误当版本展示。
+	# 缺失字段可能输出 null；包名也可能被塞进版本字段。源头丢弃，不让脏值缓存。
+	case "$_xcpf_vn" in
+		[Nn][Uu][Ll][Ll]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]|N/A|n/a|未知) _xcpf_vn="" ;;
+	esac
 	[ "$_xcpf_vn" = "$_xcpf_pkg" ] && _xcpf_vn=""
+	PATH="$_xcpf_path"
+	export PATH
+	return 0
 }
 
 xc_cam_pkg_version() {
 	# 版本号必须从完整 dumpsys 抓，不能截断：早期写成 `| head -n 60`，而 Packages 段常在 60 行之后
 	# （MTK 元数据更多），表现是相机装着却一直显示"未知"。grep -m1 命中即退出，不加 head 也不慢。
-	# 先跑固定候选；若一个都没装上（ROM 改了包名），再从已装包里按 camera 关键字找
+	# 先跑固定候选；若一个都没装上（ROM 改了包名），再从已装包里按 camera 关键字找。
+	# 首个候选可能只是空壳或 dump 受限：继续找带版本名的候选，同时保留首个
+	# “仅 versionCode / 仅确认安装”的兜底，避免 com.android.camera 占位符遮住真版本。
 	_xcpp_cands="$(xc_stock_camera_pkgs)"
+	_xcpp_fb_pkg=""
+	_xcpp_fb_vn=""
+	_xcpp_fb_vc=""
+	_xcpp_fb_kind=0
 	for _xcpp_pkg in $_xcpp_cands; do
 		xc_cam_pkg_fields "$_xcpp_pkg"
-		if [ -z "$_xcpf_vn" ] && [ -z "$_xcpf_vc" ] && ! xc_pkg_exists "$_xcpp_pkg"; then
+		if [ -n "$_xcpf_vn" ]; then
+			printf '%s|%s|%s' "$_xcpp_pkg" "$_xcpf_vn" "${_xcpf_vc:-未知}"
+			return 0
+		fi
+		if [ -n "$_xcpf_vc" ]; then
+			if [ "$_xcpp_fb_kind" -lt 2 ]; then
+				_xcpp_fb_pkg="$_xcpp_pkg" _xcpp_fb_vn="$_xcpf_vn" _xcpp_fb_vc="$_xcpf_vc" _xcpp_fb_kind=2
+			fi
 			continue
 		fi
-		printf '%s|%s|%s' "$_xcpp_pkg" "${_xcpf_vn:-未知}" "${_xcpf_vc:-未知}"
-		return 0
+		if [ "$_xcpp_fb_kind" -eq 0 ] && xc_pkg_exists "$_xcpp_pkg"; then
+			_xcpp_fb_pkg="$_xcpp_pkg" _xcpp_fb_vn="" _xcpp_fb_vc="" _xcpp_fb_kind=1
+		fi
 	done
+	if [ "$_xcpp_fb_kind" -eq 2 ]; then
+		# 没有可用的 versionName 时展示 versionCode；两个字段都真实，不拿包名充数。
+		printf '%s|%s|%s' "$_xcpp_fb_pkg" "$_xcpp_fb_vc" "$_xcpp_fb_vc"
+		return 0
+	fi
+	if [ "$_xcpp_fb_kind" -eq 1 ]; then
+		printf '%s|未知|未知' "$_xcpp_fb_pkg"
+		return 0
+	fi
 	# 固定候选都不在：从已装包里找所有 camera 相关包，取第一个系统相机样子的
 	if xc_has_cmd pm; then
 		for _xcpp_pkg in $(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -iE 'camera' | grep -vE 'google|gcam|opencamera|dslr|motioncam|footej|camera360|cameramind|cameratools|cameraextensions' | head -n 10); do
 			xc_pkg_exists "$_xcpp_pkg" || continue
 			xc_cam_pkg_fields "$_xcpp_pkg"
-			printf '%s|%s|%s' "$_xcpp_pkg" "${_xcpf_vn:-未知}" "${_xcpf_vc:-未知}"
+			printf '%s|%s|%s' "$_xcpp_pkg" "${_xcpf_vn:-${_xcpf_vc:-未知}}" "${_xcpf_vc:-未知}"
 			return 0
 		done
 	fi
