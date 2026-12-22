@@ -2,10 +2,22 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.1 已出包并发布。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，真机仍按验收清单复测。
+> 最近一次收尾：2026-12-23，v1.8.2 已出包并发布为 Latest。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，真机仍待复测。
 
+## [1.8.2] - 2026-12-23（当前）
 
-## [1.8.1] - 2026-12-23（当前）
+### 耗时操作先上屏“处理中”、相机版本回退与门禁稳定
+
+- **WebUI 耗时反馈**：M9/M3、诊断包、档位、风险等级、多帧/降噪与首次启用先同步更新按钮、toast 和底部胶囊，再等下一绘制帧才调用同步执行桥；完成/失败/待确认文案保持各自语义。新增 `webui-action-check.py` 22 项；进度 65、开关 30、捐赠 25、LUT shell 44 项通过。见 `PRD-v1.8.2-lut-feedback.md`。
+- **相机版本回退**：`xc_cam_pkg_fields` 兼容 `=`/`:` 与分隔符后空白，拒绝 `null`/`Unknown`/包名占位，临时补齐系统 PATH；dumpsys/cmd 不全时用 `cmd package list` 或 `pm list --show-versioncode` 取真实纯数字版本码。`xc_cam_pkg_version` 优先找有 versionName 的候选，保留首个版本码/已安装包兜底，不让空壳 `com.android.camera` 遮住后续真实包。`test/test-cam-info.sh` 53 通过、1 跳过、0 失败；见 `PRD-v1.8.2-camera-version.md`。未取得真机现场 dump，按通用格式修复。
+- **门禁稳定**：`test-webui-perf.sh` 的三次入队合并断言允许并发门禁忙时前轮先结束（1–3 轮、START/END 必须配对、不超三轮），消除偶发 starts=3 误报；完整构建 29 道门禁全过。
+- **构建与自检**：`build.ps1` exit 0，总耗时 642.7 秒；`verify-zip.ps1` 通过 134、失败 0，130 个文件。包内 `xcam-lut` 60288 B AArch64 ELF，SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0` 与源码树一致。真机未在本轮重新安装验收。
+- **产物**：`dist/xcam_no_slack-v1.8.2.zip`，1210178 B，SHA256 `DB44C225F90FC61B7A365A9D7A1FE1F7D1A3BA98FB9B1733365CCC36D4FFF389`。
+- **发布**：GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.2` 已发布并标为 Latest；附件 `xcam_no_slack-v1.8.2.zip` 状态 uploaded、1210178 B，远端 digest `sha256:db44c225f90fc61b7a365a9d7a1fe1f7d1a3ba98fb9b1733365ccc36d4fff389`；重新下载 SHA256 与本地一致。远端 `master` 发布提交 `fb649e45c3f54f78d8615dc997665d08e12b6b39`，附注标签对象 `db1f88a9be03f18eb6ef4df1d031e395cd2a0928` 指向该提交；`changelog.md` raw 已实测含 v1.8.2。发布时 git HTTPS 连接被重置，改用 GitHub REST API 上传相同 tree（`65e280ece5da24dfb3bf85384120f519fafa73c9`）的提交；本地提交 `85ccca4` 与之 tree 相同、SHA 因服务端规范化不同。附件上传首次 gh 超时，改用 REST 创建 Release + curl 上传成功。
+
+---
+
+## [1.8.1] - 2026-12-23
 
 ### 成片入库反馈、WebUI 响应优化与捐赠入口
 
