@@ -15,12 +15,20 @@
 #       且 <文件> 与 build.ps1 产出的包名一致
 #    4. module.prop 的 updateJson 指向本仓库 master 的 update.json（防写错账号/分支）
 #    5. versionCode 是纯数字、且能按 1xx00 规则推出
-#    6. changelog 能被人读懂：有换行、每行不太宽、首行不空
+#    6. changelog 是一个 URL，而不是内联文本；该 URL 指向的文件在本仓库里存在，
+#       且文件内容能被人读懂：有换行、每行不太宽、首行不空
 #
-#  为什么 6 也要查
-#  管理器（KernelSU / APatch / Magisk）把 changelog 原样塞进系统弹窗的 TextView，
-#  既不做 markdown 也不自动换行美化：整段挤成一行就显示成一坨横向滚动的大长条，
-#  用户在手机上根本看不出改了啥。这是个「门禁全绿、用户看不见」的盲区，
+#  为什么 6 要按 URL 查
+#  管理器的更新弹窗是这么取更新日志的（KernelSU ModuleViewModel.buildUpdateConfirmDialogState）：
+#      changelog = okhttpClient.newCall(Request.Builder().url(updateInfo.changelog).build())
+#                      .readBody { it.string() }
+#  整个调用包在 runCatching 里，异常一律吞成空串。也就是说 changelog 字段必须是 URL，
+#  写成内联文本（哪怕带换行、排版再漂亮）都会被当成非法 URL 抛异常、静默丢掉，
+#  弹窗退化成「更新 / 正在下载…」——用户在管理器里根本看不到更新日志。
+#  这是个「门禁全绿、用户看不见」的盲区，所以这里必须卡形态。
+#
+#  为什么还要查宽度
+#  管理器把取回来的文本塞进弹窗 TextView，也不做自动换行美化，整段挤成一行就横向溢出。
 #  所以按显示宽度卡（CJK 算 2 列），而不是按字符数。
 #
 #  用法：pwsh -NoProfile -File test/check-update-json.ps1 [root]
@@ -152,12 +160,7 @@ if ($pUpd) {
 	Fail "module.prop 缺 updateJson（管理器不会去拉 update.json）"
 }
 
-# ---- 6. changelog 的显示形态 ---------------------------------------------
-#  管理器把这个字符串直接丢进弹窗，不解析 markdown：
-#    · 没有 \n → 整段一行，手机上横向溢出，等于没写
-#    · 单行过宽 → 同样溢出（弹窗宽度按 720p 估约 68 个半角列）
-#    · 首行为空 → 弹窗顶部留一块空白，像加载失败
-#  宽度按 CJK 算 2 列来量，因为中文一行能塞的字数只有英文的一半。
+# ---- 6. changelog：必须是 URL，且指向的文件可读 ---------------------------
 function Get-DisplayWidth([string]$s) {
 	$w = 0
 	foreach ($ch in $s.ToCharArray()) {
@@ -167,22 +170,56 @@ function Get-DisplayWidth([string]$s) {
 }
 
 $cl = "$($j.changelog)"
-$clLines = @($cl -split "`n")
 $maxLineW = 68
 
-if ($clLines.Count -ge 2) { Ok "changelog 有 $($clLines.Count) 行（管理器按换行符分行显示）" }
-else { Fail "changelog 没有换行，弹窗里会挤成一整行横向溢出" }
-
-if ($clLines.Count -gt 0 -and $clLines[0].Trim() -ne '') { Ok "changelog 首行非空" }
-else { Fail "changelog 首行是空的，弹窗顶部会先空一块" }
-
-$wide = @()
-for ($i = 0; $i -lt $clLines.Count; $i++) {
-	$w = Get-DisplayWidth $clLines[$i]
-	if ($w -gt $maxLineW) { $wide += "第 $($i + 1) 行 $w 列" }
+# 6.1 形态：必须是一行 URL。管理器拿去 newCall(url)，内联文本必抛异常被吞。
+if ($cl -match '^\s*https?://\S+\s*$') {
+	Ok "changelog 是 URL（管理器会拉取该地址作为更新日志）"
+} else {
+	if ($cl -match "\r|\n") {
+		Fail "changelog 是内联多行文本；管理器把它当 URL 请求会抛异常并被静默吞掉，弹窗里只剩「更新 / 正在下载…」。请改成指向 changelog.md 的 URL"
+	} else {
+		Fail "changelog 不是 http(s) URL：$cl（管理器只会拉取 URL，其它内容一律显示不出来）"
+	}
 }
-if ($wide.Count -eq 0) { Ok "changelog 每行都不超过 $maxLineW 列" }
-else { Fail "changelog 有超宽行（$($wide -join '、')），手机上会横向溢出" }
+
+# 6.2 可达性（离线版）：如果 URL 指向本仓库的文件，就在本地核对那份文件
+$clFile = $null
+if ($cl -match 'raw\.githubusercontent\.com/[^/]+/[^/]+/(?<br>[^/]+)/(?<p>.+)$') {
+	$clFile = Join-Path $Root ($Matches['p'] -replace '/', [IO.Path]::DirectorySeparatorChar)
+} elseif ($cl -match '^https?://[^/]+/(?<p>[^?#]+\.(md|txt|html?))$') {
+	$clFile = Join-Path $Root ($Matches['p'] -replace '/', [IO.Path]::DirectorySeparatorChar)
+}
+if ($clFile) {
+	if (Test-Path $clFile) {
+		Ok "changelog 指向的本地文件存在（$($clFile.Substring($Root.Length).TrimStart('\','/'))）"
+		$clBody = [System.IO.File]::ReadAllText($clFile)
+		$clLines = @($clBody -split "\r?\n")
+		if ($clLines.Count -ge 3) { Ok "更新日志有 $($clLines.Count) 行" }
+		else { Fail "更新日志只有 $($clLines.Count) 行，太短" }
+		if ($clLines.Count -gt 0 -and $clLines[0].Trim() -ne '') { Ok "更新日志首行非空" }
+		else { Fail "更新日志首行是空的，弹窗顶部会先空一块" }
+		$wide = @()
+		for ($i = 0; $i -lt $clLines.Count; $i++) {
+			$w = Get-DisplayWidth $clLines[$i]
+			if ($w -gt $maxLineW) { $wide += "第 $($i + 1) 行 $w 列" }
+		}
+		if ($wide.Count -eq 0) { Ok "更新日志每行都不超过 $maxLineW 列" }
+		else { Fail "更新日志有超宽行（$($wide -join '、')），手机上会横向溢出" }
+		if (Test-Path (Join-Path $Root '.git')) {
+			try {
+				$rel = $clFile.Substring($Root.Length).TrimStart('\','/') -replace '\\','/'
+				& git -C $Root ls-files --error-unmatch $rel *> $null
+				if ($LASTEXITCODE -eq 0) { Ok "changelog 文件已入库（$rel，推送后管理器才拉得到）" }
+				else { Fail "changelog 文件没入库（$rel 未被 git 跟踪），推上去也没有这个文件" }
+			} catch { Write-Host "  [skip] git 查询失败，跳过入库检查" }
+		}
+	} else {
+		Fail "changelog 指向的文件在本地不存在：$clFile（推上去会 404，弹窗取不到日志）"
+	}
+} else {
+	Write-Host "  [skip] changelog 指向外部地址，跳过本地文件检查（发布前请自行确认可访问）"
+}
 
 Write-Host ""
 if ($fail -gt 0) {

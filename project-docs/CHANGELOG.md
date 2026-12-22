@@ -19,6 +19,7 @@
 - **新增 `xc_leica_overlay_sync()`**（`xc_apply_enhancements` 开头调用）：开关关掉、或掉回 `safe` / 关掉 `ENABLE_LIB` 时删除叠加层里的 `leica_m9_64.bin` / `leica_m3_64.bin`，避免「关了开关重启后仍被盖着」。
 - `xc_apply_enhancements()` 的 `ENABLE_*:档位` 映射表追加三项；WebUI 由 `xc_webui_state` 驱动，零前端改动，新开关标「重启相机后生效」。
 - 版本 1.7.0 / 11700；README 7.5 开关数 15→18、内置档位补三行（共 35 档）、目录树补 `assets/leica/`。
+- **云更新日志改成 URL**：`update.json` 的 `changelog` 由内联文本改为指向仓库根 `changelog.md`。管理器把 `changelog` 当 URL 请求（内联文本会抛异常被 `runCatching` 静默吞掉，弹窗只剩「更新 / 正在下载…」），这与 Sui 等模块的做法一致。`test/check-update-json.ps1` 相应改查 URL 形态与目标文件。
 
 ### 边界
 - **不改相机 APK、不 hook、不 patch**，也不碰底层分区写 `build.prop`。改版相机需要动底层分区，否则相机连不上，该路线不做。

@@ -1,6 +1,6 @@
 {
   "versionCode": 11700,
   "version": "v1.7.0",
-  "changelog": "v1.7.0 徕卡主题 + 传奇一瞬 M9/M3\n\n- 新增三开关，默认全关：\n  徕卡主题、徕卡 M9、徕卡 M3\n- 徕卡主题：写三个 theme 属性\n  水印与专属入口靠它们\n  改完划掉相机重开\n- M9/M3：继承主题，随包两份 LUT\n  需 file/lib 等级才装文件\n  只读分区走叠加层，重启生效\n- 不改 APK、不碰底层分区\n  没 LUT 通道的机型只有属性生效",
+  "changelog": "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelog.md",
   "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.7.0/xcam_no_slack-v1.7.0.zip"
 }

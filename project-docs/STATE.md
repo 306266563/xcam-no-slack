@@ -24,6 +24,14 @@
 - 未实现：自定义特效风格（自备 64³ LUT 覆盖 m9/m3 槽位，或 WebUI 上传）。留待下一版。
 - 真机验证方法：开 `ENABLE_LEICA_THEME` 后划掉相机进程重开，观察水印与入口；开 `ENABLE_LEICA_M9` 且 `RISK_LEVEL≠safe`、`ENABLE_LIB=true` 后重启，拍照时在 logcat 查 `applied Leica LUT mode`。
 
+### 云更新日志：`changelog` 字段改成 URL
+
+- 症状：模块在 KernelSU / APatch 管理器里能识别到 v1.7.0 有新版本，但更新弹窗只显示「更新 / 正在下载…」，没有更新日志；同机器上别的模块（Sui）正常显示。
+- 根因：`update.json` 的 `changelog` 写的是内联多行中文文本。管理器的 `ModuleViewModel.buildUpdateConfirmDialogState()` 把该字段当 URL 直接请求：`okhttpClient.newCall(Request.Builder().url(updateInfo.changelog).build()).readBody { it.string() }`，整段包在 `runCatching` 里，非法 URL 抛出的异常被静默吞成空串；随后 `title` 退回 `module_update`、`content` 退回 `module_start_downloading`，就是用户看到的那一屏。
+- 做法：新增仓库根 `changelog.md`（管理器在线拉取，不需要进包；`build.ps1` 的 `$Include` 本来就不含根 `.md`），`update.json` 的 `changelog` 改为 `https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelog.md`。这与 Sui 一致（它的 `changelog` 指向 `raw.githubusercontent.com/XiaoTong6666/Sui/pages/README.md`）。
+- 门禁：`test/check-update-json.ps1` 第 6 段由「changelog 内联文本行宽」改为「必须是 http(s) URL + 指向的本地文件存在 / 已 git 入库 / 行宽 ≤ 68 列」。旧写法会让这道门禁放过内联文本，正是它没拦住这个 bug。
+- 更新日志改了要重新提交并推到 `master`，管理器拉的是 raw 的 `master` 分支，不是 tag。
+
 ---
 
 ## [1.4.7] - 2026-12-16
