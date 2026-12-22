@@ -9,7 +9,7 @@
 #    6. git push 带 update.json 的提交
 #
 #  参数：
-#    -Changelog "文本"   管理器里显示的更新说明（一两句）
+#    -Changelog "文本"   GitHub Release 的更新说明（管理器始终读取仓库 changelog.md）
 #    -Message "文本"     git commit 信息（默认 "发布 vX.Y.Z"）
 #    -DryRun             只打印将执行的命令，不动任何东西
 #    -Force              跳过交互确认
@@ -17,8 +17,7 @@
 #  用法：
 #    pwsh -NoProfile -File tools/release.ps1 -Changelog "修了什么"
 #    pwsh -NoProfile -File tools/release.ps1 -DryRun
-$ErrorActionPreference = 'Stop'
-
+[CmdletBinding()]
 param(
 	[string]$Changelog = '',
 	[string]$Message = '',
@@ -26,6 +25,7 @@ param(
 	[switch]$Force
 )
 
+$ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
@@ -40,10 +40,13 @@ if (-not $Version -or -not $VersionCode) { throw 'module.prop 缺少 version 或
 if (-not $Version.StartsWith('v')) { throw "version 应以 v 开头：$Version" }
 if ($VersionCode -notmatch '^\d+$') { throw "versionCode 应为纯数字：$VersionCode" }
 
-# 版本号与 versionCode 必须同步递进（1.4.0 -> 11400）
-$expectCode = ($Version.TrimStart('v') -replace '\.', '') + '00'
-if ($VersionCode -ne $expectCode) {
-	Write-Warning "versionCode=$VersionCode 与 version=$Version 不匹配（按规则应为 $expectCode）"
+# 版本号与 versionCode 必须同步递进：v1.8.1 -> 1 + 1.8 + 两位修订号 = 11801。
+$vm = [regex]::Match($Version, '^v(\d+)\.(\d+)\.(\d+)$')
+if ($vm.Success) {
+	$expectCode = '1' + $vm.Groups[1].Value + $vm.Groups[2].Value + $vm.Groups[3].Value.PadLeft(2, '0')
+	if ($VersionCode -ne $expectCode) {
+		Write-Warning "versionCode=$VersionCode 与 version=$Version 不匹配（按规则应为 $expectCode）"
+	}
 }
 
 # 资产名只用 ASCII：GitHub 会把非 ASCII 文件名剥成 "-vX.Y.Z.zip"，zipUrl 直接 404
@@ -58,7 +61,10 @@ $RawBase = "https://raw.githubusercontent.com/$OwnerRepo/master"
 $UpdateJsonPath = Join-Path $Root 'update.json'
 
 if (-not $Message) { $Message = "发布 $Version" }
-if (-not $Changelog) { throw '缺少 -Changelog（管理器里显示的更新说明）' }
+$ChangelogUrl = "$RawBase/changelog.md"
+# update.json 的 changelog 必须是 URL：管理器会直接 GET 它；内联文本会被静默吞掉。
+# -Changelog 只作为 GitHub Release 页面的说明，不能写进更新清单。
+if (-not $Changelog) { $Changelog = "更新说明：$ChangelogUrl" }
 
 Write-Host "== 发布 $Version（versionCode $VersionCode）==" -ForegroundColor Cyan
 Write-Host "  仓库: $OwnerRepo"
@@ -71,7 +77,7 @@ $update = [ordered]@{
 	version     = $Version
 	versionCode = $VersionCode
 	zipUrl      = $ZipUrl
-	changelog   = $Changelog
+	changelog   = $ChangelogUrl
 }
 $updateJson = $update | ConvertTo-Json -Depth 3
 # ConvertTo-Json 在 Windows PowerShell 5 会输出 CRLF；用 .NET 写 UTF-8 无 BOM 并确保 LF
@@ -92,7 +98,7 @@ if ($DryRun) {
 	& pwsh -NoProfile -File (Join-Path $Root 'build.ps1')
 	if ($LASTEXITCODE -ne 0) { throw 'build.ps1 失败，中止发版' }
 }
-if (-not (Test-Path $ZipPath)) { throw "找不到构建产物：$ZipPath" }
+if (-not $DryRun -and -not (Test-Path $ZipPath)) { throw "找不到构建产物：$ZipPath" }
 
 # ---- 4. 确认 ---------------------------------------------------------------
 if (-not $DryRun -and -not $Force) {
@@ -102,7 +108,7 @@ if (-not $DryRun -and -not $Force) {
 
 # ---- 5. 提交 update.json ---------------------------------------------------
 if ($DryRun) {
-	Write-Host "[dry-run] git add update.json module.prop" -ForegroundColor Yellow
+	Write-Host "[dry-run] git add -A -- . ':(exclude)tmp'" -ForegroundColor Yellow
 	Write-Host "[dry-run] git commit -m `"$Message`"" -ForegroundColor Yellow
 	Write-Host "[dry-run] git tag $Tag" -ForegroundColor Yellow
 	Write-Host "[dry-run] git push origin master --tags" -ForegroundColor Yellow
@@ -111,7 +117,10 @@ if ($DryRun) {
 	exit 0
 }
 
-& git add update.json module.prop
+& git add -A -- . ':(exclude)tmp'
+if ($LASTEXITCODE -ne 0) { throw 'git add 失败' }
+& git diff --cached --quiet
+if ($LASTEXITCODE -eq 0) { throw '没有可提交的改动' }
 & git commit -m $Message
 if ($LASTEXITCODE -ne 0) { throw 'git commit 失败' }
 

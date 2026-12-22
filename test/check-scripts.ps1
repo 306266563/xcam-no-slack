@@ -58,10 +58,17 @@ function Report-Fail ($m) { $script:Fail++; Write-Host "  [FAIL] $m" -Foreground
 function Get-CodeParts {
 	param([string[]]$Lines, [ref]$State)
 
-	$inS = $State.Value.InS
-	$inD = $State.Value.InD
 	$here = $State.Value.Here
 	$results = @()
+	# 引号不是两个布尔值：$(...) 里的引号属于另一层词法上下文。比如
+	#   _sql="$(printf '%s' "$path" | sed "s/'/''/g")"
+	# 外层双引号里的单引号是字面量，不能把整行之后的内容都当成单引号字符串。
+	# 用上下文栈分别记录普通代码、单引号、双引号和命令替换内的括号层数。
+	$stack = $State.Value.Frames
+	if ($null -eq $stack) {
+		$stack = New-Object System.Collections.ArrayList
+		[void]$stack.Add([pscustomobject]@{ Kind = 'U'; Depth = 0; Bracket = 0; Cmd = $false })
+	}
 
 	for ($li = 0; $li -lt $Lines.Count; $li++) {
 		$line = $Lines[$li]
@@ -70,36 +77,62 @@ function Get-CodeParts {
 		# here-doc 正文整段跳过
 		if ($here) {
 			if ($line.Trim() -eq $here) { $here = $null }
-			$results += [pscustomobject]@{ Line = $lineNo; Code = ''; InS = $inS; InD = $inD }
+			$results += [pscustomobject]@{ Line = $lineNo; Code = ''; InS = (@($stack | Where-Object Kind -eq 'S').Count -gt 0); InD = (@($stack | Where-Object Kind -eq 'D').Count -gt 0) }
 			continue
 		}
 
 		$sb = New-Object System.Text.StringBuilder
 		$i = 0
-		$bracket = 0
 		while ($i -lt $line.Length) {
 			$c = $line[$i]
+			$top = $stack[$stack.Count - 1]
 
-			if ($bracket -gt 0) {
-				# 括号表达式内部：不切换引号状态
-				if ($c -eq ']') { $bracket-- }
+			if ($top.Kind -eq 'S') {
+				if ($c -eq "'") { $stack.RemoveAt($stack.Count - 1); [void]$sb.Append($c) }
+				$i++; continue
+			}
+			if ($top.Kind -eq 'D') {
+				if ($c -eq '\') {
+					[void]$sb.Append($c)
+					if ($i + 1 -lt $line.Length) { $i += 2 } else { $i++ }
+					continue
+				}
+				if ($c -eq '"') { $stack.RemoveAt($stack.Count - 1); [void]$sb.Append($c); $i++; continue }
+				if ($c -eq '$' -and $i + 1 -lt $line.Length -and $line[$i + 1] -eq '(') {
+					[void]$stack.Add([pscustomobject]@{ Kind = 'U'; Depth = 0; Bracket = 0; Cmd = $true })
+					[void]$sb.Append('$('); $i += 2; continue
+				}
+				$i++; continue
+			}
+			# 普通代码（含 $(...) 内部）
+			if ($top.Bracket -gt 0) {
+				if ($c -eq ']') { $top.Bracket-- }
 				[void]$sb.Append($c); $i++; continue
 			}
-			if (-not $inS -and -not $inD) {
-				if ($c -eq '#') { break }              # 注释
-				if ($c -eq '[') { $bracket++ }
-				if ($c -eq "'") { $inS = $true; [void]$sb.Append($c); $i++; continue }
-				if ($c -eq '"') { $inD = $true; [void]$sb.Append($c); $i++; continue }
-			} else {
-				if ($c -eq "'" -and $inS) { $inS = $false }
-				# 字符串正文不参与结构统计：awk / sed / 内嵌脚本里的 do、done 字样不是
-				# shell 关键字，混进计数会造成假失败 —— xcam_common.sh 的多行 awk 就拿
-				# done 当变量名，曾被误计 2 次。
-				elseif ($c -eq '"' -and $inD -and ($i -eq 0 -or $line[$i - 1] -ne '\')) { $inD = $false }
-				else { $i++; continue }
+			if ($c -eq '#') { break }              # 注释
+			if ($c -eq '[') { $top.Bracket++; [void]$sb.Append($c); $i++; continue }
+			if ($c -eq "'") {
+				[void]$stack.Add([pscustomobject]@{ Kind = 'S' }); [void]$sb.Append($c); $i++; continue
 			}
-			[void]$sb.Append($c)
-			$i++
+			if ($c -eq '"') {
+				[void]$stack.Add([pscustomobject]@{ Kind = 'D' }); [void]$sb.Append($c); $i++; continue
+			}
+			if ($c -eq '\') {
+				[void]$sb.Append($c)
+				if ($i + 1 -lt $line.Length) { $i += 2 } else { $i++ }
+				continue
+			}
+			if ($c -eq '$' -and $i + 1 -lt $line.Length -and $line[$i + 1] -eq '(') {
+				[void]$stack.Add([pscustomobject]@{ Kind = 'U'; Depth = 0; Bracket = 0; Cmd = $true })
+				[void]$sb.Append('$('); $i += 2; continue
+			}
+			if ($c -eq '(') { $top.Depth++; [void]$sb.Append($c); $i++; continue }
+			if ($c -eq ')') {
+				if ($top.Depth -gt 0) { $top.Depth-- }
+				elseif ($top.Cmd) { $stack.RemoveAt($stack.Count - 1) }
+				[void]$sb.Append($c); $i++; continue
+			}
+			[void]$sb.Append($c); $i++
 		}
 
 		$code = $sb.ToString()
@@ -108,11 +141,12 @@ function Get-CodeParts {
 		$m = [regex]::Match($code, '<<-?\s*[''"]?([A-Za-z_][A-Za-z0-9_]*)[''"]?')
 		if ($m.Success) { $here = $m.Groups[1].Value }
 
-		$results += [pscustomobject]@{ Line = $lineNo; Code = $code; InS = $inS; InD = $inD }
+		$results += [pscustomobject]@{ Line = $lineNo; Code = $code; InS = (@($stack | Where-Object Kind -eq 'S').Count -gt 0); InD = (@($stack | Where-Object Kind -eq 'D').Count -gt 0) }
 	}
 
-	$State.Value.InS = $inS
-	$State.Value.InD = $inD
+	$State.Value.Frames = $stack
+	$State.Value.InS = (@($stack | Where-Object Kind -eq 'S').Count -gt 0)
+	$State.Value.InD = (@($stack | Where-Object Kind -eq 'D').Count -gt 0)
 	$State.Value.Here = $here
 	return $results
 }
@@ -156,7 +190,7 @@ foreach ($t in $Targets) {
 	else { Report-Ok "无 Windows 路径残留" }
 
 	# 5. 结构：case/esac、do/done 按集合差判定（抗跨行；if/fi 因单行写法太多不判）
-	$state = [pscustomobject]@{ InS = $false; InD = $false; Here = $null }
+	$state = [pscustomobject]@{ InS = $false; InD = $false; Here = $null; Frames = $null }
 	$ref   = [ref]$state
 	$parts = Get-CodeParts -Lines $lines -State $ref
 

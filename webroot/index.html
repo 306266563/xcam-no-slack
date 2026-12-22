@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>相机不摆烂</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233482ff'/%3E%3Cpath d='M10 32c9-14 29-14 38 0-9 14-29 14-38 0z' fill='white'/%3E%3Ccircle cx='34' cy='32' r='4' fill='%233482ff'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#f7f7f9; --fg:#151518; --sub:#8a8a93; --line:rgba(0,0,0,.07);
@@ -245,9 +246,21 @@
 #toast{position:fixed;left:50%;bottom:110px;transform:translate(-50%,14px);opacity:0;pointer-events:none;
     background:rgba(28,28,32,.94);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;
     max-width:calc(100vw - 40px);text-align:center;
-    transition:opacity .25s var(--ease), transform .3s var(--ease);z-index:9}
+    transition:opacity .25s var(--ease), transform .3s var(--ease);z-index:10}
   #toast.show{opacity:1;transform:translate(-50%,0)}
   #toast.err{background:rgba(150,30,30,.94)}
+  #toast.warn{background:rgba(125,78,10,.96)}
+  #tasks{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:9;
+    display:flex;flex-direction:column;align-items:center;gap:8px;max-width:calc(100vw - 32px);
+    pointer-events:none}
+  #tasks[hidden]{display:none}
+  .task-pill{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;
+    background:rgba(28,28,32,.94);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;
+    line-height:1.35;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .task-pill .task-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .task-pill .task-time{font-variant-numeric:tabular-nums;opacity:.78;white-space:nowrap}
+  .task-pill .spinner{flex:none;width:13px;height:13px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.32);border-top-color:#fff;animation:spin .8s linear infinite}
   body.loading{opacity:1}
   html[data-busy="1"] .tabbar{cursor:progress}
   html[data-boot="1"] #heroSub{opacity:.72}
@@ -259,6 +272,44 @@
   .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
   .about-l{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px}
   .about-l b{font-weight:500;color:var(--sub)}
+  /* 关于：捐赠入口与 MIUIX 风格底部弹层（沿用当前主题变量，不照搬参考图配色） */
+  .donate-btn{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:12px}
+  .donate-btn svg{width:18px;height:18px;flex:none;fill:currentColor}
+  .donate-layer{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(8,8,12,.42);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);overscroll-behavior:contain;
+    animation:donateFade .2s var(--ease) both}
+  .donate-layer[hidden]{display:none}
+  html.donate-open, html.donate-open body{overflow:hidden}
+  @keyframes donateFade{from{opacity:0}to{opacity:1}}
+  @keyframes donateRise{from{opacity:0;transform:translateY(24px) scale(.985)}to{opacity:1;transform:none}}
+  .donate-sheet{position:relative;width:min(100%,460px);max-height:calc(100vh - 20px - env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 20px - env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;scrollbar-width:none;background:var(--card);color:var(--fg);border:1px solid var(--line);
+    border-radius:30px;padding:22px 20px;box-shadow:0 24px 64px rgba(0,0,0,.28);
+    animation:donateRise .32s var(--ease) both;outline:none}
+  .donate-sheet::-webkit-scrollbar{display:none}
+  .donate-x{position:absolute;top:14px;right:14px;width:36px;height:36px;padding:0;border:0;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;background:var(--card2);color:var(--sub);cursor:pointer;
+    transition:transform .16s var(--ease),background .2s var(--ease)}
+  .donate-x svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+  .donate-x:active{transform:scale(.94);background:color-mix(in srgb,var(--fg) 10%,var(--card2))}
+  .donate-x:focus-visible,.donate-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .donate-head{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 26px 0}
+  .donate-mark{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-bottom:11px;
+    border-radius:15px;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+  .donate-mark svg{width:22px;height:22px;fill:currentColor}
+  .donate-title{margin:0;font-size:20px;line-height:1.32;font-weight:700;letter-spacing:-.2px;color:var(--fg)}
+  .donate-desc{margin:7px 0 0;font-size:13px;line-height:1.6;color:var(--sub)}
+  .donate-media{margin:18px auto 0;padding:0;border:1px solid var(--line);background:#fff;overflow:hidden;
+    box-shadow:var(--shadow)}
+  .donate-media img{display:block;width:100%;height:auto}
+  .donate-qr{width:min(100%,300px);border-radius:28px}
+  .donate-art{width:100%;border-radius:22px;margin-top:12px}
+  @media (min-width:600px){
+    .donate-layer{align-items:center;padding:24px}
+    .donate-sheet{max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);padding:26px 24px;border-radius:32px}
+  }
   /* 首页：hero 卡 + 快捷方块 */
   .hero{display:flex;align-items:center;gap:14px;padding:16px;
     background:linear-gradient(135deg, color-mix(in srgb,var(--accent) 16%,var(--card)), var(--card) 72%);
@@ -522,6 +573,10 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     <h2>关于</h2>
     <div id="aboutkv"></div>
     <div class="note">相机不摆烂 —— 相机参数调节模块。</div>
+    <button class="btn primary donate-btn" type="button" id="donate" aria-haspopup="dialog" aria-controls="donateLayer" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.4c-.3 0-.6-.1-.8-.3C7 16.9 3.2 13.5 3.2 9.2c0-2.6 2-4.7 4.5-4.7 1.6 0 3.1.8 4 2.1.9-1.3 2.4-2.1 4-2.1 2.5 0 4.5 2.1 4.5 4.7 0 4.3-3.8 7.7-8 10.9-.2.2-.5.3-.8.3z"/></svg>
+      <span>捐赠作者</span>
+    </button>
   </div>
 </section>
 
@@ -542,6 +597,25 @@ html[data-theme="light"] .tabbar .tab-ink::after{
 </nav>
 
 <div id="toast"></div>
+<div id="tasks" role="status" aria-live="polite" aria-atomic="false" hidden></div>
+<div id="donateLayer" class="donate-layer" hidden>
+  <section class="donate-sheet" role="dialog" aria-modal="true" aria-labelledby="donateTitle" aria-describedby="donateDesc" tabindex="-1">
+    <button class="donate-x" type="button" id="donateClose" aria-label="关闭捐赠弹层">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="donate-head">
+      <span class="donate-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.4c-.3 0-.6-.1-.8-.3C7 16.9 3.2 13.5 3.2 9.2c0-2.6 2-4.7 4.5-4.7 1.6 0 3.1.8 4 2.1.9-1.3 2.4-2.1 4-2.1 2.5 0 4.5 2.1 4.5 4.7 0 4.3-3.8 7.7-8 10.9-.2.2-.5.3-.8.3z"/></svg></span>
+      <h2 class="donate-title" id="donateTitle">做这个模块纯属为爱发电</h2>
+      <p class="donate-desc" id="donateDesc">如果有帮助到你，可以请作者喝瓶水。</p>
+    </div>
+    <figure class="donate-media donate-qr">
+      <img src="assets/donate-code.jpg" width="1037" height="1037" alt="weary 的赞赏码" decoding="async">
+    </figure>
+    <figure class="donate-media donate-art">
+      <img src="assets/donate-art.jpg" width="1000" height="815" alt="开源开发者：用收到的捐赠，买一杯续命咖啡（插画）" decoding="async">
+    </figure>
+  </section>
+</div>
 
 <script>
 (function(){
@@ -603,9 +677,55 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   }
 
   var $ = function(id){ return document.getElementById(id); };
-  function toast(msg, isErr){
-    var t = $("toast"); t.textContent = msg; t.className = isErr ? "show err" : "show";
+  function toast(msg, kind){
+    var t = $("toast"); t.textContent = msg;
+    t.className = kind === "warn" ? "show warn" : (kind ? "show err" : "show");
     clearTimeout(toast._t); toast._t = setTimeout(function(){ t.className = ""; }, 2600);
+  }
+  // 独立于普通 toast 的任务胶囊：按任务 id 登记，同一只 interval 只负责逐秒重绘。
+  // taskEnd 只移除自己，两个任务并存时各自显示任务名与从各自开始时间算出的耗时。
+  var tasks = {};
+  var taskTimer = null;
+  var TASK_BASE_BOTTOM = 110;
+  function taskSeconds(task){ return Math.max(0, Math.floor((Date.now() - task.started) / 1000)); }
+  function renderTasks(){
+    var box = $("tasks"), ids = Object.keys(tasks), i;
+    if (!ids.length) {
+      box.innerHTML = "";
+      box.hidden = true;
+      $("toast").style.bottom = "";
+      return;
+    }
+    var html = "";
+    for (i = 0; i < ids.length; i++) {
+      var id = ids[i], task = tasks[id];
+      html += '<div class="task-pill" data-task="' + esc(id) + '">' +
+        '<span class="spinner" aria-hidden="true"></span>' +
+        '<span class="task-label">' + esc(task.label) + '</span>' +
+        '<span class="task-time">已用 ' + taskSeconds(task) + 's</span></div>';
+    }
+    box.innerHTML = html;
+    box.hidden = false;
+    // 同时弹出普通 toast 时把它放到所有任务胶囊上方，二者都是 pointer-events:none。
+    $("toast").style.bottom = (TASK_BASE_BOTTOM + box.offsetHeight + 12) + "px";
+  }
+  function taskStart(id, label, started){
+    tasks[id] = { label: label, started: started || Date.now() };
+    if (!taskTimer) taskTimer = setInterval(renderTasks, 1000);
+    renderTasks();
+  }
+  function taskEnd(id){
+    if (!tasks[id]) return;
+    delete tasks[id];
+    if (!Object.keys(tasks).length && taskTimer) {
+      clearInterval(taskTimer);
+      taskTimer = null;
+    }
+    renderTasks();
+  }
+  function bridgeErrorText(e){
+    var s = e && e.message ? e.message : (e == null ? "" : String(e));
+    return (s || "执行异常").replace(/[\r\n\t]+/g, " ");
   }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
@@ -685,9 +805,10 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     // 本机推荐开关
     var rb = $("reco"); rb.innerHTML = "";
     var recoOn = state.best && state.profile === state.best;
+    if (swPending["__reco__"] === undefined) swAck["__reco__"] = recoOn ? "true" : "false";
     var pvR = swPending["__reco__"];
     if (pvR !== undefined) {
-      if (Date.now() - (swPendingAt["__reco__"] || 0) > 20000) clearPendingSw("__reco__");
+      if (Date.now() - (swPendingAt["__reco__"] || 0) > 65000) clearPendingSw("__reco__");
       else recoOn = (pvR === "true");
     }
     var rrow = document.createElement("div"); rrow.className = "row";
@@ -697,37 +818,10 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     rsw.className = "sw"; rsw.setAttribute("role", "switch");
     rsw.setAttribute("aria-checked", recoOn ? "true" : "false");
     rsw.setAttribute("aria-label", "使用本机推荐档位");
+    if (pvR !== undefined) { rsw._pending = true; rsw.style.opacity = "0.55"; }
     rsw.onclick = function(){
-      if (rsw._pending) return;
-      ensureEnabled(function(ok1){
-      if (!ok1) return;
-      var want = !recoOn;
-      recoOn = want;
-      rsw.setAttribute("aria-checked", want ? "true" : "false");
-      rsw._pending = true; rsw.style.opacity = "0.55";
-      $("reconote").textContent = want
-        ? "当前已是本机推荐档位：" + (state.best || "—")
-        : "点开关套用推荐档位：" + (state.best || "—");
-      document.documentElement.setAttribute("data-busy", "1");
-      swPending["__reco__"] = want ? "true" : "false"; swPendingAt["__reco__"] = Date.now();
-      callWithTimeout("recommend " + (want ? "on" : "off"), function(out){
-        rsw._pending = false; rsw.style.opacity = "";
-        document.documentElement.removeAttribute("data-busy");
-        var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-        if (err) {
-          clearPendingSw("__reco__");
-          recoOn = !want;
-          rsw.setAttribute("aria-checked", recoOn ? "true" : "false");
-          $("reconote").textContent = recoOn
-            ? "当前已是本机推荐档位：" + (state.best || "—")
-            : "点开关套用推荐档位：" + (state.best || "—");
-          toast(err.replace(/^@XERR\t/, ""), true);
-          return;
-        }
-        toast(want ? "已切到本机推荐" : "已回到默认档");
-        setTimeout(quietRefresh, 1200);
-      }, 30000);
-      });
+      var curR = swPending["__reco__"] !== undefined ? (swPending["__reco__"] === "true") : !!recoOn;
+      toggleByKey("__reco__", !curR, "使用本机推荐档位");
     };
     rrow.appendChild(rt); rrow.appendChild(rsw); rb.appendChild(rrow);
     $("reconote").textContent = recoOn
@@ -741,9 +835,10 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     box._sig = swSig; box.innerHTML = "";
     state.switches.forEach(function(s){
       // 服务端还没确认前，按 pending 的乐观值显示（否则 render() 重建会把刚点的开关打回去）
+      if (swPending[s.key] === undefined || swAck[s.key] === undefined) swAck[s.key] = s.on ? "true" : "false";
       var pv = swPending[s.key];
       if (pv !== undefined) {
-        if (Date.now() - swPendingAt[s.key] > 15000) clearPendingSw(s.key);
+        if (Date.now() - swPendingAt[s.key] > 65000) clearPendingSw(s.key);
         else s.on = (pv === "true");
       }
       var row = document.createElement("div"); row.className = "row";
@@ -752,13 +847,13 @@ html[data-theme="light"] .tabbar .tab-ink::after{
       t.innerHTML = '<strong>' + esc(s.desc || s.key) + '</strong><em>' + esc(s.key) + '</em>' + tag;
       var b = document.createElement("button");
       b.className = "sw"; b.setAttribute("role", "switch");
+      b.setAttribute("data-switch", s.key);
+      if (swPending[s.key] !== undefined) { b._pending = true; b.style.opacity = "0.55"; }
       b.setAttribute("aria-checked", s.on ? "true" : "false");
       b.setAttribute("aria-label", s.desc || s.key);
       b.onclick = function(){
-        if (b._pending) return;
-        var want = !s.on;
-        setSw(b, want);
-        toggle(s, b);
+        var cur = swPending[s.key] !== undefined ? (swPending[s.key] === "true") : !!s.on;
+        toggleByKey(s.key, !cur, s.desc || s.key);
       };
       row.appendChild(t); row.appendChild(b); box.appendChild(row);
     });
@@ -835,14 +930,18 @@ html[data-theme="light"] .tabbar .tab-ink::after{
   }
 
   // 未启用时自动先 enable 一次，再执行用户动作：页面不再要求「先去设置页启用」。
+  var ensureWaiters = null;
   function ensureEnabled(done){
     if (state.enabled === "true") { done(true); return; }
+    if (ensureWaiters) { ensureWaiters.push(done); return; }
+    ensureWaiters = [done];
     callWithTimeout("enable", function(out){
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-      if (err) { toast(err.replace(/^@XERR\t/, ""), true); done(false); return; }
+      var waiting = ensureWaiters; ensureWaiters = null;
+      if (err) { toast(err.replace(/^@XERR\t/, ""), true); waiting.forEach(function(cb){ cb(false); }); return; }
       state.enabled = "true";
       toast("已自动启用模块");
-      done(true);
+      waiting.forEach(function(cb){ cb(true); });
     }, 60000);
   }
 
@@ -857,23 +956,113 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     }, ms);
   }
   var swPending = {};   // key -> want（发出 toggle、服务端 state 尚未确认期间保留乐观值，避免 render 打回旧状态）
-  var swPendingAt = {}; // key -> 时间戳，超时 15s 自动作废，防止永远卡在乐观值
+  var swPendingAt = {}; // key -> 时间戳，超时 65s 自动作废，防止永远卡在乐观值
+  var swAck = {};       // key -> 服务端最后确认的值，失败时回到它
+  var swDesc = {};      // key -> 显示名，供异步回调用
+  var swInFlight = {};  // key -> 当前是否有请求；同键最多一个，不同键互不等待
+  var swTimers = {};
+  var swBusyCount = 0;
+  var swRefreshTimer = null;
   function pendingSw(key){ return swPending[key]; }
   function clearPendingSw(key){ delete swPending[key]; delete swPendingAt[key]; }
+  function swButton(key){
+    if (key === "__reco__") {
+      var r = $("reco"); return r ? r.querySelector("button.sw") : null;
+    }
+    var box = $("switches");
+    return box ? box.querySelector('button.sw[data-switch="' + key + '"]') : null;
+  }
+  function swPaint(key, want, waiting){
+    var b = swButton(key);
+    if (!b) return;
+    b._pending = !!waiting;
+    b.style.opacity = waiting ? "0.55" : "";
+    if (want !== null) b.setAttribute("aria-checked", want ? "true" : "false");
+  }
+  function swEndBusy(){
+    if (swBusyCount > 0) swBusyCount--;
+    if (swBusyCount === 0) unmarkBusy();
+  }
+  function scheduleQuietRefresh(delay){
+    if (swRefreshTimer) clearTimeout(swRefreshTimer);
+    swRefreshTimer = setTimeout(function(){ swRefreshTimer = null; quietRefresh(); }, delay);
+  }
+  // 点击只更新每键最新目标；80ms 内的连点合并成一次。若旧请求已在路上，
+  // 回包后仅当目标仍是最新值才落定；否则串行补发最新值，不允许多个回包互相覆盖 UI。
+  function toggleByKey(key, want, desc){
+    swDesc[key] = desc || key;
+    var ws = want ? "true" : "false";
+    swPending[key] = ws; swPendingAt[key] = Date.now();
+    swPaint(key, want, true);
+    if (key === "__reco__") {
+      var note = $("reconote");
+      if (note) note.textContent = (want ? "正在切到本机推荐档位：" : "正在回到默认档位：") + (state.best || "—");
+    }
+    if (swTimers[key]) clearTimeout(swTimers[key]);
+    swTimers[key] = setTimeout(function(){
+      delete swTimers[key];
+      if (swPending[key] === undefined) return;
+      ensureEnabled(function(ok1){
+        if (!ok1) {
+          if (swPending[key] === ws) {
+            clearPendingSw(key);
+            var ack = swAck[key];
+            swPaint(key, ack === undefined ? null : (ack === "true"), false);
+          }
+          return;
+        }
+        swDispatch(key);
+      });
+    }, 80);
+  }
+  function swDispatch(key){
+    var want = swPending[key];
+    if (want === undefined || swInFlight[key]) return;
+    swInFlight[key] = true;
+    swBusyCount++; markBusy();
+    var word = want === "true" ? "on" : "off";
+    var args = key === "__reco__" ? ("recommend " + word) : ("toggle " + key + " " + word);
+    callWithTimeout(args, function(out){
+      swInFlight[key] = false;
+      var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
+      if (err) {
+        if (swPending[key] === want) {
+          clearPendingSw(key);
+          var ack = swAck[key];
+          swPaint(key, ack === undefined ? null : (ack === "true"), false);
+          toast(err.replace(/^@XERR\t/, ""), true);
+          if (key === "__reco__") render();
+          swEndBusy();
+          return;
+        }
+        swEndBusy();
+        if (swPending[key] !== undefined) swDispatch(key);
+        return;
+      }
+      swAck[key] = want;
+      if (swPending[key] !== undefined && swPending[key] !== want) {
+        swEndBusy();
+        swDispatch(key);
+        return;
+      }
+      clearPendingSw(key);
+      swPaint(key, want === "true", false);
+      if (key === "__reco__") {
+        toast(want === "true" ? "已切到本机推荐" : "已回到默认档");
+      } else {
+        toast((swDesc[key] || key) + (want === "true" ? " 已开" : " 已关"));
+      }
+      // 配置写回后 state 指纹已变；等服务端落盘再静默同步真实状态。
+      scheduleQuietRefresh(500);
+      swEndBusy();
+    }, 30000, true);
+  }
   function quietRefresh(){
     // 静默刷新不置 busy、不弹 toast、超时直接忽略 —— 后台 apply 完成后同步真实状态用
     callWithTimeout("state", function(out){
       if (out.indexOf("@XERR\ttimeout") >= 0) return;
       state = parse(out);
-      // 清理已被服务端确认的 pending
-      Object.keys(swPending).forEach(function(k){
-        if (k === "__reco__") {
-          var isReco = !!(state.best && state.profile === state.best);
-          if ((isReco ? "true" : "false") === swPending[k]) clearPendingSw(k);
-          return;
-        }
-        if (state.switches && state.switches.some(function(x){ return x.key === k && (x.on ? "true" : "false") === swPending[k]; })) clearPendingSw(k);
-      });
+      // pending 由同键请求回包负责落定；这里不抢清，避免在途旧回包把新目标画反。
       render();
     }, 8000, true);
   }
@@ -883,26 +1072,6 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     b._pending = true; b.style.opacity = "0.55";
   }
   function clearSw(b){ if (b) { b._pending = false; b.style.opacity = ""; } }
-  function toggle(s, b){
-    if (b && b._pending) return;
-    ensureEnabled(function(ok1){
-      if (!ok1) return;
-      if (b) b._pending = true;
-      var want = !s.on, wasOn = s.on;
-    s.on = want; setSw(b, want);
-    swPending[s.key] = want ? "true" : "false"; swPendingAt[s.key] = Date.now();
-    document.documentElement.setAttribute("data-busy", "1");
-    callWithTimeout("toggle " + s.key + " " + (want ? "on" : "off"), function(out){
-      clearSw(b); b._pending = false;
-      document.documentElement.removeAttribute("data-busy");
-      var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-      if (err) { clearPendingSw(s.key); s.on = wasOn; b.setAttribute("aria-checked", wasOn ? "true" : "false"); toast(err.replace(/^@XERR\t/, ""), true); return; }
-      toast((s.desc || s.key) + (want ? " 已开" : " 已关"));
-      // 后台 apply 是异步的：先不刷新（避免把乐观状态打回旧值），2.5s 后再静默同步一次
-      setTimeout(quietRefresh, 1200);
-    }, 30000);
-    });
-  }
   function pick(name){
     ensureEnabled(function(ok1){ if (!ok1) return; pickNow(name); });
   }
@@ -1124,23 +1293,42 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     btn.textContent = "正在生成诊断包…";
     $("diagnote").textContent = "正在收集状态与日志，通常需要几秒到十几秒，请稍等…";
     toast("正在生成诊断包…");
-    var _diagT0 = Date.now();
-    var _diagTick = setInterval(function(){
-      var sc = Math.floor((Date.now() - _diagT0) / 1000);
-      $("diagnote").textContent = "正在收集状态与日志…" + sc + "s（页面可继续操作，完成会提示）";
-    }, 1000);
-    callWithTimeout("diag", function(out){
-      clearInterval(_diagTick);
-      btn._busy = false; btn.disabled = false; btn.textContent = "生成诊断包";
-      var ok = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XOK") === 0; })[0];
-      var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-      if (err) { $("diagnote").textContent = "生成失败："; toast(err.replace(/^@XERR\t/, ""), true); }
-      else if (ok) {
-        var parts = ok.split("\t");
-        $("diagnote").textContent = "诊断包已生成：" + (parts[2] || "");
-        toast("诊断包已生成");
-      } else { $("diagnote").textContent = "生成诊断包失败"; toast("生成诊断包失败", true); }
-    }, 120000);
+    var started = Date.now(), settled = false;
+    taskStart("diag", "正在生成诊断包", started);
+    function finish(out){
+      if (settled) return;
+      settled = true;
+      try {
+        var elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
+        var lines = String(out || "").split("\n");
+        var ok = lines.filter(function(l){ return l.indexOf("@XOK\t") === 0; })[0];
+        var err = lines.filter(function(l){ return l.indexOf("@XERR\t") === 0; })[0];
+        if (err) {
+          var msg = err.replace(/^@XERR\t/, "");
+          if (msg === "timeout") msg = "等待超过 2 分钟；诊断包可能仍在后台生成，请稍后检查";
+          else if (msg === "no-bridge") msg = "WebUI 桥不可用";
+          else if (!msg) msg = "未收到错误详情";
+          $("diagnote").textContent = "生成失败：" + msg + "（耗时 " + elapsed + "s）";
+          toast(msg, true);
+        } else if (ok) {
+          var parts = ok.split("\t");
+          $("diagnote").textContent = "诊断包已生成：" + (parts[2] || "") + "（耗时 " + elapsed + "s）";
+          toast("诊断包已生成");
+        } else {
+          var noResult = "未收到诊断结果";
+          $("diagnote").textContent = "生成诊断包失败：" + noResult + "（耗时 " + elapsed + "s）";
+          toast("生成诊断包失败：" + noResult, true);
+        }
+      } finally {
+        taskEnd("diag");
+        btn._busy = false; btn.disabled = false; btn.textContent = "生成诊断包";
+      }
+    }
+    try {
+      callWithTimeout("diag", finish, 120000);
+    } catch (e) {
+      finish("\n@XERR\t" + bridgeErrorText(e));
+    }
   };
 
   var lutBusy = false;
@@ -1149,38 +1337,63 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     lutBusy = true;
     var m9btn = $("lut-m9"), m3btn = $("lut-m3");
     var active = style === "m3" ? m3btn : m9btn;
+    var label = style.toUpperCase();
+    var started = Date.now(), settled = false;
     m9btn.disabled = true; m3btn.disabled = true;
-    active.textContent = "正在套用 " + style.toUpperCase() + " LUT…";
-    $("lutnote").textContent = "正在处理最新 JPEG…页面可继续操作，完成会提示。";
-    toast("正在做成片 LUT 调色…");
-    var t0 = Date.now();
-    var tick = setInterval(function(){
-      $("lutnote").textContent = "正在处理最新 JPEG…已用 " + Math.floor((Date.now() - t0) / 1000) + "s（页面可继续操作，完成会提示）";
-    }, 1000);
-    callWithTimeout("lut " + style, function(out){
-      clearInterval(tick);
-      lutBusy = false;
-      m9btn.disabled = false; m3btn.disabled = false;
-      m9btn.textContent = "M9 调色最近一张照片";
-      m3btn.textContent = "M3 调色最近一张照片";
-      var lines = String(out || "").split("\n");
-      var ok = lines.filter(function(l){ return l.indexOf("@XOK\t") === 0; })[0];
-      var err = lines.filter(function(l){ return l.indexOf("@XERR\t") === 0; })[0];
-      if (err) {
-        var msg = err.replace(/^@XERR\t/, "");
-        if (msg === "timeout") msg = "等待超过 5 分钟；处理可能仍在手机后台继续，请稍后检查输出文件。";
-        else if (msg === "no-bridge") msg = "WebUI 桥不可用";
-        $("lutnote").textContent = "调色失败：" + msg;
-        toast(msg, true);
-      } else if (ok) {
-        var dest = ok.split("\t")[2] || "";
-        $("lutnote").textContent = style.toUpperCase() + " 成片已另存：" + dest;
-        toast("成片已生成");
-      } else {
-        $("lutnote").textContent = "调色失败：未收到结果";
-        toast("调色失败", true);
+    active.textContent = "正在生成 " + label + "…";
+    $("lutnote").textContent = "正在处理最新 JPEG，完成后这里会保留成片路径、媒体库登记状态与耗时。";
+    toast("正在生成 " + label + " 成片…");
+    taskStart("lut", "正在生成 " + label + " 成片", started);
+    function finish(out){
+      if (settled) return;
+      settled = true;
+      try {
+        var elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
+        var lines = String(out || "").split("\n");
+        var ok = lines.filter(function(l){ return l.indexOf("@XOK\t") === 0; })[0];
+        var err = lines.filter(function(l){ return l.indexOf("@XERR\t") === 0; })[0];
+        if (err) {
+          var msg = err.replace(/^@XERR\t/, "");
+          if (msg === "timeout") msg = "等待超过 5 分钟；处理可能仍在手机后台继续，请稍后检查输出文件。";
+          else if (msg === "no-bridge") msg = "WebUI 桥不可用";
+          else if (!msg) msg = "未收到错误详情";
+          $("lutnote").textContent = "调色失败：" + msg + "（耗时 " + elapsed + "s）";
+          toast(msg, true);
+        } else if (ok) {
+          var parts = ok.split("\t");
+          var dest = parts[2] || "", status = parts[3] || "";
+          var saved = label + " 成片已另存：" + dest;
+          if (status === "indexed") {
+            $("lutnote").textContent = saved + "；已加入媒体库（入库已确认）；耗时 " + elapsed + "s";
+            toast(label + " 成片已生成，已加入媒体库");
+          } else if (status === "submitted") {
+            $("lutnote").textContent = saved + "；已通知媒体库，等待系统确认；耗时 " + elapsed + "s";
+            toast("成片已生成，已通知媒体库", "warn");
+          } else if (status === "failed") {
+            $("lutnote").textContent = saved + "；成片已生成，但媒体库登记失败；可稍后在相册刷新媒体库后重试；耗时 " + elapsed + "s";
+            toast(label + " 成片已生成，但媒体库登记失败", true);
+          } else {
+            $("lutnote").textContent = saved + "；成片已生成，但未收到媒体库登记状态；耗时 " + elapsed + "s";
+            toast(label + " 成片已生成，媒体库状态未知", "warn");
+          }
+        } else {
+          var noResult = "未收到调色结果";
+          $("lutnote").textContent = "调色失败：" + noResult + "（耗时 " + elapsed + "s）";
+          toast("调色失败：" + noResult, true);
+        }
+      } finally {
+        lutBusy = false;
+        m9btn.disabled = false; m3btn.disabled = false;
+        m9btn.textContent = "M9 调色最近一张照片";
+        m3btn.textContent = "M3 调色最近一张照片";
+        taskEnd("lut");
       }
-    }, 300000, true);
+    }
+    try {
+      callWithTimeout("lut " + style, finish, 300000, true);
+    } catch (e) {
+      finish("\n@XERR\t" + bridgeErrorText(e));
+    }
   }
   $("lut-m9").onclick = function(){ runLut("m9"); };
   $("lut-m3").onclick = function(){ runLut("m3"); };
@@ -1208,6 +1421,49 @@ html[data-theme="light"] .tabbar .tab-ink::after{
     pn.hidden = !open;
     $("help").setAttribute("aria-expanded", open ? "true" : "false");
   };
+
+  // 关于 · 捐赠弹层：只用本地图片，不发起捐赠请求；遮罩/关闭键/Esc 均可退出。
+  (function(){
+    var layer = $("donateLayer"), trigger = $("donate"), closeBtn = $("donateClose");
+    if (!layer || !trigger || !closeBtn) return;
+    var sheet = layer.querySelector(".donate-sheet");
+    function focusables(){
+      return Array.prototype.filter.call(
+        sheet.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'),
+        function(el){ return el.offsetParent !== null || el === closeBtn; }
+      );
+    }
+    function openDonate(){
+      if (!layer.hidden) return;
+      layer.hidden = false;
+      html.classList.add("donate-open");
+      trigger.setAttribute("aria-expanded", "true");
+      closeBtn.focus();
+    }
+    function closeDonate(){
+      if (layer.hidden) return;
+      layer.hidden = true;
+      html.classList.remove("donate-open");
+      trigger.setAttribute("aria-expanded", "false");
+      try { trigger.focus(); } catch (e) {}
+    }
+    trigger.addEventListener("click", openDonate);
+    closeBtn.addEventListener("click", closeDonate);
+    layer.addEventListener("click", function(e){ if (e.target === layer) closeDonate(); });
+    document.addEventListener("keydown", function(e){
+      if (layer.hidden) return;
+      if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); closeDonate(); return; }
+      if (e.key !== "Tab") return;
+      var list = focusables();
+      if (!list.length) { e.preventDefault(); sheet.focus(); return; }
+      var first = list[0], last = list[list.length - 1], active = document.activeElement;
+      if (e.shiftKey && (active === first || !sheet.contains(active))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (active === last || !sheet.contains(active))) {
+        e.preventDefault(); first.focus();
+      }
+    });
+  })();
 
   showTab("home");
   var snap = loadSnap();

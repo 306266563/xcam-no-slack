@@ -58,6 +58,42 @@ else
 	ok '页面无外部资源引用'
 fi
 
+# 捐赠入口只展示仓库里的两张用户原图；静态门先保住文件、顺序与关键语义，
+# 浏览器门再验证真实解码、排版、主题、焦点和退出路径。
+for _asset in donate-code.jpg donate-art.jpg; do
+	if [ -s "$_dir/webroot/assets/$_asset" ]; then
+		ok "离线捐赠资产 $_asset 存在且非空"
+	else
+		bad "离线捐赠资产 $_asset 缺失或为空"
+	fi
+done
+_html="$_dir/webroot/index.html"
+if grep -q 'id="donate"' "$_html" 2>/dev/null && \
+   grep -q 'id="donateLayer" class="donate-layer" hidden' "$_html" 2>/dev/null && \
+   grep -q 'role="dialog" aria-modal="true"' "$_html" 2>/dev/null; then
+	ok '捐赠入口与隐藏对话框语义存在'
+else
+	bad '捐赠入口或对话框语义缺失'
+fi
+if grep -q '做这个模块纯属为爱发电' "$_html" 2>/dev/null && \
+   grep -q '如果有帮助到你，可以请作者喝瓶水。' "$_html" 2>/dev/null; then
+	ok '捐赠弹层两句文案准确'
+else
+	bad '捐赠弹层文案缺失或被改写'
+fi
+_qr_line="$(grep -n 'src="assets/donate-code.jpg"' "$_html" 2>/dev/null | cut -d: -f1)"
+_art_line="$(grep -n 'src="assets/donate-art.jpg"' "$_html" 2>/dev/null | cut -d: -f1)"
+if [ -n "$_qr_line" ] && [ -n "$_art_line" ] && [ "$_qr_line" -lt "$_art_line" ]; then
+	ok '捐赠弹层赞赏码在原插画之前，均引用本地相对路径'
+else
+	bad '捐赠弹层图片顺序错误或未引用本地相对路径'
+fi
+if grep -q 'alt="weary 的赞赏码"' "$_html" 2>/dev/null && \
+   grep -q 'alt="开源开发者：用收到的捐赠，买一杯续命咖啡（插画）"' "$_html" 2>/dev/null; then
+	ok '两张捐赠图片具有可读替代文本'
+else
+	bad '捐赠图片替代文本缺失'
+fi
 echo '== 二、state 输出协议 =='
 
 _st="$(xc_webecho state)"
@@ -91,12 +127,14 @@ for _f in version model platform chip device android miui soc campkg camver hal 
 		bad "state 缺字段 $_f（页面会显示「—」）"
 	fi
 done
-# HAL 指纹固定空串：只是内部签名的输入，页面渲染成「—」
-if printf '%s\n' "$_st" | grep -q '^@XKV	hal	$'; then
-	ok 'state hal 固定为空串（不算指纹）'
-else
-	bad 'state hal 不为空串（页面会显示旧指纹）'
-fi
+# HAL 指纹恢复真实值：有库时是「库名:哈希」，没有库（例如主机无 /vendor）时为空串。
+# 不再要求固定空串；是否真的会读 HAL 由 test-cam-info.sh 用临时 XCAM_HAL_PREFIX 验。
+_hv="$(printf '%s\n' "$_st" | grep '^@XKV	hal	' | cut -f3)"
+case "$_hv" in
+	'') ok 'state hal 无匹配库时为空串（页面显示「—」）' ;;
+	*[!0-9A-Za-z._:,-]*) bad "state hal 含协议外字符（$_hv）" ;;
+	*) ok "state hal 为合法指纹（$_hv）" ;;
+esac
 # enabled 只能是 true/false，别的值前端当停用
 _ev="$(printf '%s\n' "$_st" | grep '^@XKV	enabled	' | cut -f3)"
 case "$_ev" in true|false) ok "state enabled 取值合法（$_ev）" ;; *) bad "state enabled 取值非法（$_ev）" ;; esac

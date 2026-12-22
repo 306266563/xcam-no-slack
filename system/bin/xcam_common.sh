@@ -1111,50 +1111,64 @@ xc_sha256_str() {
 
 # 系统相机包名 + 版本号
 # 输出：<包名>|<版本名>|<版本号>   找不到则输出空串
+xc_cam_pkg_fields() {
+	# 只解析一个包的 versionName/versionCode，结果放 _xcpf_vn / _xcpf_vc。
+	# 这里必须用自己的变量名：旧实现直接改调用方的 _p/_vn，嵌套函数与管道撞名后
+	# 会把包名或空值塞进版本字段（真机状态曾打印 "版本 com.android.camera"）。
+	# 先取原行，再剥掉第一个等号前的前缀，遇到首个空白为止；不依赖 awk，
+	# 也不做会粘连字段的“先 tr -d ' '”：versionCode 行后面通常紧跟 minSdk。
+	_xcpf_pkg="$1"
+	_xcpf_vn=""
+	_xcpf_vc=""
+	_xcpf_raw=""
+	if xc_has_cmd dumpsys; then
+		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionName=' | tr -d '\r')"
+		_xcpf_vn="${_xcpf_raw#*=}"
+		_xcpf_vn="${_xcpf_vn%%[[:space:]]*}"
+		_xcpf_raw="$(dumpsys package "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionCode=' | tr -d '\r')"
+		_xcpf_vc="${_xcpf_raw#*=}"
+		_xcpf_vc="${_xcpf_vc%%[[:space:]]*}"
+	fi
+	# dumpsys 拿不到时再试 cmd package（新 ROM 上更快更稳）；两项各自兜底。
+	if xc_has_cmd cmd; then
+		if [ -z "$_xcpf_vn" ]; then
+			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionName=' | tr -d '\r')"
+			_xcpf_vn="${_xcpf_raw#*=}"
+			_xcpf_vn="${_xcpf_vn%%[[:space:]]*}"
+		fi
+		if [ -z "$_xcpf_vc" ]; then
+			_xcpf_raw="$(cmd package dump "$_xcpf_pkg" 2>/dev/null | grep -m1 'versionCode=' | tr -d '\r')"
+			_xcpf_vc="${_xcpf_raw#*=}"
+			_xcpf_vc="${_xcpf_vc%%[[:space:]]*}"
+		fi
+	fi
+	# 版本名/版本号只应是单行短串：dumpsys 格式异常时可能抓到整段文本，
+	# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
+	_xcpf_vn="$(printf '%s' "$_xcpf_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+	_xcpf_vc="$(printf '%s' "$_xcpf_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+	# 缺陷输入可能把包名塞到版本字段；在源头丢弃，避免下游误当版本展示。
+	[ "$_xcpf_vn" = "$_xcpf_pkg" ] && _xcpf_vn=""
+}
+
 xc_cam_pkg_version() {
 	# 版本号必须从完整 dumpsys 抓，不能截断：早期写成 `| head -n 60`，而 Packages 段常在 60 行之后
 	# （MTK 元数据更多），表现是相机装着却一直显示"未知"。grep -m1 命中即退出，不加 head 也不慢。
 	# 先跑固定候选；若一个都没装上（ROM 改了包名），再从已装包里按 camera 关键字找
-	_cands="$(xc_stock_camera_pkgs)"
-	for _p in $_cands; do
-		_vn=""; _vc=""
-		# 先 cut 再取第一个字段。不能先 tr -d ' '：会粘连成 `420010000minSdk=29`，版本号解析错。
-		if xc_has_cmd dumpsys; then
-			# 直接管道读 dumpsys：不要把整份输出（可达数 MB）放进变量再 printf，
-			# 否则外部 /system/bin/printf 单参数超 128KB 报 "Argument list too long"。
-			_vn="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
-				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-			_vc="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionCode=' \
-				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-		fi
-		# dumpsys 拿不到时再试 cmd package（新 ROM 上更快更稳）
-		if [ -z "$_vn" ] && xc_has_cmd cmd; then
-			_dv="$(cmd package dump "$_p" 2>/dev/null | grep -m1 -E 'versionName=' \
-				| cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-			[ -n "$_dv" ] && _vn="$_dv"
-		fi
-		# 版本名/版本号只应是单行短串：dumpsys 格式异常时可能抓到整段文本，
-		# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
-		_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-		_vc="$(printf '%s' "$_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-		if [ -z "$_vn" ] && [ -z "$_vc" ] && ! xc_pkg_exists "$_p"; then
+	_xcpp_cands="$(xc_stock_camera_pkgs)"
+	for _xcpp_pkg in $_xcpp_cands; do
+		xc_cam_pkg_fields "$_xcpp_pkg"
+		if [ -z "$_xcpf_vn" ] && [ -z "$_xcpf_vc" ] && ! xc_pkg_exists "$_xcpp_pkg"; then
 			continue
 		fi
-		printf '%s|%s|%s' "$_p" "${_vn:-未知}" "${_vc:-未知}"
+		printf '%s|%s|%s' "$_xcpp_pkg" "${_xcpf_vn:-未知}" "${_xcpf_vc:-未知}"
 		return 0
 	done
 	# 固定候选都不在：从已装包里找所有 camera 相关包，取第一个系统相机样子的
 	if xc_has_cmd pm; then
-		for _p in $(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -iE 'camera' | grep -vE 'google|gcam|opencamera|dslr|motioncam|footej|camera360|cameramind|cameratools|cameraextensions' | head -n 10); do
-			_vn=""; _vc=""
-			if xc_has_cmd dumpsys; then
-				_vn="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionName=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-				_vc="$(dumpsys package "$_p" 2>/dev/null | grep -m1 -E 'versionCode=' | cut -d= -f2- | tr -d '\r' | awk '{print $1}')"
-			fi
-			xc_pkg_exists "$_p" || continue
-			_vn="$(printf '%s' "$_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-			_vc="$(printf '%s' "$_vc" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
-			printf '%s|%s|%s' "$_p" "${_vn:-未知}" "${_vc:-未知}"
+		for _xcpp_pkg in $(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -iE 'camera' | grep -vE 'google|gcam|opencamera|dslr|motioncam|footej|camera360|cameramind|cameratools|cameraextensions' | head -n 10); do
+			xc_pkg_exists "$_xcpp_pkg" || continue
+			xc_cam_pkg_fields "$_xcpp_pkg"
+			printf '%s|%s|%s' "$_xcpp_pkg" "${_xcpf_vn:-未知}" "${_xcpf_vc:-未知}"
 			return 0
 		done
 	fi
@@ -1162,20 +1176,40 @@ xc_cam_pkg_version() {
 	return 1
 }
 
+# 校验 WebUI/缓存里的相机三元组。结果：
+#   XC_CAM_PKG = 合法包名（即使版本无效也保留，供页面显示包名）
+#   XC_CAM_VER = 与包名不同、字符合法的非未知版本名；无效时为空
+# 返回 0 仅当包名和版本名都有效。只读、不写文件；用基础文本工具取首行和去 CR。
+xc_cam_tuple_parse() {
+	XC_CAM_PKG=""
+	XC_CAM_VER=""
+	_xctp_raw="$(printf '%s' "${1:-}" | head -n 1 | tr -d '\r')"
+	case "$_xctp_raw" in *'|'*'|'*) : ;; *) return 1 ;; esac
+	_xctp_pkg="${_xctp_raw%%|*}"
+	_xctp_rest="${_xctp_raw#*|}"
+	_xctp_ver="${_xctp_rest%%|*}"
+	case "$_xctp_pkg" in ''|*[!0-9A-Za-z._]*) return 1 ;; esac
+	XC_CAM_PKG="$_xctp_pkg"
+	case "$_xctp_ver" in ''|未知|"$_xctp_pkg"|*[!0-9A-Za-z._-]*) return 1 ;; esac
+	XC_CAM_VER="$_xctp_ver"
+	return 0
+}
+
 # 判断包是否存在。xcamctl 里的同名实现已合并到这里，只此一份。
 xc_pkg_exists() {
-	_p="$1"
-	[ -n "$_p" ] || return 1
+	# 同样不写调用方的 _p：旧版直接复用通用变量，嵌套调用会污染外层包名。
+	_xpe_pkg="$1"
+	[ -n "$_xpe_pkg" ] || return 1
 	if xc_has_cmd pm; then
-		if pm path "$_p" >/dev/null 2>&1; then return 0; fi
+		if pm path "$_xpe_pkg" >/dev/null 2>&1; then return 0; fi
 	fi
-	for _d in /data/app/*"$_p"* /data/app/*/*"$_p"* /system/app/*"$_p"* /system/priv-app/*"$_p"*; do
-		if [ -e "$_d" ]; then return 0; fi
+	for _xpe_d in /data/app/*"$_xpe_pkg"* /data/app/*/*"$_xpe_pkg"* /system/app/*"$_xpe_pkg"* /system/priv-app/*"$_xpe_pkg"*; do
+		if [ -e "$_xpe_d" ]; then return 0; fi
 	done
 	# 最后尝试 pm list packages：少数 ROM 上 pm path 不返回，
 	# 但包确实装着（只有这一条能判出来）。
 	if xc_has_cmd pm; then
-		if pm list packages 2>/dev/null | grep -q "package:$_p\$"; then return 0; fi
+		if pm list packages 2>/dev/null | grep -q "package:$_xpe_pkg\$"; then return 0; fi
 	fi
 	return 1
 }
@@ -1183,31 +1217,75 @@ xc_pkg_exists() {
 # 相机 HAL 库指纹（只取存在的前几个，避免在慢设备上耗时过久）
 # 输出：逗号分隔的 <basename>:<sha前12位>
 xc_cam_hal_sig() {
-	_out=""
-	_n=0
+	_hcs_out=""
+	_hcs_n=0
+	_hcs_seen=" "
+	_hcs_pre="${XCAM_HAL_PREFIX:-}"
+	[ "$_hcs_pre" = "/" ] && _hcs_pre=""
 	# ⚠ 同时覆盖 lib 与 lib64：MIX 2S 实测 lib/ 512 个文件、lib64/ 623 个，
 	# 但 camera.qcom.so 只在 lib/ 下 —— 只查 lib64 会完全找不到。
-	for _l in /vendor/lib64/hw/camera.qcom.so \
-	          /vendor/lib/hw/camera.qcom.so \
-	          /vendor/lib64/libcamxcore.so \
-	          /vendor/lib/libcamxcore.so \
-	          /odm/lib64/libcamxcore.so \
-	          /odm/lib/libcamxcore.so \
-	          /vendor/lib64/hw/camera.msm8998.so \
-	          /vendor/lib/hw/camera.msm8998.so \
-	          /vendor/lib64/libmtkcam3.so \
-	          /vendor/lib/libmtkcam3.so \
-	          /vendor/lib64/hw/camera.mt*.so \
-	          /vendor/lib/hw/camera.mt*.so ; do
-		[ -f "$_l" ] || continue
-		[ -L "$_l" ] && continue
-		_h="$(xc_sha256 "$_l")"
-		[ -n "$_h" ] || continue
-		_out="$_out$(basename "$_l"):$(printf '%s' "$_h" | cut -c1-12),"
-		_n=$((_n + 1))
-		[ "$_n" -ge 3 ] && break
+	# MTK 真机常把入口库放 /odm 或 mt*/mtkimpl 子目录，且入口本身可能是软链。
+	# [ -f ] 会跟随软链，交给 sha256sum 对目标内容取指纹；不再用 -L 跳过软链。
+	for _hcs_l in \
+		"$_hcs_pre/vendor/lib64/hw/camera.qcom.so" \
+		"$_hcs_pre/vendor/lib/hw/camera.qcom.so" \
+		"$_hcs_pre/vendor/lib64/libcamxcore.so" \
+		"$_hcs_pre/vendor/lib/libcamxcore.so" \
+		"$_hcs_pre/odm/lib64/libcamxcore.so" \
+		"$_hcs_pre/odm/lib/libcamxcore.so" \
+		"$_hcs_pre/vendor/lib64/hw/camera.msm8998.so" \
+		"$_hcs_pre/vendor/lib/hw/camera.msm8998.so" \
+		"$_hcs_pre/vendor/lib64/libmtkcam3.so" \
+		"$_hcs_pre/vendor/lib/libmtkcam3.so" \
+		"$_hcs_pre"/vendor/lib64/hw/camera.mt*.so \
+		"$_hcs_pre"/vendor/lib/hw/camera.mt*.so \
+		"$_hcs_pre"/odm/lib64/hw/camera.mt*.so \
+		"$_hcs_pre"/odm/lib/hw/camera.mt*.so \
+		"$_hcs_pre"/vendor/lib64/mt*/libmtkcam_hw.so \
+		"$_hcs_pre"/vendor/lib/mt*/libmtkcam_hw.so \
+		"$_hcs_pre"/odm/lib64/mt*/libmtkcam_hw.so \
+		"$_hcs_pre"/odm/lib/mt*/libmtkcam_hw.so \
+		"$_hcs_pre"/vendor/lib64/mtkimpl/libmtkcam*.so \
+		"$_hcs_pre"/vendor/lib/mtkimpl/libmtkcam*.so \
+		"$_hcs_pre"/odm/lib64/mtkimpl/libmtkcam*.so \
+		"$_hcs_pre"/odm/lib/mtkimpl/libmtkcam*.so \
+		"$_hcs_pre/vendor/lib64/libmtkcam_hw.so" \
+		"$_hcs_pre/vendor/lib/libmtkcam_hw.so" \
+		"$_hcs_pre/odm/lib64/libmtkcam_hw.so" \
+		"$_hcs_pre/odm/lib/libmtkcam_hw.so" ; do
+		[ -f "$_hcs_l" ] || continue
+		_hcs_bn="$(basename "$_hcs_l")"
+		case "$_hcs_seen" in *" $_hcs_bn "*) continue ;; esac
+		_hcs_h="$(xc_sha256 "$_hcs_l" 2>/dev/null)"
+		[ -n "$_hcs_h" ] || continue
+		_hcs_seen="$_hcs_seen$_hcs_bn "
+		_hcs_out="$_hcs_out$_hcs_bn:$(printf '%s' "$_hcs_h" | cut -c1-12),"
+		_hcs_n=$((_hcs_n + 1))
+		[ "$_hcs_n" -ge 3 ] && break
 	done
-	printf '%s' "${_out%,}"
+	# 泛 camera*.so 只是最后的兜底：已识别到平台专用入口时不再混入旧版兼容库。
+	if [ "$_hcs_n" -eq 0 ]; then
+		for _hcs_l in \
+			"$_hcs_pre"/vendor/lib64/hw/camera*.so \
+			"$_hcs_pre"/vendor/lib/hw/camera*.so \
+			"$_hcs_pre"/odm/lib64/hw/camera*.so \
+			"$_hcs_pre"/odm/lib/hw/camera*.so \
+			"$_hcs_pre"/vendor/lib64/libmtkcam*.so \
+			"$_hcs_pre"/vendor/lib/libmtkcam*.so \
+			"$_hcs_pre"/odm/lib64/libmtkcam*.so \
+			"$_hcs_pre"/odm/lib/libmtkcam*.so ; do
+			[ -f "$_hcs_l" ] || continue
+			_hcs_bn="$(basename "$_hcs_l")"
+			case "$_hcs_seen" in *" $_hcs_bn "*) continue ;; esac
+			_hcs_h="$(xc_sha256 "$_hcs_l" 2>/dev/null)"
+			[ -n "$_hcs_h" ] || continue
+			_hcs_seen="$_hcs_seen$_hcs_bn "
+			_hcs_out="$_hcs_out$_hcs_bn:$(printf '%s' "$_hcs_h" | cut -c1-12)," 
+			_hcs_n=$((_hcs_n + 1))
+			[ "$_hcs_n" -ge 3 ] && break
+		done
+	fi
+	printf '%s' "${_hcs_out%,}"
 }
 
 # 本机相机 HAL 是否带 legend LUT 成片调色通道：HAL 库里能查到 leica_m9_64.bin / leica_m3_64.bin 字面量。

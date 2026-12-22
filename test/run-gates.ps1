@@ -1,7 +1,7 @@
 #  test/run-gates.ps1 —— 打包前的全部门禁，并行执行
 #
 #  为什么单独拎出来
-#  门禁从 4 道长到 27 道。本机（4 核 + Git Bash）实测：并发 4 约 766~872 秒，
+#  门禁从 4 道长到 29 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
 #  串行 1033 秒 —— 并发仍然更快，但四核跑四道重门时 CPU 本来就是满的，
 #  所以「提速」主要取决于减少工作量，不是调并发数。
 #  这些门之间没有依赖，全是只读检查，各自用 mktemp 建临时目录，
@@ -211,6 +211,10 @@ $gates += NewGate '证据等级' $gateBash @("$R/test/evidence-tier.sh") '档位
 #     「检查更新」永远看不到新版或下载 404 —— 全是静默失效，必须用门盯住。
 $gates += NewGate '更新链路' 'pwsh' @('-NoProfile','-File',"$Root\test\check-update-json.ps1") 'update.json 与 module.prop 不同步，管理器永远看不到新版' $false $false
 $gates += NewGate 'WebUI' $gateBash @("$R/test/test-webui.sh") 'WebUI 页面不在包内、协议被撑破、白名单失效' $true $false
+# 26. 增量快照、硬件缓存与开关去抖不能以返回旧值为代价；后台 apply 必须串行并合并到最新档位。
+$gates += NewGate 'WebUI性能' $gateBash @("$R/test/test-webui-perf.sh") '快照指纹漏项、脏缓存未自愈或 apply 并发覆盖' $true $false
+# 27. 捐赠入口不能丢原图、写错文案或把焦点困死在弹层；无头 Edge 实际加载正式页面脚本并模拟执行桥。
+$gates += NewGate 'WebUI捐赠' $pyExe @("$Root\test\webui-donate-check.py") '捐赠弹层原图顺序、主题适配、焦点锁或关闭返还回归' $false $true
 
 # 24/25 LUT 成片后处理：脚本集成 + 同一份 C 源码的原生像素对照。
 #     只测壳不测算法会漏掉 LUT 通道/轴序写反；只测算法不测转发会漏掉
@@ -218,7 +222,7 @@ $gates += NewGate 'WebUI' $gateBash @("$R/test/test-webui.sh") 'WebUI 页面不�
 $gates += NewGate 'LUT集成' $gateBash @("$R/test/test-lut.sh") 'lut 转发参数丢失、最新照片选错、WebUI 调色协议断链' $true $false
 $gates += NewGate 'LUT原生' 'pwsh' @('-NoProfile','-File',"$Root\test\lut-native-gate.ps1") 'LUT 三线性参考不一致、误覆盖原图、元数据/失败路径回归' $false $true
 
-# 22 全盘排查门
+# 29 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
 $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-audit.ps1") '兜底：前面各道门之外的一切' $false $false
@@ -226,7 +230,7 @@ $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 27 道门在这台机器上约 870 秒（4 核 + Git Bash，进程启动 90ms 一次）。
+# 完整 29 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
 # 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
@@ -269,6 +273,8 @@ $checkPaths = @{
 	'机型显示'  = "$Root\test\test-model-display.sh"
 	'更新链路'  = "$Root\test\check-update-json.ps1"
 	'WebUI'     = "$Root\test\test-webui.sh"
+	'WebUI性能' = "$Root\test\test-webui-perf.sh"
+	'WebUI捐赠' = "$Root\test\webui-donate-check.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"
 	'全盘排查'  = "$Root\test\full-audit.ps1"

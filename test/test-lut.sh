@@ -7,7 +7,8 @@
 #    - 扩展名大小写混合也认，派生图（_m9/_m3 及大小写变体）永远不参与挑最新
 #    - 显式文件/目录输入真的带 --in 交给 native，参数不被 shell 吞掉
 #    - 退出码/最后一行错误原样经 CLI 和 WebUI @XOK/@XERR 回传
-#    - 页面有按钮、互斥禁用、300 秒超时、结果路径显示
+#    - 单张成功才登记；现代 scan_file / 旧广播回退 / 规范化查询三态均如实回传
+#    - 页面有按钮、独占进度胶囊、结果路径与三态反馈
 #  只用临时目录，不碰真实 /sdcard，不改模块配置。
 # ============================================================================
 
@@ -24,6 +25,8 @@ export XCAM_LUT_CAMERA_DIR="$_tmp/camera album"
 export XCAM_FAKE_ARGS="$_tmp/args.log"
 export FAKE_FAIL=0
 export XCAM_LUT_BIN=""
+export XCAM_LUT_SCAN_POLLS=3
+export XCAM_LUT_SCAN_DELAY=0
 _pass=0
 _fail=0
 ok()  { _pass=$((_pass + 1)); printf '  ok   %s\n' "$1"; }
@@ -34,14 +37,76 @@ arg_is() { [ "$(sed -n "$1p" "$XCAM_FAKE_ARGS" 2>/dev/null)" = "$2" ]; }
 arg_count() { [ "$(grep -c '' "$XCAM_FAKE_ARGS" 2>/dev/null)" = "$1" ]; }
 run_ctl() {
 	: > "$XCAM_FAKE_ARGS"
+	: > "$XCAM_SCAN_LOG"
+	: > "$XCAM_SCAN_COUNTER"
 	sh "$_dir/system/bin/xcamctl" "$@" >"$_tmp/stdout" 2>"$_tmp/stderr" </dev/null
 	_rc=$?
 	_out="$(cat "$_tmp/stdout" 2>/dev/null)"
 	_err="$(cat "$_tmp/stderr" 2>/dev/null)"
 }
 
-mkdir -p "$XCAM_LUT_CAMERA_DIR" "$_tmp/empty" "$_tmp/derived_only" "$_tmp/相册 album"
+mkdir -p "$XCAM_LUT_CAMERA_DIR" "$_tmp/empty" "$_tmp/derived_only" "$_tmp/相册 album" "$_tmp/fakebin"
 _cam="$XCAM_LUT_CAMERA_DIR"
+
+# 假 content/am 放在 PATH 最前；xcamctl 只把系统目录追加在后面，所以主机测试不会碰真设备。
+# 每条调用一行、参数用 TAB 分隔，完整记录实际 URI / 请求方法 / 路径 / SQL where。
+export XCAM_SCAN_LOG="$_tmp/media-scan.log"
+export XCAM_SCAN_COUNTER="$_tmp/media-query.counter"
+: > "$XCAM_SCAN_LOG"
+: > "$XCAM_SCAN_COUNTER"
+export XCAM_FAKE_CONTENT_CALL_RC=0
+export XCAM_FAKE_AM_RC=0
+export XCAM_FAKE_QUERY_MODE=id
+export XCAM_FAKE_QUERY_AFTER=2
+cat > "$_tmp/fakebin/content" <<'EOF'
+#!/bin/sh
+{
+	printf 'content'
+	for a in "$@"; do printf '\t%s' "$a"; done
+	printf '\n'
+} >> "$XCAM_SCAN_LOG" 2>/dev/null || exit 90
+case "${1:-}" in
+	call)
+		printf 'Result: Bundle[{fake-scan=accepted}]\n'
+		exit "${XCAM_FAKE_CONTENT_CALL_RC:-0}"
+		;;
+	query)
+		case "${XCAM_FAKE_QUERY_MODE:-id}" in
+			id) printf 'Row: 0 _id=42\n'; exit 0 ;;
+			fail) printf 'Error while accessing provider: permission denied\n' >&2; exit 2 ;;
+			late)
+				n=0
+				[ -s "$XCAM_SCAN_COUNTER" ] && n="$(cat "$XCAM_SCAN_COUNTER")"
+				case "$n" in ''|*[!0-9]*) n=0 ;; esac
+				n=$((n + 1))
+				printf '%s\n' "$n" > "$XCAM_SCAN_COUNTER"
+				if [ "$n" -ge "${XCAM_FAKE_QUERY_AFTER:-2}" ]; then printf 'Row: 0 _id=99\n'; fi
+				exit 0
+				;;
+			*) exit 0 ;;
+		esac
+		;;
+esac
+exit 1
+EOF
+cat > "$_tmp/fakebin/am" <<'EOF'
+#!/bin/sh
+{
+	printf 'am'
+	for a in "$@"; do printf '\t%s' "$a"; done
+	printf '\n'
+} >> "$XCAM_SCAN_LOG" 2>/dev/null || exit 90
+printf 'Broadcasting: Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE (has data) }\n'
+exit "${XCAM_FAKE_AM_RC:-0}"
+EOF
+chmod +x "$_tmp/fakebin/content" "$_tmp/fakebin/am"
+export PATH="$_tmp/fakebin:$PATH"
+set_scan() { export XCAM_FAKE_QUERY_MODE="$1" XCAM_FAKE_CONTENT_CALL_RC="$2" XCAM_FAKE_AM_RC="$3"; }
+scan_has() { grep -Fxq -- "$1" "$XCAM_SCAN_LOG" 2>/dev/null; }
+scan_count() { awk -F '	' -v a="$1" -v b="${2:-}" '$1 == a && (b == "" || $2 == b) { n++ } END { print n + 0 }' "$XCAM_SCAN_LOG"; }
+call_line() { printf 'content\tcall\t--uri\tcontent://media\t--method\tscan_file\t--arg\t%s' "$1"; }
+query_line() { printf 'content\tquery\t--uri\tcontent://media/external/images/media\t--projection\t_id\t--where\t_data=\x27%s\x27' "$1"; }
+am_line() { printf 'am\tbroadcast\t-a\tandroid.intent.action.MEDIA_SCANNER_SCAN_FILE\t-d\tfile://%s' "$1"; }
 
 echo '== 一、面板入口与静态约束 =='
 _html="$_dir/webroot/index.html"
@@ -147,7 +212,7 @@ run_ctl webui lut m3
 check 'WebUI 失败回传 @XERR + native 最后一行' "[ $_rc -ne 0 ] && [ \"\$_out\" = '@XERR	假失败详情' ]"
 FAKE_FAIL=0
 run_ctl webui lut m3
-check 'WebUI 成功回传 @XOK lut + 成片完整路径' "[ $_rc -eq 0 ] && [ \"\$_out\" = '@XOK	lut	$_want_m3' ] && [ -s '$_want_m3' ]"
+check 'WebUI 成功回传 @XOK lut + 成片完整路径 + 入库状态' "[ $_rc -eq 0 ] && [ \"\$_out\" = '@XOK	lut	$_want_m3	indexed' ] && [ -s '$_want_m3' ]"
 check 'WebUI 只调用一次 native，参数与 CLI 一致' "arg_is 1 '--style' && arg_is 2 'm3' && arg_is 3 '--in' && arg_is 4 '$_photo' && arg_is 5 '--out' && arg_is 6 '$_want_m3' && arg_count 6"
 run_ctl webui lut m6
 check 'WebUI 拒绝非法样式且不启动二进' "[ $_rc -ne 0 ] && [ \"\$_out\" = '@XERR	LUT 样式只能是 m9 或 m3' ] && ! grep -q . \"\$XCAM_FAKE_ARGS\""

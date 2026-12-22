@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # 相机不摆烂 - 管理器操作按钮入口。
 #
-# 只报状态：运行状态、档位、相机版本、改动量、增强档开关、本机建议。
+# 只报状态：运行状态、档位、相机版本、改动量、已开启开关摘要、增强档明细、本机建议。
 # 说明文字在 config/xcam.conf，动手改在 WebUI / xcamctl。这里不重复实现 status 的逻辑。
 
 MODDIR="${0%/*}"
@@ -38,7 +38,9 @@ _prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
 _chip="$(xc_chip_name "$(xc_gp ro.board.platform 2>/dev/null)" 2>/dev/null)"
 
 # 运行状态
-if [ "$(xc_conf ENABLE true)" = "true" ]; then
+_enabled=0
+case "$(xc_conf ENABLE true)" in true|TRUE|1|yes|on) _enabled=1 ;; esac
+if [ "$_enabled" = "1" ]; then
 	case "$(xc_conf RISK_LEVEL safe)" in
 		safe) _run="运行中 · 只注入内存属性" ;;
 		file) _run="运行中 · 允许改配置（改前自动备份）" ;;
@@ -54,11 +56,17 @@ _mod="$(xc_model_display 2>/dev/null)"
 echo "档位 ${_prof}"
 
 # 相机版本（与 WebUI 同一份缓存）
-_camv="$(cat "$MODDIR/run/.camcache" 2>/dev/null)"
-if [ -z "$_camv" ] && command -v xc_cam_pkg_version >/dev/null 2>&1; then
-	_camv="$(xc_cam_pkg_version 2>/dev/null)"
+_camv="$(head -n 1 "$MODDIR/run/.camcache" 2>/dev/null | tr -d '\r')"
+_cver=""
+if xc_cam_tuple_parse "$_camv"; then
+	_cver="$XC_CAM_VER"
 fi
-_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+if [ -z "$_cver" ] && command -v xc_cam_pkg_version >/dev/null 2>&1; then
+	_fresh="$(xc_cam_pkg_version 2>/dev/null | head -n 1 | tr -d '\r')"
+	if xc_cam_tuple_parse "$_fresh"; then
+		_cver="$XC_CAM_VER"
+	fi
+fi
 [ -n "$_cver" ] || _cver="未知"
 
 # 改动量
@@ -71,6 +79,53 @@ case "$_nf" in ''|*[!0-9]*) _nf=0 ;; esac
 _chips=""
 [ -n "$_chip" ] && _chips=" · ${_chip}"
 echo "相机 ${_cver} · 改动：属性 ${_np} 条 · 配置 ${_nf} 个${_chips}"
+
+# 已开启配置摘要：普通功能开关与增强档一起列出，明细仍在下面。
+# 这里只报配置值；总开关停用时注明尚未生效，不把配置开启说成已在运行。
+_on_list=""
+_on_n=0
+for _pair in \
+	"ENABLE_PROPS:属性注入" \
+	"ENABLE_XML:改相机配置" \
+	"ENABLE_LIB:换 HAL 库" \
+	"ENABLE_AUTO_CHECK:开机自动应用" \
+	"ENABLE_VERSION_WATCH:版本指纹监控" \
+	"ENABLE_FUSE:自动熔断" \
+	"ENABLE_EVIDENCE_TIER:证据等级标注" \
+	"DEBUG:详细日志" \
+	"ENABLE_FAST_CAMERA:快速启动" \
+	"ENABLE_PERF_THREAD:HAL 线程优先级" \
+	"ENABLE_PERF_THERMAL:抬高降频阈值" \
+	"ENABLE_VIDEO_STABLE:录像稳定" \
+	"ENABLE_MTK_LIVEVIEW:取景叠加参数" \
+	"ENABLE_NIGHT_MULTIFRAME:夜景多帧" \
+	"ENABLE_PERF_CAMERA:HAL 性能档" \
+	"ENABLE_LEICA_THEME:徕卡主题" \
+	"ENABLE_LEICA_M9:徕卡 M9" \
+	"ENABLE_LEICA_M3:徕卡 M3"
+do
+	_k="${_pair%%:*}"; _d="${_pair#*:}"
+	case "$(xc_conf "$_k" false)" in
+		true|TRUE|1|yes|on)
+			_on_n=$((_on_n + 1))
+			[ -n "$_on_list" ] && _on_list="${_on_list}、"
+			_on_list="${_on_list}${_d}"
+			;;
+	esac
+done
+if [ "$_enabled" = "1" ]; then
+	if [ "$_on_n" -gt 0 ]; then
+		echo "已开启配置 ${_on_n} 项：${_on_list}"
+	else
+		echo "已开启配置 0 项"
+	fi
+else
+	if [ "$_on_n" -gt 0 ]; then
+		echo "已开启配置 ${_on_n} 项（总开关已停用，当前不生效）：${_on_list}"
+	else
+		echo "已开启配置 0 项（总开关已停用）"
+	fi
+fi
 
 # 增强档：状态放行首固定一列，名称跟在后面
 echo "增强档"
@@ -87,11 +142,10 @@ for _pair in \
 	"ENABLE_LEICA_M3:leica-m3（传奇一瞬 M3，需 file/lib 等级 + 重启）"
 do
 	_k="${_pair%%:*}"; _d="${_pair#*:}"
-	if [ "$(xc_conf "$_k" false)" = "true" ]; then
-		printf '〔开〕 %s\n' "$_d"
-	else
-		printf '〔关〕 %s\n' "$_d"
-	fi
+	case "$(xc_conf "$_k" false)" in
+		true|TRUE|1|yes|on) printf '〔开〕 %s\n' "$_d" ;;
+		*) printf '〔关〕 %s\n' "$_d" ;;
+	esac
 done
 echo "  说明与代价见 config/xcam.conf"
 

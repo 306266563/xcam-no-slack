@@ -2393,12 +2393,23 @@ xc_cmd_night_tune() {
 
 # 洗掉会撑破 @XKV 协议的值：TAB、换行、NUL 一律变空格，再裁掉首尾空格。
 xc_webui_val() {
-	printf '%s' "$1" | tr '\t\n\r' '   '
+	# 正常值没有控制字符时纯参数展开；只有真的含 TAB/CR/LF 才交给 tr。
+	# 原实现对每一行都 printf|tr，状态页一次刷新要白起上百个进程。
+	_xcwv="$1"
+	case "$_xcwv" in
+		*[[:cntrl:]]*) _xcwv="$(printf '%s' "$_xcwv" | tr '\t\n\r' '   ')" ;;
+	esac
+	printf '%s' "$_xcwv"
 }
 
 # 输出一行 @XKV。key 由调用方保证是字面量；value 一律过一遍清洗。
 xc_webui_kv() {
-	printf '@XKV\t%s\t%s\n' "$1" "$(xc_webui_val "$2")"
+	# 与 xc_webui_val 同语义，但不再为清洗套一层命令替换（热路径每行少一个子 shell）。
+	_xcwkv="$2"
+	case "$_xcwkv" in
+		*[[:cntrl:]]*) _xcwkv="$(printf '%s' "$_xcwkv" | tr '\t\n\r' '   ')" ;;
+	esac
+	printf '@XKV\t%s\t%s\n' "$1" "$_xcwkv"
 }
 
 # WebUI 允许改的开关白名单：7 个可选增强档 + 各功能层/选项开关。
@@ -2426,76 +2437,319 @@ xc_webui_needs_apply() {
 	esac
 }
 
-xc_webui_state() {
-	printf '@XKV\tprotocol\t1\n'
-	xc_webui_kv "version" "$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
-	xc_webui_kv "model" "$(xc_model_display 2>/dev/null)"
-	xc_webui_kv "platform" "$(xc_platform 2>/dev/null)"
-	xc_webui_kv "chip" "$(xc_chip_name "$(xc_gp ro.board.platform 2>/dev/null)" 2>/dev/null)"
-	xc_webui_kv "device" "$(xc_device_code 2>/dev/null)"
-	xc_webui_kv "android" "$(xc_gp ro.build.version.release 2>/dev/null)"
+# 状态页的配置热路径：两份配置文件各读一次，不逐键 grep/tail/cut。
+# 顺序仍是默认 conf 在前、applied.conf 在后（后者覆盖）；同文件末条有效，空值不覆盖。
+# 用普通赋值而不是命令替换：每次 $(...) 都是一次 fork，26 个键省下的很可观。
+xc_webui_conf_load() {
+	_wcl_ENABLE="" _wcl_RISK_LEVEL=""
+	_wcl_ENABLE_FAST_CAMERA="" _wcl_ENABLE_NIGHT_MULTIFRAME=""
+	_wcl_ENABLE_PERF_THREAD="" _wcl_ENABLE_PERF_CAMERA="" _wcl_ENABLE_PERF_THERMAL=""
+	_wcl_ENABLE_VIDEO_STABLE="" _wcl_ENABLE_MTK_LIVEVIEW=""
+	_wcl_ENABLE_LEICA_THEME="" _wcl_ENABLE_LEICA_M9="" _wcl_ENABLE_LEICA_M3=""
+	_wcl_ENABLE_PROPS="" _wcl_ENABLE_XML="" _wcl_ENABLE_LIB=""
+	_wcl_ENABLE_AUTO_CHECK="" _wcl_ENABLE_VERSION_WATCH="" _wcl_ENABLE_FUSE=""
+	_wcl_ENABLE_EVIDENCE_TIER="" _wcl_DEBUG=""
+	_wcl_NIGHT_MERGENUMBER="" _wcl_NIGHT_NR_LEVEL="" _wcl_NIGHT_SCOPE=""
+	for _wcl_file in "$XC_CONF_DEFAULT" "$XC_CONF_APPLIED"; do
+		[ -r "$_wcl_file" ] || continue
+		while IFS= read -r _wcl_line || [ -n "$_wcl_line" ]; do
+			case "$_wcl_line" in *=*) ;; *) continue ;; esac
+			_wcl_key="${_wcl_line%%=*}"
+			_wcl_val="${_wcl_line#*=}"
+			[ -n "$_wcl_val" ] || continue
+			case "$_wcl_key" in
+				ENABLE) _wcl_ENABLE="$_wcl_val" ;;
+				RISK_LEVEL) _wcl_RISK_LEVEL="$_wcl_val" ;;
+				ENABLE_FAST_CAMERA) _wcl_ENABLE_FAST_CAMERA="$_wcl_val" ;;
+				ENABLE_NIGHT_MULTIFRAME) _wcl_ENABLE_NIGHT_MULTIFRAME="$_wcl_val" ;;
+				ENABLE_PERF_THREAD) _wcl_ENABLE_PERF_THREAD="$_wcl_val" ;;
+				ENABLE_PERF_CAMERA) _wcl_ENABLE_PERF_CAMERA="$_wcl_val" ;;
+				ENABLE_PERF_THERMAL) _wcl_ENABLE_PERF_THERMAL="$_wcl_val" ;;
+				ENABLE_VIDEO_STABLE) _wcl_ENABLE_VIDEO_STABLE="$_wcl_val" ;;
+				ENABLE_MTK_LIVEVIEW) _wcl_ENABLE_MTK_LIVEVIEW="$_wcl_val" ;;
+				ENABLE_LEICA_THEME) _wcl_ENABLE_LEICA_THEME="$_wcl_val" ;;
+				ENABLE_LEICA_M9) _wcl_ENABLE_LEICA_M9="$_wcl_val" ;;
+				ENABLE_LEICA_M3) _wcl_ENABLE_LEICA_M3="$_wcl_val" ;;
+				ENABLE_PROPS) _wcl_ENABLE_PROPS="$_wcl_val" ;;
+				ENABLE_XML) _wcl_ENABLE_XML="$_wcl_val" ;;
+				ENABLE_LIB) _wcl_ENABLE_LIB="$_wcl_val" ;;
+				ENABLE_AUTO_CHECK) _wcl_ENABLE_AUTO_CHECK="$_wcl_val" ;;
+				ENABLE_VERSION_WATCH) _wcl_ENABLE_VERSION_WATCH="$_wcl_val" ;;
+				ENABLE_FUSE) _wcl_ENABLE_FUSE="$_wcl_val" ;;
+				ENABLE_EVIDENCE_TIER) _wcl_ENABLE_EVIDENCE_TIER="$_wcl_val" ;;
+				DEBUG) _wcl_DEBUG="$_wcl_val" ;;
+				NIGHT_MERGENUMBER) _wcl_NIGHT_MERGENUMBER="$_wcl_val" ;;
+				NIGHT_NR_LEVEL) _wcl_NIGHT_NR_LEVEL="$_wcl_val" ;;
+				NIGHT_SCOPE) _wcl_NIGHT_SCOPE="$_wcl_val" ;;
+			esac
+		done < "$_wcl_file"
+	done
+}
+
+# 读 xc_webui_conf_load 的快照；结果放 _wcgv（调用方直接读，别套命令替换）。
+# 只认上述白名单键；归一化别名与 xc_conf 相同，非布尔值保持原样（如 RISK_LEVEL）。
+xc_webui_conf_get() {
+	_wcg_key="$1"
+	_wcg_def="$2"
+	case "$_wcg_key" in
+		ENABLE) _wcgv="$_wcl_ENABLE" ;;
+		RISK_LEVEL) _wcgv="$_wcl_RISK_LEVEL" ;;
+		ENABLE_FAST_CAMERA) _wcgv="$_wcl_ENABLE_FAST_CAMERA" ;;
+		ENABLE_NIGHT_MULTIFRAME) _wcgv="$_wcl_ENABLE_NIGHT_MULTIFRAME" ;;
+		ENABLE_PERF_THREAD) _wcgv="$_wcl_ENABLE_PERF_THREAD" ;;
+		ENABLE_PERF_CAMERA) _wcgv="$_wcl_ENABLE_PERF_CAMERA" ;;
+		ENABLE_PERF_THERMAL) _wcgv="$_wcl_ENABLE_PERF_THERMAL" ;;
+		ENABLE_VIDEO_STABLE) _wcgv="$_wcl_ENABLE_VIDEO_STABLE" ;;
+		ENABLE_MTK_LIVEVIEW) _wcgv="$_wcl_ENABLE_MTK_LIVEVIEW" ;;
+		ENABLE_LEICA_THEME) _wcgv="$_wcl_ENABLE_LEICA_THEME" ;;
+		ENABLE_LEICA_M9) _wcgv="$_wcl_ENABLE_LEICA_M9" ;;
+		ENABLE_LEICA_M3) _wcgv="$_wcl_ENABLE_LEICA_M3" ;;
+		ENABLE_PROPS) _wcgv="$_wcl_ENABLE_PROPS" ;;
+		ENABLE_XML) _wcgv="$_wcl_ENABLE_XML" ;;
+		ENABLE_LIB) _wcgv="$_wcl_ENABLE_LIB" ;;
+		ENABLE_AUTO_CHECK) _wcgv="$_wcl_ENABLE_AUTO_CHECK" ;;
+		ENABLE_VERSION_WATCH) _wcgv="$_wcl_ENABLE_VERSION_WATCH" ;;
+		ENABLE_FUSE) _wcgv="$_wcl_ENABLE_FUSE" ;;
+		ENABLE_EVIDENCE_TIER) _wcgv="$_wcl_ENABLE_EVIDENCE_TIER" ;;
+		DEBUG) _wcgv="$_wcl_DEBUG" ;;
+		NIGHT_MERGENUMBER) _wcgv="$_wcl_NIGHT_MERGENUMBER" ;;
+		NIGHT_NR_LEVEL) _wcgv="$_wcl_NIGHT_NR_LEVEL" ;;
+		NIGHT_SCOPE) _wcgv="$_wcl_NIGHT_SCOPE" ;;
+		*) _wcgv="" ;;
+	esac
+	[ -n "$_wcgv" ] || _wcgv="$_wcg_def"
+	case "$_wcgv" in
+		1|yes|YES|on|ON|true|TRUE) _wcgv="true" ;;
+		0|no|NO|off|OFF|false|FALSE) _wcgv="false" ;;
+	esac
+}
+
+# WebUI 的硬件/版本事实缓存：getprop、机型映射、推荐档位不必每 30 秒重算。
+# 文件写入 .webuihw，只有九个键 + #end、每个值无控制字符、文件比 module.prop 新且
+# 不超过 600 秒才命中；任何校验失败都退回现场探测，不把截断/脏文件发给页面。
+xc_webui_hw_load() {
+	_wh_version="" _wh_model="" _wh_platform="" _wh_chip="" _wh_device=""
+	_wh_android="" _wh_miui="" _wh_soc="" _wh_best=""
+	_wh_file="$MODDIR/run/.webuihw"
+	[ -f "$_wh_file" ] && [ -r "$_wh_file" ] || return 1
+	_wh_mt="$(stat -c %Y "$_wh_file" 2>/dev/null)"
+	_wh_now="$(date +%s 2>/dev/null)"
+	_wh_pm="$(stat -c %Y "$MODDIR/module.prop" 2>/dev/null)"
+	case "$_wh_mt" in ''|*[!0-9]*) return 1 ;; esac
+	case "$_wh_now" in ''|*[!0-9]*) return 1 ;; esac
+	case "$_wh_pm" in ''|*[!0-9]*) return 1 ;; esac
+	_wh_age=$((_wh_now - _wh_mt))
+	[ "$_wh_age" -ge 0 ] && [ "$_wh_age" -lt 600 ] || return 1
+	[ "$_wh_mt" -ge "$_wh_pm" ] || return 1
+	_wh_seen=" " _wh_count=0 _wh_end=0
+	while IFS='	' read -r _wh_k _wh_v || [ -n "$_wh_k" ]; do
+		[ "$_wh_end" = "0" ] || return 1
+		case "$_wh_v" in *[[:cntrl:]]*) return 1 ;; esac
+		case "$_wh_k" in
+			version|model|platform|chip|device|android|miui|soc|best)
+				case "$_wh_seen" in *" $_wh_k "*) return 1 ;; esac
+				_wh_seen="$_wh_seen$_wh_k "
+				_wh_count=$((_wh_count + 1))
+				case "$_wh_k" in
+					version) _wh_version="$_wh_v" ;; model) _wh_model="$_wh_v" ;;
+					platform) _wh_platform="$_wh_v" ;; chip) _wh_chip="$_wh_v" ;;
+					device) _wh_device="$_wh_v" ;; android) _wh_android="$_wh_v" ;;
+					miui) _wh_miui="$_wh_v" ;; soc) _wh_soc="$_wh_v" ;; best) _wh_best="$_wh_v" ;;
+				esac
+				;;
+			'#end') [ "$_wh_count" = "9" ] || return 1; _wh_end=1 ;;
+			*) return 1 ;;
+		esac
+	done < "$_wh_file"
+	[ "$_wh_end" = "1" ] || return 1
+	return 0
+}
+
+# 现场探测一次并原子落盘。缓存只优化下次查询，不改变各字段的来源或含义。
+xc_webui_hw_probe() {
+	_xhw_version="$(grep -E '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
+	_xhw_model="$(xc_model_display 2>/dev/null)"
+	_xhw_platform="$(xc_platform 2>/dev/null)"
+	_xhw_chip="$(xc_chip_name "$(xc_gp ro.board.platform 2>/dev/null)" 2>/dev/null)"
+	_xhw_device="$(xc_device_code 2>/dev/null)"
+	_xhw_android="$(xc_gp ro.build.version.release 2>/dev/null)"
 	# 系统版本名：HyperOS 3 起 ro.miui.ui.version.name 是 V816 这类代号，不再是版本号；
 	# 优先用 xc_os_version（ro.mi.os.version.name / incremental / ro.miui.ui.version.name），
 	# 都没有再退回旧的 miui 字段。
-	_osv="$(xc_os_version 2>/dev/null)"
-	[ -n "$_osv" ] || _osv="$(xc_gp ro.miui.ui.version.name 2>/dev/null)"
-	xc_webui_kv "miui" "$_osv"
-	xc_webui_kv "soc" "$(xc_soc_series 2>/dev/null)"
+	_xhw_miui="$(xc_os_version 2>/dev/null)"
+	[ -n "$_xhw_miui" ] || _xhw_miui="$(xc_gp ro.miui.ui.version.name 2>/dev/null)"
+	_xhw_soc="$(xc_soc_series 2>/dev/null)"
+	_xhw_best="$(xc_best_profile 2>/dev/null)"
+	_wh_version="$_xhw_version" _wh_model="$_xhw_model" _wh_platform="$_xhw_platform"
+	_wh_chip="$_xhw_chip" _wh_device="$_xhw_device" _wh_android="$_xhw_android"
+	_wh_miui="$_xhw_miui" _wh_soc="$_xhw_soc" _wh_best="$_xhw_best"
+	_wh_file="$MODDIR/run/.webuihw"
+	_wh_tmp="$_wh_file.tmp.$$"
+	{
+		printf 'version\t%s\nmodel\t%s\nplatform\t%s\nchip\t%s\ndevice\t%s\n' \
+			"$_wh_version" "$_wh_model" "$_wh_platform" "$_wh_chip" "$_wh_device"
+		printf 'android\t%s\nmiui\t%s\nsoc\t%s\nbest\t%s\n#end\n' \
+			"$_wh_android" "$_wh_miui" "$_wh_soc" "$_wh_best"
+	} > "$_wh_tmp" 2>/dev/null && mv -f "$_wh_tmp" "$_wh_file" 2>/dev/null
+	rm -f "$_wh_tmp" 2>/dev/null
+}
+
+# 状态页面快照：整份 @XKV 文本只在配置/模块/档位未变且 30 秒内复用。
+# 用 cksum（Android toybox 自带）做内容指纹，避免同秒同长度改写被 mtime 漏掉。
+xc_webui_snapshot_key() {
+	for _wsk_f in "$MODDIR/module.prop" "$XC_CONF_DEFAULT" "$XC_CONF_APPLIED" "$XC_MODSTATE"; do
+		if [ -r "$_wsk_f" ]; then
+			cksum "$_wsk_f" 2>/dev/null
+		else
+			printf 'missing %s\n' "$_wsk_f"
+		fi
+	done
+	# 相机/HAL 缓存除内容外还用 mtime 判过期；只比内容会漏掉 touch 后的时效变化。
+	for _wsk_f in "$MODDIR/run/.camcache" "$MODDIR/run/.halcache"; do
+		if [ -e "$_wsk_f" ]; then
+			cksum "$_wsk_f" 2>/dev/null
+			stat -c '%n %Y' "$_wsk_f" 2>/dev/null
+		else
+			printf 'missing %s\n' "$_wsk_f"
+		fi
+	done
+}
+
+xc_webui_snapshot_get() {
+	_wsg_body="$MODDIR/run/.webuistate"
+	_wsg_key="$MODDIR/run/.webuistate.key"
+	[ -s "$_wsg_body" ] && [ -r "$_wsg_key" ] || return 1
+	_wsg_mt="$(stat -c %Y "$_wsg_body" 2>/dev/null)"
+	_wsg_now="$(date +%s 2>/dev/null)"
+	_wsg_old="$(cat "$_wsg_key" 2>/dev/null)"
+	case "$_wsg_mt" in ''|*[!0-9]*) return 1 ;; esac
+	case "$_wsg_now" in ''|*[!0-9]*) return 1 ;; esac
+	_wsg_age=$((_wsg_now - _wsg_mt))
+	[ "$_wsg_age" -ge 0 ] && [ "$_wsg_age" -lt 30 ] || return 1
+	_wsg_sum="$(cksum "$_wsg_body" 2>/dev/null)"
+	[ -n "$_wsg_sum" ] || return 1
+	_wsg_sum="${_wsg_sum% *}"
+	[ "$_wsg_old" = "$(xc_webui_snapshot_key) $_wsg_sum" ] || return 1
+	_wsg_first=""
+	IFS= read -r _wsg_first < "$_wsg_body" 2>/dev/null || true
+	[ "$_wsg_first" = "@XKV	protocol	1" ] || return 1
+	cat "$_wsg_body" 2>/dev/null
+}
+
+xc_webui_state() {
+	if xc_webui_snapshot_get; then return 0; fi
+	xc_webui_conf_load
+	if ! xc_webui_hw_load; then xc_webui_hw_probe; fi
+	_wsr_key="$(xc_webui_snapshot_key)"
+	_wsr_body="$MODDIR/run/.webuistate"
+	_wsr_keyf="$MODDIR/run/.webuistate.key"
+	_wsr_tmp="$_wsr_body.tmp.$$"
+	if xc_webui_state_render > "$_wsr_tmp" 2>/dev/null; then
+		# 渲染期间配置若被写，旧 key 不采用，避免把旧内容标成新配置。
+		if [ "$_wsr_key" = "$(xc_webui_snapshot_key)" ]; then
+			_wsr_sum="$(cksum "$_wsr_tmp" 2>/dev/null)"
+			_wsr_sum="${_wsr_sum% *}"
+			mv -f "$_wsr_tmp" "$_wsr_body" 2>/dev/null &&
+				printf '%s %s\n' "$_wsr_key" "$_wsr_sum" > "$_wsr_keyf" 2>/dev/null
+		fi
+		cat "$_wsr_tmp" 2>/dev/null || cat "$_wsr_body" 2>/dev/null
+		rm -f "$_wsr_tmp" 2>/dev/null
+		return 0
+	else
+		_wsr_rc=$?
+		rm -f "$_wsr_tmp" 2>/dev/null
+		return "$_wsr_rc"
+	fi
+}
+
+xc_webui_state_render() {
+	printf '@XKV\tprotocol\t1\n'
+	xc_webui_kv "version" "$_wh_version"
+	xc_webui_kv "model" "$_wh_model"
+	xc_webui_kv "platform" "$_wh_platform"
+	xc_webui_kv "chip" "$_wh_chip"
+	xc_webui_kv "device" "$_wh_device"
+	xc_webui_kv "android" "$_wh_android"
+	xc_webui_kv "miui" "$_wh_miui"
+	xc_webui_kv "soc" "$_wh_soc"
 	# 相机包信息缓存 10 分钟：dumpsys 在部分机型上要几百毫秒到秒级，每次刷 state 都跑会把页面拖慢。
-	# 页面不显示 HAL 指纹，state 不再计算它。
+	# 缓存只有在三字段完整、包名/版本字符合法且版本不等于包名时才算命中；
+	# 旧版可能留下空字段、包名当版本或「未知」的脏串，必须现场重算而不是再发给页面。
 	_camcache="$MODDIR/run/.camcache"
-	_camv=""
+	_cpk=""
+	_cver=""
+	_cam_fresh=0
 	if [ -f "$_camcache" ]; then
 		_cm="$(stat -c %Y "$_camcache" 2>/dev/null)"
 		_cn="$(date +%s 2>/dev/null)"
-		if { [ -z "$_cm" ] || [ $((_cn - _cm)) -lt 600 ]; } && [ -f "$_camcache" ]; then _camv="$(cat "$_camcache" 2>/dev/null)"; case "$_camv" in *"|未知|"*) _camv="" ;; esac; fi
-	fi
-	if [ -z "$_camv" ]; then
-		_td="${MODDIR:-.}/run/.wstmp.$$"
-		mkdir -p "$_td" 2>/dev/null
-		( xc_cam_pkg_version 2>/dev/null > "$_td/cam" ) </dev/null >/dev/null 2>&1 &
-		wait 2>/dev/null
-		if [ -s "$_td/cam" ]; then
-			_camv="$(cat "$_td/cam" 2>/dev/null)"
-			# 版本名是「未知」的缓存不落盘：下进来再试一次，别让它卡 10 分钟
-			case "$_camv" in *'|未知|'*) : ;; *)
-				[ -n "$_camv" ] && printf '%s' "$_camv" > "$_camcache" 2>/dev/null ;;
-			esac
+		case "$_cm" in ''|*[!0-9]*) _cm="" ;; esac
+		case "$_cn" in ''|*[!0-9]*) _cn="" ;; esac
+		if [ -n "$_cm" ] && [ -n "$_cn" ]; then
+			_cage=$((_cn - _cm))
+			if [ "$_cage" -ge 0 ] && [ "$_cage" -lt 600 ]; then
+				_camv="$(head -n 1 "$_camcache" 2>/dev/null | tr -d '\r')"
+				if xc_cam_tuple_parse "$_camv"; then
+					_cpk="$XC_CAM_PKG"
+					_cver="$XC_CAM_VER"
+					_cam_fresh=1
+				fi
+			fi
 		fi
-		rm -rf "$_td" 2>/dev/null
 	fi
-	_cpk="$(printf '%s' "${_camv%%|*}")"
+	if [ "$_cam_fresh" = "0" ]; then
+		# 同步重算：旧实现 & + wait 在部分 APatch 壳里可能先返回，读到空临时文件。
+		_fresh="$(xc_cam_pkg_version 2>/dev/null | head -n 1 | tr -d '\r')"
+		if xc_cam_tuple_parse "$_fresh"; then
+			_cpk="$XC_CAM_PKG"
+			_cver="$XC_CAM_VER"
+			printf '%s' "$_fresh" > "$_camcache" 2>/dev/null
+		else
+			# 包名有效但版本还拿不到：只显示包名（版本留空由页面写「未知」），不写脏缓存。
+			_cpk="$XC_CAM_PKG"
+		fi
+	fi
 	# 最后兜底：直接 pm list 找 camera 包，避免因为 xc_pkg_exists 探测失败显示成「—」
 	if [ -z "$_cpk" ] && xc_has_cmd pm; then
 		_cpk="$(pm list packages 2>/dev/null | sed -n 's/^package://p' | grep -i camera | grep -vE 'cameramind|cameratools|cameraextensions|gcam|google' | head -n 1)"
 	fi
 	xc_webui_kv "campkg" "$_cpk"
-	# 版本串必须与包名不同：缓存里要是混进了 pkg 名，别把它当版本号打给用户看
-	_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
-	[ -n "$_cpk" ] && [ "$_cver" = "$_cpk" ] && _cver=""
-	# 缓存可能只有包名、或写着「未知」：现场重算一次，别把「未知」直接打给用户
-	case "$_cver" in ""|未知)
-		_fresh="$(xc_cam_pkg_version 2>/dev/null)"
-		if [ -n "$_fresh" ]; then
-			_camv="$_fresh"
-			printf '%s' "$_camv" > "$_camcache" 2>/dev/null
-			_cpk="$(printf '%s' "${_camv%%|*}")"
-			_cver="$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
-			[ -n "$_cpk" ] && [ "$_cver" = "$_cpk" ] && _cver=""
-			case "$_cver" in 未知) _cver="" ;; esac
-		fi
-		;;
-	esac
 	xc_webui_kv "camver" "$_cver"
-	# 页面上不再显示 HAL 指纹（只给内部设备签名用），输出保持空串，页面渲染成横杠
-	xc_webui_kv "hal" ""
-	xc_webui_kv "enabled" "$(xc_conf ENABLE true)"
-	xc_webui_kv "risk" "$(xc_conf RISK_LEVEL safe)"
+	# HAL 指纹恢复真实值（v1.5.5 曾为省冷启动哈希而固定写空串）：结果缓存 10 分钟，
+	# 只接受库名/摘要合法字符的非空串；无匹配库时返回空，页面显示「—」。
+	_halcache="$MODDIR/run/.halcache"
+	_hal=""
+	_hal_fresh=0
+	if [ -f "$_halcache" ]; then
+		_hm="$(stat -c %Y "$_halcache" 2>/dev/null)"
+		_hn="$(date +%s 2>/dev/null)"
+		case "$_hm" in ''|*[!0-9]*) _hm="" ;; esac
+		case "$_hn" in ''|*[!0-9]*) _hn="" ;; esac
+		if [ -n "$_hm" ] && [ -n "$_hn" ]; then
+			_hage=$((_hn - _hm))
+			if [ "$_hage" -ge 0 ] && [ "$_hage" -lt 600 ]; then
+				_hal="$(head -n 1 "$_halcache" 2>/dev/null | tr -d '\r')"
+				case "$_hal" in ''|*[!0-9A-Za-z._:,-]*) _hal="" ;; *) _hal_fresh=1 ;; esac
+			fi
+		fi
+	fi
+	if [ "$_hal_fresh" = "0" ]; then
+		_hal="$(xc_cam_hal_sig 2>/dev/null | head -n 1 | tr -d '\r')"
+		_hal="$(printf '%s' "$_hal" | tr -cd '0-9A-Za-z._:,-' | cut -c1-512)"
+		if [ -n "$_hal" ]; then
+			printf '%s' "$_hal" > "$_halcache" 2>/dev/null
+		fi
+	fi
+	xc_webui_kv "hal" "$_hal"
+	xc_webui_conf_get ENABLE true
+	xc_webui_kv "enabled" "$_wcgv"
+	xc_webui_conf_get RISK_LEVEL safe
+	xc_webui_kv "risk" "$_wcgv"
 	# 当前档位：run/state 里写的是上次 apply 的那个，可能为空（还没应用过）
 	_cur="$(cat "$XC_MODSTATE" 2>/dev/null)"
-	[ -n "$_cur" ] || _cur="$(xc_best_profile 2>/dev/null)"
+	_best="$_wh_best"
+	[ -n "$_cur" ] || _cur="$_best"
 	xc_webui_kv "profile" "$_cur"
-	xc_webui_kv "best" "$(xc_best_profile 2>/dev/null)"
+	xc_webui_kv "best" "$_best"
 	# 选项开关：增强档在前，其余选项在后。总开关不在列表里 —— 页面用「启用 / 停用」按钮。
 	# 第三段是给人看的生效时机：立即生效 = apply 后马上变；重启后生效 = 只在开机流程读。
 	for _pair in \
@@ -2523,26 +2777,46 @@ xc_webui_state() {
 		_d="${_rest%%:*}"
 		_t="${_rest#*:}"
 		[ "$_t" = "$_rest" ] && _t="立即生效"
-		_v="$(xc_conf "$_k" false)"
-		case "$_v" in true|TRUE|1|yes|on) _v="true" ;; *) _v="false" ;; esac
-		printf '@XKV\tswitch\t%s\t%s\t%s\t%s\n' "$_k" "$_v" "$(xc_webui_val "$_d")" "$(xc_webui_val "$_t")"
+		xc_webui_conf_get "$_k" false
+		_v="$_wcgv"
+		# 增强/普通开关只允许两种状态；配置里的非布尔脏值按关闭处理（原行为）。
+		case "$_v" in true) ;; *) _v="false" ;; esac
+		printf '@XKV\tswitch\t%s\t%s\t%s\t%s\n' "$_k" "$_v" "$_d" "$_t"
 	done
 	# 档位清单：只列有自有条目的，空壳世代基底不列（和 profiles 命令一致）
 	for _p in "$MODDIR"/profiles/*/; do
 		[ -d "$_p" ] || continue
 		_n="${_p%/}"; _n="${_n##*/}"
 		case "$_n" in _base-*|platform-*|soc-*|device-*) continue ;; esac
-		grep -vcE '^[[:space:]]*(#|$)' "$_p/overrides.list" 2>/dev/null | grep -q '^0$' && continue
-		_desc="$(head -n 1 "$_p/README" 2>/dev/null)"
+		# profiles/ 在模块安装后只读；每档 3 次 grep/head 改为 shell 内建逐行扫描，
+		# 档位数量越多差距越大。判定与原正则完全一致：忽略前导空白、空行和注释。
+		[ -r "$_p/overrides.list" ] || continue
+		_has=0
+		_desc=""
+		if [ -r "$_p/README" ]; then IFS= read -r _desc < "$_p/README" 2>/dev/null || true; fi
 		_lv="none"
-		grep -qE '^[[:space:]]*(file|thermal-raise|xml-floor-auto)\|' "$_p/overrides.list" 2>/dev/null && _lv="file"
-		grep -qE '^[[:space:]]*(add|copy)\|' "$_p/overrides.list" 2>/dev/null && _lv="lib"
+		while IFS= read -r _pln || [ -n "$_pln" ]; do
+			# ${var%%pattern} 取最长前缀的反面：去掉所有前导空白。
+			_pln="${_pln#"${_pln%%[![:space:]]*}"}"
+			case "$_pln" in ''|'#'*) continue ;; esac
+			_has=1
+			case "$_pln" in
+				file\|*|thermal-raise\|*|xml-floor-auto\|*) _lv="file" ;;
+			esac
+			case "$_pln" in
+				add\|*|copy\|*) _lv="lib" ;;
+			esac
+		done < "$_p/overrides.list"
+		[ "$_has" = "1" ] || continue
 		printf '@XKV\tprofile_item\t%s\t%s\t%s\n' "$_n" "$(xc_webui_val "$_desc")" "$_lv"
 	done
 	# 最近一条日志，页面上留一行「上次干了什么」
-	xc_webui_kv "nm" "$(xc_conf NIGHT_MERGENUMBER 0)"
-	xc_webui_kv "nr" "$(xc_conf NIGHT_NR_LEVEL 0)"
-	xc_webui_kv "ns" "$(xc_conf NIGHT_SCOPE all)"
+	xc_webui_conf_get NIGHT_MERGENUMBER 0
+	xc_webui_kv "nm" "$_wcgv"
+	xc_webui_conf_get NIGHT_NR_LEVEL 0
+	xc_webui_kv "nr" "$_wcgv"
+	xc_webui_conf_get NIGHT_SCOPE all
+	xc_webui_kv "ns" "$_wcgv"
 	xc_webui_kv "last" "$(tail -n 1 "$(xc_logfile)" 2>/dev/null)"
 }
 
@@ -2554,18 +2828,57 @@ xc_webui_bg_apply() {
 	# 只有明确指定档位时才写 MODSTATE；传空串 = 保持当前档位不动（toggle 走这里，
 	# 以前会把档位清空，state 回退到 best，推荐开关跟着乱跳）。
 	if [ -n "$1" ] && [ -n "$XC_MODSTATE" ]; then printf '%s' "$1" > "$XC_MODSTATE" 2>/dev/null; fi
+	_aq_dir="${MODDIR:-.}/run"
+	mkdir -p "$_aq_dir" 2>/dev/null
+	rm -f "$_aq_dir/.webuistate" "$_aq_dir/.webuistate.key" 2>/dev/null
+	_aq_lock="$_aq_dir/.webui-apply.lock"
+	_aq_pending="$_aq_lock.pending"
+	_aq_xc="${XCAM_WEBUI_APPLY_BIN:-${MODDIR:-.}/system/bin/xcamctl}"
+	_aq_own=0
+	if mkdir "$_aq_lock" 2>/dev/null; then
+		_aq_own=1
+	else
+		# worker 被强杀时目录会留下：仅当记录的 PID 已不存在才回收，活 worker 绝不并行。
+		_aq_old="$(cat "$_aq_lock/pid" 2>/dev/null)"
+		case "$_aq_old" in
+			''|*[!0-9]*) ;;
+			*)
+				if ! kill -0 "$_aq_old" 2>/dev/null; then
+					rm -rf "$_aq_lock" 2>/dev/null
+					if mkdir "$_aq_lock" 2>/dev/null; then _aq_own=1; fi
+				fi
+				;;
+		esac
+	fi
+	if [ "$_aq_own" != "1" ]; then
+		# 已有一轮在跑：只留一个待办标记；worker 在每轮结束后重读最新 state/配置。
+		: > "$_aq_pending" 2>/dev/null
+		return 0
+	fi
 	(
-		_xc="${MODDIR:-.}/system/bin/xcamctl"
+		trap 'rm -f "$_aq_lock/pid" 2>/dev/null; rmdir "$_aq_lock" 2>/dev/null' EXIT HUP INT TERM
+		_xc="$_aq_xc"
 		[ -x "$_xc" ] || chmod +x "$_xc" 2>/dev/null
-		[ -f "$_xc" ] || exit 0
-		_p=""
-		[ -f "${MODDIR:-.}/run/state" ] && _p="$(cat "${MODDIR:-.}/run/state" 2>/dev/null)"
-		if [ -n "$_p" ]; then
-			sh "$_xc" apply "$_p" >"${MODDIR:-.}/run/webui-apply.log" 2>&1
-		else
-			sh "$_xc" apply >"${MODDIR:-.}/run/webui-apply.log" 2>&1
-		fi
+		while [ -f "$_xc" ]; do
+			rm -f "$_aq_pending" 2>/dev/null
+			_p=""
+			[ -f "${MODDIR:-.}/run/state" ] && _p="$(cat "${MODDIR:-.}/run/state" 2>/dev/null)"
+			if [ -n "$_p" ]; then
+				sh "$_xc" apply "$_p" >"${MODDIR:-.}/run/webui-apply.log" 2>&1
+			else
+				sh "$_xc" apply >"${MODDIR:-.}/run/webui-apply.log" 2>&1
+			fi
+			rm -f "$_aq_dir/.webuistate" "$_aq_dir/.webuistate.key" 2>/dev/null
+			[ -f "$_aq_pending" ] && continue
+			rm -f "$_aq_lock/pid" 2>/dev/null
+			rmdir "$_aq_lock" 2>/dev/null
+			# 释放锁之后才到的修改：重新抢到锁就自己再跑一轮，被别人抢到则由新 worker 负责。
+			if [ -f "$_aq_pending" ] && mkdir "$_aq_lock" 2>/dev/null; then continue; fi
+			break
+		done
 	) </dev/null >/dev/null 2>&1 &
+	_aq_pid=$!
+	printf '%s' "$_aq_pid" > "$_aq_lock/pid" 2>/dev/null
 	return 0
 }
 
@@ -2574,6 +2887,9 @@ xc_webui_bg_apply() {
 # 目录批处理和 --quality/--out 原样交给 native xcam-lut，避免两套参数语义。
 XCAM_LUT_BIN="${XCAM_LUT_BIN:-}"
 XCAM_LUT_CAMERA_DIR="${XCAM_LUT_CAMERA_DIR:-/sdcard/DCIM/Camera}"
+# 主机测试可缩短确认轮询；正式默认最多等 5 秒，首次查询立即执行。
+XCAM_LUT_SCAN_POLLS="${XCAM_LUT_SCAN_POLLS:-6}"
+XCAM_LUT_SCAN_DELAY="${XCAM_LUT_SCAN_DELAY:-1}"
 
 xc_lut_bin() {
 	if [ -n "$XCAM_LUT_BIN" ]; then
@@ -2618,6 +2934,120 @@ xc_lut_latest_photo() {
 	printf '%s' "$_lbest"
 }
 
+# MediaStore 的主存储别名统一成 FUSE 路径；其它路径不改写。
+xc_lut_media_normalize_path() {
+	case "$1" in
+		/sdcard) printf '%s' "/storage/emulated/0" ;;
+		/sdcard/*) printf '%s/%s' "/storage/emulated/0" "${1#/sdcard/}" ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+# 按规范化后的真实 _data 查 _id。查询失败、没有行或超时都只返回非零，不抛错。
+xc_lut_media_query() {
+	_mq_path="$1"
+	_mq_polls="$XCAM_LUT_SCAN_POLLS"
+	case "$_mq_polls" in ''|*[!0-9]*) _mq_polls=6 ;; esac
+	[ "$_mq_polls" -ge 1 ] 2>/dev/null || _mq_polls=6
+	[ "$_mq_polls" -le 30 ] || _mq_polls=30
+	_mq_delay="$XCAM_LUT_SCAN_DELAY"
+	case "$_mq_delay" in ''|*[!0-9]*) _mq_delay=1 ;; esac
+	[ "$_mq_delay" -le 10 ] 2>/dev/null || _mq_delay=1
+	# content query 的 where 是 SQL 字面量；路径里的单引号需要写成两个。
+	_mq_sql="$(printf '%s' "$_mq_path" | sed "s/'/''/g" 2>/dev/null)"
+	[ -n "$_mq_sql" ] || return 1
+	_mq_i=0
+	while [ "$_mq_i" -lt "$_mq_polls" ]; do
+		_mq_rows="$(command content query --uri content://media/external/images/media \
+			--projection _id --where "_data='$_mq_sql'" 2>/dev/null)"
+		if [ $? -eq 0 ] && printf '%s\n' "$_mq_rows" | grep -Eq '(^|[[:space:]])_id=[0-9]+([[:space:]]|$)'; then
+			return 0
+		fi
+		_mq_i=$((_mq_i + 1))
+		if [ "$_mq_i" -lt "$_mq_polls" ] && [ "$_mq_delay" -gt 0 ]; then
+			sleep "$_mq_delay" 2>/dev/null || return 1
+		fi
+	done
+	return 1
+}
+
+# 单张成片成功落盘后的媒体库登记。只输出 indexed / submitted / failed，
+# 外部命令的 stdout/stderr/退出码都不外泄给 native 调用方。
+xc_lut_media_scan() {
+	_ms_raw="$1"
+	_ms_path="$(xc_lut_media_normalize_path "$_ms_raw")"
+	case "$_ms_path" in
+		/*) ;;
+		*) printf '%s' "failed"; return 1 ;;
+	esac
+	_ms_submitted=0
+	if command content call --uri content://media --method scan_file --arg "$_ms_path" >/dev/null 2>&1; then
+		_ms_submitted=1
+	else
+		# 现代接口不存在、权限不足或调用失败时才走旧广播，不因失败中断成片返回。
+		if command am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+			-d "file://$_ms_path" >/dev/null 2>&1; then
+			_ms_submitted=1
+		fi
+	fi
+	if xc_lut_media_query "$_ms_path"; then
+		printf '%s' "indexed"
+	elif [ "$_ms_submitted" -eq 1 ]; then
+		printf '%s' "submitted"
+	else
+		printf '%s' "failed"
+		return 1
+	fi
+}
+
+# 取命令行选项最后一次出现的值；找不到返回空串，不改变调用方的 $@。
+xc_lut_arg_value() {
+	_la_flag="$1"; shift
+	_la_value=""
+	_la_have=0
+	while [ $# -gt 0 ]; do
+		if [ "$1" = "$_la_flag" ] && [ $# -ge 2 ]; then
+			_la_value="$2"; _la_have=1; shift
+		fi
+		shift
+	done
+	[ "$_la_have" -eq 1 ] && printf '%s' "$_la_value"
+}
+
+# 与 native derive_output_name 对齐，只用于推算未显式 --out 时最终写入哪里。
+xc_lut_default_output() {
+	_ld_style="$1"
+	_ld_in="$2"
+	case "$_ld_in" in
+		/*) _ld_dir="${_ld_in%/*}"; [ -n "$_ld_dir" ] || _ld_dir="/" ;;
+		*/*) _ld_dir="${_ld_in%/*}" ;;
+		*) _ld_dir="." ;;
+	esac
+	_ld_name="${_ld_in##*/}"
+	case "$_ld_name" in
+		*.*) _ld_stem="${_ld_name%.*}"; [ -n "$_ld_stem" ] || _ld_stem="$_ld_name" ;;
+		*) _ld_stem="$_ld_name" ;;
+	esac
+	if [ "$_ld_dir" = "/" ]; then
+		printf '/%s_%s.jpg' "$_ld_stem" "$_ld_style"
+	else
+		printf '%s/%s_%s.jpg' "$_ld_dir" "$_ld_stem" "$_ld_style"
+	fi
+}
+
+# CLI 告警只写 stderr；登记结论不改变 native 的退出码和成片结果。
+xc_lut_cli_media_note() {
+	case "$1" in
+		indexed) printf '媒体库已确认入库：%s\n' "$2" ;;
+		submitted)
+			printf '提示：成片已生成并已通知媒体库，尚未确认入库：%s（相册或聊天软件若暂未显示，请稍后重新打开）\n' "$2" >&2
+			;;
+		*)
+			printf '告警：成片已生成，但媒体库登记失败：%s（可在相册刷新媒体库后重试）\n' "$2" >&2
+			;;
+	esac
+}
+
 xc_cmd_lut() {
 	_lstyle="${1:-}"
 	case "$_lstyle" in
@@ -2656,13 +3086,44 @@ xc_cmd_lut() {
 		_out="$_ldir/${_stem}_${_lstyle}.jpg"
 		if [ "$1" = "latest" ]; then shift; fi
 		"$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" "$@"
+		_lrc=$?
+		if [ "$_lrc" -eq 0 ]; then
+			_lmstatus="$(xc_lut_media_scan "$_out")" || true
+			case "$_lmstatus" in indexed|submitted|failed) ;; *) _lmstatus="failed" ;; esac
+			xc_lut_cli_media_note "$_lmstatus" "$_out"
+		fi
+		return "$_lrc"
 	else
 		# 位置参数是显式输入（文件或目录）；native 的接口是 --in <路径>。
 		# 已经手写 --in/--out/--quality 的高级调用照原样转发，不重复注入 --in。
+		_lin=""
+		_lout=""
 		case "$1" in
-			-*) "$_lbin" --style "$_lstyle" "$@" ;;
-			*) _lin="$1"; shift; "$_lbin" --style "$_lstyle" --in "$_lin" "$@" ;;
+			-*)
+				"$_lbin" --style "$_lstyle" "$@"
+				_lrc=$?
+				if [ "$_lrc" -eq 0 ]; then
+					_lin="$(xc_lut_arg_value --in "$@")"
+					_lout="$(xc_lut_arg_value --out "$@")"
+				fi
+				;;
+			*)
+				_lin="$1"; shift
+				"$_lbin" --style "$_lstyle" --in "$_lin" "$@"
+				_lrc=$?
+				if [ "$_lrc" -eq 0 ]; then
+					_lout="$(xc_lut_arg_value --out "$@")"
+				fi
+				;;
 		esac
+		# 仅成功的单文件处理登记最终输出；目录批处理保持原样，不逐张扫描。
+		if [ "$_lrc" -eq 0 ] && [ -n "$_lin" ] && [ -f "$_lin" ]; then
+			[ -n "$_lout" ] || _lout="$(xc_lut_default_output "$_lstyle" "$_lin")"
+			_lmstatus="$(xc_lut_media_scan "$_lout")" || true
+			case "$_lmstatus" in indexed|submitted|failed) ;; *) _lmstatus="failed" ;; esac
+			xc_lut_cli_media_note "$_lmstatus" "$_lout"
+		fi
+		return "$_lrc"
 	fi
 }
 
@@ -2800,7 +3261,9 @@ xc_cmd_webui() {
 			_log="$("$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" 2>&1)"
 			_lrc=$?
 			if [ "$_lrc" -eq 0 ]; then
-				printf '@XOK\tlut\t%s\n' "$(xc_webui_val "$_out")"
+				_lmstatus="$(xc_lut_media_scan "$_out")" || true
+				case "$_lmstatus" in indexed|submitted|failed) ;; *) _lmstatus="failed" ;; esac
+				printf '@XOK\tlut\t%s\t%s\n' "$(xc_webui_val "$_out")" "$_lmstatus"
 			else
 				_last="$(printf '%s\n' "$_log" | tail -n 1)"
 				[ -n "$_last" ] || _last="xcam-lut 退出码 $_lrc"
