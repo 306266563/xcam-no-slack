@@ -2,15 +2,24 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-22，v1.8.0 出包（xcam-lut 成片 LUT 后处理、M9/M3 真查表另存；主机算法/接口/NDK 依赖与包自检已验，真机未跑）。上一版 v1.7.1 修 apply 解析与徕卡提示。
-> （`system/bin/webui/` 整目录、`xcamweb` 的五个 CGI 接口、`USE_RUST_CORE` 空开关），
-> `ENABLE_AUTO_CHECK` 从空开关改成真生效，`config/xcam.conf` 整份重写；v1.2.1 修掉 `action.sh`
-> 的 `bad number` 与 `status` 的冲突误报，新增 `xcamctl morpho`（看低光帧数）和 `xcamctl diff`
-> （看改了什么）；v1.2.2 把 384 KB 的 `system/bin/xcamd` 移出包，包体 411 KB → 215 KB。
-> 22 道门禁全过。待办仍以真机才能做的量化验证为首。
+> 最近一次收尾：2026-12-23，v1.8.1 已出包并发布。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，真机仍按验收清单复测。
 
 
-## [1.8.0] - 2026-12-22（当前）
+## [1.8.1] - 2026-12-23（当前）
+
+### 成片入库反馈、WebUI 响应优化与捐赠入口
+
+- **成片与界面**：成片 LUT 后处理自动请求系统媒体库登记，区分已确认入库、已通知未确认、登记失败；成片与诊断包各有独立底部进度、互不清除；修复 WebUI 相机版本与 HAL 指纹显示；操作按钮补充已开启功能摘要。
+- **WebUI 性能**：状态读取批量处理配置与档位，增加硬件与整页短时快照；连续开关按组合并后台 apply，只执行最新状态的完整写入；开关按键串行确认，失败回滚并保留后端原始报错。实现与验收见 `PRD-v1.8.1-media-ui.md`。
+- **捐赠入口**：设置页最下方「关于」卡增加「捐赠作者」入口；本地弹层上方为作者赞赏码、下方为开源开发者插画，仅展示随包原图，不发起支付或网络请求。使用帮助仍是原来四步（到④恢复出厂），不放捐赠说明。`webui-donate-check.py` 25 项、`test-webui.sh` 44 项、`test-webui-perf.sh`、`webui-progress-check.py` 61 项与 `webui-switch-check.py` 24 项随本版验收。
+- **门禁与文档**：版本 v1.8.1 / 11801，`run-gates.ps1` 共 29 道门禁。静态脚本检查器改为嵌套引号上下文栈（153 项通过）；LUT 集成断言同步 `@XOK` 四字段回包（30 项通过）；全盘排查把运行时 `run/.webuistate`、`run/.webuistate.key` 加白名单（0 问题）。`check-scripts.ps1` 与 `test-lut.sh` 的修复及白名单仅为验收维护。根 `changelog.md`、`project-docs/CHANGELOG.md`、README 与本 PRD 已同步。发布脚本修正参数块、versionCode 11801 预期、DryRun 与暂存范围。
+- **构建验证**：`build.ps1` exit 0，29 道门禁全过；`verify-zip.ps1` 通过 134、失败 0。包内 `xcam-lut` 为 60288 B AArch64 ELF，SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0` 与源码树一致；共 130 文件。**真机未在本轮重新安装验收**，量化效果与设备侧行为按 PRD 的验收步骤复测。
+- **产物**：`dist/xcam_no_slack-v1.8.1.zip`，1208749 B（1180.4 KB），解压 2372109 B，SHA256 `EABC3E324F0DBA457955E08DB2272AEE4F2AA7DDBAB1C48E0D4044F85254BCBE`。
+- **发布**：源码提交 `96ed4870aedae6212f2cb93f208861c19dbde3a0` 与附注标签 `v1.8.1` 已推送 `master`；GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.1` 已发布并标为 Latest，附件 `xcam_no_slack-v1.8.1.zip` 状态 uploaded。远端元数据 digest 为 `sha256:eabc3e324f0dba457955e08db2272aee4f2aa7ddbab1c48e0d4044f85254bcbe`；重新下载附件为 1208749 B，SHA256 与本地一致。`update.json` 的 zipUrl 指向该 Release 附件。
+
+---
+
+## [1.8.0] - 2026-12-22
 
 ### 新增：成片 LUT 后处理 `xcam-lut`（M9 / M3）
 
