@@ -1,6 +1,6 @@
 # leica-m3：徕卡 M3（传奇一瞬 M3 机身色彩）
-# 继承 leica-theme，另把随包 64³ LUT 放到 HAL 读的位置：HAL 在 legendMode 为 1 或 2 时读
+# 继承 leica-theme，另把随包 64³ LUT 放到 HAL 读的位置：HAL 在两种调色 mode 下读
 # /vendor/etc/camera/leica_m3_64.bin，校验 786432 字节。门控与安装方式同 leica-m9。
-# 证据等级 inferred：路径与长度实读，legendMode 与文件名的对应未抓 log。
+# 证据等级 inferred：路径与长度实读，mode 与文件名的对应未抓 log。
 
 add|/vendor/etc/camera|leica_m3_64.bin

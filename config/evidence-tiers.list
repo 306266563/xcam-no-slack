@@ -40,8 +40,8 @@ video-stable|inferred|EIS 相关键实读过，防抖效果提升没有量化
 mtk-liveview|unverified|联发科取景相关键，只在 xaga 上确认过键存在，取值没验证
 
 # --- 徕卡档（v1.7.0，全 inferred）---
-leica-theme|inferred|三个 theme 属性取自固件 build.prop 实读，相机 App 启动时缓存后决定水印环境与传奇入口；本机未做真机 A/B
-leica-m9|inferred|继承 leica-theme；LUT 文件 786432 B 实读，HAL 只认 legendMode 为 1 或 2，但 mode 与文件的对应未抓 log 确认
+leica-theme|inferred|三个 theme 属性取自固件的 build.prop，相机 App 启动时缓存后决定水印环境与传奇入口；本机未做真机 A/B
+leica-m9|inferred|继承 leica-theme；LUT 文件 786432 B 实读，HAL 只认两种调色 mode，但 mode 与文件的对应未抓 log 确认
 leica-m3|inferred|同 leica-m9，LUT 换成 leica_m3_64.bin；真实调色效果未量化
 
 # --- 世代档 ---

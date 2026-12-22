@@ -12,10 +12,10 @@
 | # | 事实 | 结论 |
 |---|---|---|
 | 1 | 带 LUT 的固件里 `/vendor/etc/camera/` 有 `leica_m9_64.bin`、`leica_m3_64.bin`，各 786432 B | 两份文件是 64×64×64×3 的单字节查表 3D LUT（机身色彩查找表），不是普通图片 |
-| 2 | 相机 HAL 侧有一个成片调色函数，入参是 legendMode 与成片 JPEG，内部按 mode 选对应的 LUT 文件、校验 786432 字节、JPEG 解码、查表、重编码 | LUT 按 mode 生效，改的是成片 JPEG |
-| 3 | 该函数只接受 legendMode 为 1 或 2，其它值直接返回原图；调色失败只打日志，不阻断拍照 | 模块只需保证两种 mode 要的文件都在位 |
-| 4 | legendMode 由相机 App 随会话参数与帧送进 HAL，不是系统属性 | 模块无法用属性直接命令 HAL 上 LUT |
-| 5 | 相机 HAL 侧的属性只有常规调试键，没有任何能强制 legendMode 或徕卡状态的属性 | 同上 |
+| 2 | 相机 HAL 侧有一个成片调色函数，入参是调色 mode 与成片 JPEG，内部按 mode 选对应的 LUT 文件、校验 786432 字节、JPEG 解码、查表、重编码 | LUT 按 mode 生效，改的是成片 JPEG |
+| 3 | 该函数只接受两种调色 mode，其它值直接返回原图；调色失败只打日志，不阻断拍照 | 模块只需保证两种 mode 要的文件都在位 |
+| 4 | 调色 mode 由相机 App 随会话参数与帧送进 HAL，不是系统属性 | 模块无法用属性直接命令 HAL 上 LUT |
+| 5 | 相机 HAL 侧的属性只有常规调试键，没有任何能强制调色 mode 或徕卡状态的属性 | 同上 |
 | 6 | 相机 App 在进程启动时读 `ro.theme_customize`、`ro.boot.product.theme_customize`、`ro.product.mod_device` 与 `camera.debug.theme_customize.disabled` 并缓存 | 决定徕卡主题与水印环境；改完必须重开相机进程 |
 | 7 | 带 LUT 的固件 `build.prop` 里配套写着 `ro.leica.camera=true`、`ro.theme_customize=LCC`、`ro.boot.product.theme_customize=P1_Leica` | 三个属性值可直接照抄 |
 | 8 | 相机 App 的传奇一瞬入口判断比较 `ro.theme_customize == "LCC"`，再看 `camera.debug.theme_customize.disabled` | 入口受 theme 属性门控，具体放行条件待真机验证 |
@@ -23,8 +23,8 @@
 
 ### 1.2 能做到哪一步
 
-- **能**：切「徕卡主题」属性（safe 层）→ 满足传奇一瞬入口的门控条件；给缺 LUT 文件的 ROM 补齐 `/vendor/etc/camera/leica_*_64.bin`（文件层，magic mount）。
-- 不能：替 App 发送 `legendMode`；在 HAL 没有成片 LUT 调色通道的机型上造出该通道。
+- 能：切「徕卡主题」属性（safe 层）→ 满足传奇一瞬入口的门控条件；给缺 LUT 文件的 ROM 补齐 `/vendor/etc/camera/leica_*_64.bin`（文件层，magic mount）。
+- 不能：替 App 发送调色 mode；在 HAL 没有成片 LUT 调色通道的机型上造出该通道。
 - 全机型通用的范围：ROM 自带 legend LUT 调色通道的机型通用（判据：HAL 里能查到该通道与 `leica_m9_64.bin` 的字面量）。不带的机型开开关只切主题，没有色彩效果，status / apply 摘要里写明。
 
 ## 二、成功标准
@@ -46,7 +46,7 @@
   - `prop-set|ro.theme_customize|LCC`
   - `prop-set|ro.boot.product.theme_customize|P1_Leica`
   - 文件层：`add|/vendor/etc/camera|leica_m9_64.bin`（m3 档位对应 m3 那份）
-- 随包资源：`assets/leica/leica_m9_64.bin`、`leica_m3_64.bin`（786432 B ×2 ≈ 1.5 MB）；`add` 的源目录先找 `local/`，没有则找 `assets/leica/`；`build.ps1` / `build.sh` 的 `$Include` 显式带上；**不放进 `local/`**（build.ps1:62 规定 local/ 与 run/ 不入包）。
+- 随包资源：`assets/leica/leica_m9_64.bin`、`leica_m3_64.bin`（786432 B ×2 ≈ 1.5 MB）；`add` 的源目录先找 `local/`，没有则找 `assets/leica/`；`build.ps1` / `build.sh` 的 `$Include` 显式带上；不放进 `local/`（build.ps1:62 规定 local/ 与 run/ 不入包）。
 - `xcam_apply.sh`：`xc_apply_enhancements()` 映射加 `ENABLE_LEICA_M9:leica-m9`、`ENABLE_LEICA_M3:leica-m3`；apply 摘要里探测 HAL 有无 legend LUT 通道。
 - `xcamctl`：`xc_webui_allowed_key`、`xc_webui_needs_apply`、`xc_webui_state` 的 switch 列表加两项。
 - WebUI：确认开关列表是否完全由 state 驱动；是则零改动，否则加模板。
@@ -72,18 +72,18 @@
 
 ## 五、关键取舍
 
-- **为什么「属性 + 文件」两级而不是只做属性**：属性只负责让 App 进 LCC 主题（传奇入口门控）；真正的 M9/M3 色彩靠 HAL 读 LUT 文件，缺文件的 ROM 要靠文件层补。
-- **为什么放 `assets/leica/` 不放 `local/`**：`local/` 与 `run/` 是每机运行时数据不入包（build.ps1:62）。
-- **为什么不用 persist 持久化属性**：跨 ROM 留垃圾，SELinux 上下文未必允许；内存注入 + 开机重打够用。
+- 为什么采用「属性 + 文件」两级而不是只做属性：属性只负责让 App 进 LCC 主题（传奇入口门控）；真正的 M9/M3 色彩靠 HAL 读 LUT 文件，缺文件的 ROM 要靠文件层补。
+- 为什么放 `assets/leica/` 不放 `local/`：`local/` 与 `run/` 是每机运行时数据不入包（build.ps1:62）。
+- 为什么不用 persist 持久化属性：跨 ROM 留垃圾，SELinux 上下文未必允许；内存注入 + 开机重打够用。
 
 ## 六、开发计划
 
 1. 实现已完成，此处为当时的开发顺序。
-2. 定 mode ↔ 文件映射（legendMode 1 是 m9 还是 m3）：真机 logcat 抓 `applied Leica LUT mode %u` 确认。
+2. 定 mode 与文件的映射（哪个值对应 m9）：真机 logcat 抓相机的 LUT mode 记录确认。
 3. 配置 / 档位 / 随包资源 + 打包脚本。
 4. `xcamctl` / WebUI / `xcam_apply.sh` 接线。
 5. 门禁与文档、版本号。
-6. 真机验证（polaris）：开开关 → force-stop 相机 → 拍照 → logcat 看 `applied Leica LUT mode`。
+6. 真机验证（polaris）：开开关 → force-stop 相机 → 拍照 → logcat 看 LUT mode 记录。
 
 ## 七、风险与对策
 
@@ -92,7 +92,7 @@
 | 属性打开了但相机不出现 M9/M3（入口还可能受编译期设备配置与机型白名单约束） | 先真机验证；不生效就把预期降为主体属性，文档写明，或另开 APK 改版 PRD |
 | 写 `ro.*` 主题属性导致系统 UI / 水印异常 | 只写与徕卡主题相关的 3 个；rollback 可还原；applied_props 记原值 |
 | `/vendor/etc/camera` 只读，`add` 写不进 | 改走模块 overlay 路径（`system/vendor/etc/camera`），重启生效；或明确只在 lib 等级可用 |
-| legendMode 与文件名对应搞反 | 真机 logcat 验证 |
+| 调色 mode 与文件名对应搞反 | 真机 logcat 验证 |
 | 包体 +1.5 MB | 可接受，两份 LUT 随包分发 |
 
 ## 八、待定决策
@@ -125,5 +125,5 @@
 ### 9.3 明确不做
 
 - 改版相机 APK：动底层分区才能连上相机，该路线放弃。
-- 替 App 发 `legendMode`、在无成片 LUT 调色通道的 HAL 上造该通道、写 `/vendor/build.prop`、把 M3 接进黑白模式。
+- 替 App 发调色 mode、在无成片 LUT 调色通道的 HAL 上造该通道、写 `/vendor/build.prop`、把 M3 接进黑白模式。
 - 「上传自己的特效」（目标 3）不进入本版：本版先交付 3 个开关与 2 份 LUT 的验证，自定义槽位排入下一版。
