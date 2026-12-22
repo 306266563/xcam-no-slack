@@ -152,6 +152,8 @@ foreach ($f in $files) {
 					Bad "$rel`:$lineno add 需要 3 段(add|TARGET_DIR|FILENAME)，实际 $($parts.Count) 段: $t"
 				} elseif (-not $parts[1].StartsWith('/')) {
 					Bad "$rel`:$lineno add 的 TARGET_DIR 必须是绝对路径: $($parts[1])"
+				} elseif (Test-Path (Join-Path $Root "assets/leica/$($parts[2])")) {
+					Ok "$rel`:$lineno add $($parts[2])（随包资源 assets/leica/，需 ENABLE_LIB=true；只读分区走叠加层）"
 				} else {
 					Warn "$rel`:$lineno add 需要 local/$($parts[2]) 存在且 ENABLE_LIB=true 才生效"
 				}

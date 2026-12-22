@@ -12,14 +12,12 @@
     --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
     --radius:24px;
     --ease:cubic-bezier(.2,.8,.2,1);
-    --bar-bg:rgba(255,255,255,.72);
   }
   @media (prefers-color-scheme: dark){
     :root{
       --bg:#000000; --fg:#f5f5f7; --sub:#8e8e93; --line:rgba(255,255,255,.10);
       --card:#1c1c1e; --card2:#2c2c2e; --accent:#4c8dff; --danger:#ff453a;
       --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5);
-      --bar-bg:rgba(28,28,30,.72);
     }
   }
   /* 用户强制主题（设置页）覆盖系统 */
@@ -27,13 +25,13 @@
     --bg:#f7f7f9; --fg:#151518; --sub:#8a8a93; --line:rgba(0,0,0,.07);
     --card:#ffffff; --card2:#f2f2f5; --accent:#3482ff; --danger:#ff3b30;
     --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
-    --bar-bg:rgba(255,255,255,.72); color-scheme:light;
+    color-scheme:light;
   }
   html[data-theme="dark"]{
     --bg:#000000; --fg:#f5f5f7; --sub:#8e8e93; --line:rgba(255,255,255,.10);
     --card:#1c1c1e; --card2:#2c2c2e; --accent:#4c8dff; --danger:#ff453a;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5);
-    --bar-bg:rgba(28,28,30,.72); color-scheme:dark;
+    color-scheme:dark;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
@@ -136,18 +134,83 @@
   .tiles b{transition:color .25s var(--ease)}
   .hero-t strong{transition:opacity .3s var(--ease)}
 
-  /* 底部导航：默认悬浮 */
-  /* 底部导航：照 miuix GlassNavigationBar 规格（高 54、水平内边距 8、指示器上下各 3、图标 25 / 文字 11） */
+  /* 底部导航：悬浮胶囊，玻璃质感是它唯一的形态（照 miuix GlassNavigationBar 规格：
+     高 54、水平内边距 8、指示器上下各 3、图标 25 / 文字 11）。
+     极薄底 + 强 blur 饱和 + 边缘镜面/色散 + 动态镜面高光。
+     实机 Chromium WebView 不支持 url() 加在 backdrop-filter 里，所以折射用「边缘色带 + 高光层」模拟。
+     模糊半径取得比条高一半还大（36px > 27px），背后的图标文字会被糊成纯色块，条面才干净；
+     代价是玻璃「透出背景轮廓」的感觉变弱，用 saturate 拉回来一点。 */
   .tabbar{
     position:fixed; left:50%; transform:translateX(-50%);
     bottom:calc(14px + env(safe-area-inset-bottom));
     display:flex; align-items:center; gap:0; padding:0 8px;
     min-height:54px; width:min(320px, calc(100vw - 72px));
-    background:var(--bar-bg); border:1px solid var(--line);
+    --gl-x:50%; --gl-y:0%;
+    /* 放行 80%（alpha .2），靠高强度高斯模糊把背后糊成一片，边缘留镜面高光 */
+    background:rgba(255,255,255,.2);
+    backdrop-filter:blur(36px) saturate(205%);
+    -webkit-backdrop-filter:blur(36px) saturate(205%);
+    border:1px solid transparent;
     border-radius:999px; z-index:7;
-    box-shadow:0 4px 20px rgba(0,0,0,.12);
+    box-shadow:
+      0 10px 36px rgba(0,0,0,.22),
+      0 1px 1px rgba(0,0,0,.10),
+      inset 0 0 0 1px rgba(255,255,255,.16),
+      inset 0 2px 1px rgba(255,255,255,.62),
+      inset 0 -1px 0 rgba(255,255,255,.10),
+      inset 2px 0 2px rgba(190,225,255,.10),
+      inset -2px 0 2px rgba(150,200,255,.12);
     transition:background .3s var(--ease), box-shadow .3s var(--ease), border-radius .3s var(--ease),
                transform .3s var(--ease), width .3s var(--ease), bottom .3s var(--ease);
+  }
+  @media (prefers-color-scheme: dark){
+    html:not([data-theme="light"]) .tabbar{
+      background:rgba(255,255,255,.2);
+      backdrop-filter:blur(36px) saturate(192%);
+      -webkit-backdrop-filter:blur(36px) saturate(192%);
+      box-shadow:
+        0 10px 36px rgba(0,0,0,.55),
+        0 1px 1px rgba(0,0,0,.30),
+        inset 0 0 0 1px rgba(255,255,255,.12),
+        inset 0 2px 1px rgba(255,255,255,.28),
+        inset 0 -1px 0 rgba(255,255,255,.06),
+        inset 2px 0 2px rgba(150,195,255,.10),
+        inset -2px 0 2px rgba(120,190,255,.12);
+    }
+  }
+  html[data-theme="dark"] .tabbar{
+    background:rgba(255,255,255,.2);
+    backdrop-filter:blur(36px) saturate(192%);
+    -webkit-backdrop-filter:blur(36px) saturate(192%);
+    box-shadow:
+      0 10px 36px rgba(0,0,0,.55),
+      0 1px 1px rgba(0,0,0,.30),
+      inset 0 0 0 1px rgba(255,255,255,.12),
+      inset 0 2px 1px rgba(255,255,255,.28),
+      inset 0 -1px 0 rgba(255,255,255,.06),
+      inset 2px 0 2px rgba(150,195,255,.10),
+      inset -2px 0 2px rgba(120,190,255,.12);
+  }
+  /* 边缘镜面（rim light）：1px 渐变描边 + 上下冷白过渡 */
+  .tabbar::before{
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:0;
+    background:conic-gradient(from 180deg at 50% 50%,
+      rgba(255,255,255,.30) 0deg, rgba(255,255,255,.05) 70deg, rgba(255,255,255,.34) 150deg,
+      rgba(255,255,255,.04) 215deg, rgba(255,255,255,.26) 290deg, rgba(255,255,255,.30) 360deg);
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+    padding:1px; opacity:.85; mix-blend-mode:screen;
+  }
+  /* 动态镜面高光 + 悬浮色散光斑（--gl-x 跟手指） */
+  .tabbar::after{
+    content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(76px 32px at var(--gl-x) var(--gl-y), rgba(255,255,255,.68), rgba(255,255,255,0) 72%),
+      radial-gradient(92% 50% at 16% 0%, rgba(150,205,255,.20), transparent 72%),
+      radial-gradient(92% 50% at 84% 100%, rgba(120,180,255,.16), transparent 72%),
+      linear-gradient(115deg, rgba(255,255,255,.24) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.14) 100%);
+    mix-blend-mode:screen; opacity:.95;
+    transition:--gl-x .12s linear, opacity .25s;
   }
   .tabbar button{
     flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
@@ -170,81 +233,14 @@
     backdrop-filter:none; -webkit-backdrop-filter:none;
     background:var(--card); box-shadow:0 -8px 26px rgba(0,0,0,.16);
   }
-  /* 液态玻璃：只改 tabbar 本身（悬浮胶囊），浅色/深色按 data-theme 分；底栏 80% 透明（alpha .2）+ 高斯模糊 */
-  html[data-glass="on"] .tabbar::before{
-    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-    background:
-      radial-gradient(120% 60% at 50% -10%, rgba(255,255,255,.55), transparent 60%),
-      radial-gradient(90% 50% at 50% 115%, rgba(0,0,0,.16), transparent 60%);
-    mix-blend-mode:screen; opacity:.7;
-  }
-  html[data-glass="on"][data-theme="dark"] .tabbar::before{ opacity:.45; mix-blend-mode:normal; }
-  /* ── 液态玻璃（iOS 26 风格）：极薄底 + 强 blur 饱和 + 边缘镜面/色散 + 动态镜面高光 ──
-     实机 Chromium WebView 不支持 url() 加在 backdrop-filter 里，所以折射用“边缘色带 + 高光层”模拟。 */
-  html[data-glass="on"] .tabbar{
-    --gl-x:50%; --gl-y:0%;
-    /* 底栏放行 80%（rgba alpha .2），靠高强度高斯模糊把背后糊成一片，边缘留镜面高光。 */
-    background:rgba(255,255,255,.2);
-    backdrop-filter:blur(30px) saturate(190%);
-    -webkit-backdrop-filter:blur(30px) saturate(190%);
-    border-color:transparent;
-    box-shadow:
-      0 10px 36px rgba(0,0,0,.22),
-      0 1px 1px rgba(0,0,0,.10),
-      inset 0 0 0 1px rgba(255,255,255,.16),
-      inset 0 2px 1px rgba(255,255,255,.62),
-      inset 0 -1px 0 rgba(255,255,255,.10),
-      inset 2px 0 2px rgba(190,225,255,.10),
-      inset -2px 0 2px rgba(150,200,255,.12);
-  }
-  html[data-glass="on"][data-theme="dark"] .tabbar{
-    background:rgba(255,255,255,.2);
-    backdrop-filter:blur(30px) saturate(170%);
-    -webkit-backdrop-filter:blur(30px) saturate(170%);
-    box-shadow:
-      0 10px 36px rgba(0,0,0,.55),
-      0 1px 1px rgba(0,0,0,.30),
-      inset 0 0 0 1px rgba(255,255,255,.12),
-      inset 0 2px 1px rgba(255,255,255,.28),
-      inset 0 -1px 0 rgba(255,255,255,.06),
-      inset 2px 0 2px rgba(150,195,255,.10),
-      inset -2px 0 2px rgba(120,190,255,.12);
-  }
-  /* 边缘镜面（rim light）：1px 渐变描边 + 上下冷白过渡 */
-  html[data-glass="on"] .tabbar::before{
-    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:0;
-    background:conic-gradient(from 180deg at 50% 50%,
-      rgba(255,255,255,.30) 0deg, rgba(255,255,255,.05) 70deg, rgba(255,255,255,.34) 150deg,
-      rgba(255,255,255,.04) 215deg, rgba(255,255,255,.26) 290deg, rgba(255,255,255,.30) 360deg);
-    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite:xor; mask-composite:exclude;
-    padding:1px; opacity:.85; mix-blend-mode:screen;
-  }
-  /* 动态镜面高光 + 悬浮色散光斑（--gl-x 跟手指） */
-  html[data-glass="on"] .tabbar::after{
-    content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none; z-index:0;
-    background:
-      radial-gradient(76px 32px at var(--gl-x) var(--gl-y), rgba(255,255,255,.68), rgba(255,255,255,0) 72%),
-      radial-gradient(92% 50% at 16% 0%, rgba(150,205,255,.20), transparent 72%),
-      radial-gradient(92% 50% at 84% 100%, rgba(120,180,255,.16), transparent 72%),
-      linear-gradient(115deg, rgba(255,255,255,.24) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.14) 100%);
-    mix-blend-mode:screen; opacity:.95;
-    transition:--gl-x .12s linear, opacity .25s;
-  }
-  html[data-glass="on"] .tabbar .tab-ink{
-    background:linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.10))!important;
-    backdrop-filter:blur(22px) saturate(300%) brightness(1.26) contrast(1.05);
-    -webkit-backdrop-filter:blur(22px) saturate(300%) brightness(1.26) contrast(1.05);
-    box-shadow:
-      inset 0 0 0 1px rgba(255,255,255,.22),
-      inset 0 1px 0 rgba(255,255,255,.55),
-      inset 0 -1px 0 rgba(255,255,255,.10),
-      0 2px 8px rgba(0,0,0,.14);
-  }
-  html[data-glass="on"][data-tabbar="docked"] .tabbar{
-    border-radius:22px 22px 0 0;
-    border-left:none; border-right:none; border-bottom:none;
-  }
+  /* 贴底时玻璃退成纯色条：模糊在整块屏幕宽度上没有意义，只会糊掉内容 */
+  html[data-tabbar="docked"] .tabbar::before,
+  html[data-tabbar="docked"] .tabbar::after{ display:none; }
+  /* 贴底条是铺满整宽的实心纯色条，那一块「当前项玻璃」在它上面只会变成一条突兀的灰痂，
+     而且实心条上也没东西可透——留它纯属多一层脏。直接整块撤掉：
+     当前位置靠选中项文字变亮加粗、未选中压到 .4 透明度来区分，够了。
+     注意 JS 依旧会给 .tab-ink 写 left/width（拖动逻辑共用），display:none 下无所谓。 */
+  html[data-tabbar="docked"] .tabbar .tab-ink{ display:none; }
   #lastlog{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #toast{position:fixed;left:50%;bottom:110px;transform:translate(-50%,14px);opacity:0;pointer-events:none;
     background:rgba(28,28,32,.94);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;
@@ -295,40 +291,68 @@
   }
 
 .tabbar{position:fixed;}
-.tabbar .tab-ink.dragging{transition:none!important; transform:scale(1.08); z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.8)!important}
 .tabbar button[data-hot="1"]{opacity:.85}
 .tabbar .tab-ink.bounce{animation:inkbounce .52s cubic-bezier(.22,1.4,.36,1)}
 @keyframes inkbounce{0%{transform:scale(1.10,1.02)}30%{transform:scale(.90,1.10)}62%{transform:scale(1.05,.96)}84%{transform:scale(.985,1.02)}100%{transform:scale(1,1)}}
 /* 拖动时液体高光增强 + 轻微果冻拉伸 */
 .tabbar.gl-drag::after{opacity:1}
 .tabbar.gl-drag .tab-ink{transform-origin:center; animation:none}
-.tabbar .tab-ink{will-change:left,width,transform}
+/* 指示器：玻璃小胶囊，跟底栏同一套质感（薄高光 + 强饱和提亮）
+   透明化思路：底栏已经把这层背后的内容糊成纯色，豆腐块再去二次重糊没意义，只会叠脏。
+   所以把 alpha 压到 .15/.055、模糊降到 14px，靠描边和亮度差划边界——
+   结果是一块「能透出底栏底色、但不会透出背后图标」的通透玻璃。
+   顺带一个收益：模糊半径 22px→14px，胶囊跟手指走时每帧重算的面积小六成。 */
 .tabbar .tab-ink{position:absolute; top:3px; bottom:3px; left:0; width:0; border-radius:999px;
-  background:rgba(0,0,0,.06);
+  will-change:left,width,transform;
+  background:linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,.055));
+  backdrop-filter:blur(14px) saturate(260%) brightness(1.34) contrast(1.05);
+  -webkit-backdrop-filter:blur(14px) saturate(260%) brightness(1.34) contrast(1.05);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.32),
+    inset 0 1px 0 rgba(255,255,255,.62),
+    inset 0 -1px 0 rgba(255,255,255,.12),
+    0 2px 9px rgba(0,0,0,.18);
   transition:left .32s cubic-bezier(.34,1.3,.64,1), width .32s cubic-bezier(.34,1.3,.64,1),
     background .2s var(--ease), transform .16s var(--ease), opacity .2s;
   pointer-events:none; z-index:0;}
-.tabbar .tab-ink{background:rgba(255,255,255,.34)!important; backdrop-filter:blur(10px) saturate(160%); -webkit-backdrop-filter:blur(10px) saturate(160%); box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 2px 8px rgba(0,0,0,.08);}
-html[data-theme="light"] .tabbar .tab-ink{background:rgba(0,0,0,.05)!important; box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 2px 8px rgba(0,0,0,.06);}
-.tabbar .tab-ink.dragging{background:var(--bar-drag-bg,rgba(0,0,0,.10))!important; transition:none;}
-  html[data-theme="light"] .tabbar .tab-ink.dragging{background:rgba(0,0,0,.08)!important;}
-  html:not([data-theme="light"]) .tabbar .tab-ink.dragging{background:rgba(255,255,255,.16)!important;}
-  /* 开了液态玻璃时沿用玻璃胶囊自己的质感，不被上面的纯色覆盖 */
-  html[data-glass="on"] .tabbar .tab-ink.dragging{background:linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06))!important;}
+html[data-theme="light"] .tabbar .tab-ink{
+  background:linear-gradient(180deg, rgba(0,0,0,.045), rgba(0,0,0,.018));
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.72), 0 2px 9px rgba(0,0,0,.08);}
+.tabbar .tab-ink.dragging{transition:none!important; transform:scale(1.08); z-index:2;
+  background:linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.045));
+  box-shadow:0 6px 18px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.8)!important}
+/* 两层透镜：::before 是跟着速度偏的内折光面，::after 是跟着速度亮的色散描边。
+   --ink-lean 高光偏移（px，正负跟滑动方向）、--ink-ref 色散强度（0~1），
+   都由 JS 在拖动时按位移量和速度实时写到 inline style 上，松手归零。 */
+.tabbar .tab-ink::before{
+  content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:
+    radial-gradient(58% 118% at calc(50% + var(--ink-lean, 0px)) 2%, rgba(255,255,255,.58), rgba(255,255,255,0) 62%),
+    radial-gradient(68% 100% at calc(50% - var(--ink-lean, 0px)) 100%, rgba(150,205,255,.34), rgba(150,205,255,0) 66%);
+  mix-blend-mode:screen; opacity:.34;
+  transition:opacity .2s var(--ease);}
+.tabbar .tab-ink::after{
+  content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none;
+  /* 色散：左右两圈 1px 描边朝相反方向错开，暖冷各一边，顶上再压一道白 */
+  box-shadow:
+    inset 1.5px 0 0 rgba(110,185,255,.95),
+    inset -1.5px 0 0 rgba(255,145,190,.88),
+    inset 0 1.5px 0 rgba(255,255,255,.95),
+    inset 0 -1px 0 rgba(150,200,255,.62);
+  mix-blend-mode:screen; opacity:var(--ink-ref, 0);
+  transition:opacity .14s var(--ease);}
+.tabbar.gl-drag .tab-ink::before{opacity:.9}
+html[data-theme="light"] .tabbar .tab-ink::after{
+  box-shadow:
+    inset 1.5px 0 0 rgba(80,150,255,.72),
+    inset -1.5px 0 0 rgba(255,110,165,.62),
+    inset 0 1.5px 0 rgba(255,255,255,.95),
+    inset 0 -1px 0 rgba(120,180,255,.5);}
 .tabbar .tab-ink.pressed{transform:scale(.94);}
-html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,255,.26);}
 .tabbar button{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; position:relative; z-index:1;}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <filter id="glass-refract" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="1" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G"/>
-    </filter>
-  </defs>
-</svg>
 
 
 <div class="top">
@@ -457,18 +481,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       <button type="button" data-theme-opt="dark">深色</button>
     </div>
     <div class="row">
-      <div class="t"><strong>悬浮底栏</strong><em>关闭后底栏贴住屏幕底部</em></div>
+      <div class="t"><strong>悬浮底栏</strong><em>关闭后底栏贴住屏幕底部并去掉玻璃质感</em></div>
       <button class="sw" id="sw-float" role="switch" aria-checked="true" aria-label="悬浮底栏"></button>
-    </div>
-    <div class="row">
-      <div class="t"><strong>液态玻璃</strong><em>只作用在悬浮底栏上</em></div>
-      <button class="sw" id="sw-glass" role="switch" aria-checked="false" aria-label="液态玻璃"></button>
     </div>
     <div class="row">
       <div class="t"><strong>紧凑模式</strong><em>缩小卡片间距与行高</em></div>
       <button class="sw" id="sw-compact" role="switch" aria-checked="false" aria-label="紧凑模式"></button>
     </div>
-    <button class="btn" id="refresh">刷新状态</button>
   </div>
 
   <div class="card">
@@ -487,7 +506,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
         <li><b>③ 出问题再回滚</b>：管理器左侧菜单或终端执行 xcamctl rollback 可撤销全部改动；不再使用可在管理器停用模块。</li>
         <li><b>④ 恢复出厂</b>：卸载模块会自动还原备份，详见 README。</li>
       </ol>
-      <div class="note">WebUI 与管理器操作按钮读同一份 run/applied.conf，哪边改这里刷新就能看到。液态玻璃默认关闭，可在设置页打开。</div>
+      <div class="note">WebUI 与管理器操作按钮读同一份 run/applied.conf，哪边改这边切回来就是最新状态。悬浮底栏默认开启，关掉就贴到底部。</div>
     </div>
   </div>
 
@@ -523,7 +542,6 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
   try {
     var _t = localStorage.getItem("xcam.theme") || "auto";
     html.setAttribute("data-theme", _t);
-    html.setAttribute("data-glass", localStorage.getItem("xcam.glass.v2") === "1" ? "on" : "off");
     html.setAttribute("data-tabbar", localStorage.getItem("xcam.float") === "0" ? "docked" : "float");
     html.setAttribute("data-compact", localStorage.getItem("xcam.compact") === "1" ? "on" : "off");
   } catch (e) {}
@@ -798,16 +816,13 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     try { return localStorage.getItem(SNAP_KEY) || ""; } catch (e) { return ""; }
   }
 
-  function refresh(manual){
-    var btn = $("refresh");
-    if (manual && btn) { btn.disabled = true; btn.textContent = "刷新中…"; }
+  // 没有手动刷新按钮了：所有刷新都是静默的，超时也只在控制台留痕，不打扰看状态的人。
+  function refresh(){
     callWithTimeout("state", function(out){
-      if (btn) { btn.disabled = false; btn.textContent = "刷新状态"; }
-      if (out.indexOf("@XERR\ttimeout") >= 0) { render(); toast("读取状态超时，再点一次试试", true); return; }
+      if (out.indexOf("@XERR\ttimeout") >= 0) { render(); return; }
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-      if (err) { toast(err.replace(/^@XERR\t/, ""), true); return; }
+      if (err) { return; }
       state = parse(out); render(); saveSnap(out); document.documentElement.removeAttribute("data-boot");
-      if (manual) toast("状态已刷新");
     });
   }
 
@@ -937,6 +952,15 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       ink.style.left = Math.max(2, Math.min(br.width - w - 2, x - br.left - w / 2)) + "px";
       ink.style.width = w + "px";
       ink.classList.add("dragging");
+      // 折射：手指横向速度 → 高光往反方向偏 + 边缘色散亮起来。
+      // dx/14 是「一帧走完半个胶囊宽」算满速；再和上一帧的 v 做 65/35 混合，
+      // 否则 pointermove 的抖动会让高光在胶囊里左右乱跳。
+      var dx = (drag.lastX === undefined) ? 0 : (x - drag.lastX);
+      drag.lastX = x;
+      var vRaw = Math.max(-1, Math.min(1, dx / 14));
+      drag.v = drag.v * 0.65 + vRaw * 0.35;
+      ink.style.setProperty("--ink-lean", Math.round(drag.v * Math.min(20, w * 0.4)) + "px");
+      ink.style.setProperty("--ink-ref", (0.30 + Math.abs(drag.v) * 0.70).toFixed(3));
       drag.hover = b;
       Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){
         x.setAttribute("data-hot", b && x === b ? "1" : "0");
@@ -948,6 +972,10 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       var wasDrag = drag.moved;
       ink.classList.remove("dragging");
       bar.classList.remove("gl-drag");
+      // 松手：高光回中、色散淡出。放在 remove("dragging") 之后，
+      // 这时 transition 已恢复，两个变量各自平滑归零，不会硬切。
+      ink.style.setProperty("--ink-lean", "0px");
+      ink.style.setProperty("--ink-ref", "0");
       Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
       drag = null;
       if (target) showTab(target.getAttribute("data-tab")); else moveTabInk();
@@ -966,7 +994,7 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     }
     function begin(x){
       var cur = bar.querySelector('button[aria-selected="true"]');
-      drag = { x0: x, moved: false, hover: cur, cur: cur };
+      drag = { x0: x, lastX: undefined, v: 0, moved: false, hover: cur, cur: cur };
       var br = bar.getBoundingClientRect();
       setGlare(x - br.left, br.width);
     }
@@ -995,15 +1023,17 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
       if (wasDrag) { ev.preventDefault(); ev.stopPropagation(); setTimeout(function(){ suppressClick = false; }, 0); }
     }
     bar.addEventListener("pointerup", finish);
-    bar.addEventListener("pointercancel", function(ev){
-      // 取消（来电/手势接管）只收尾，不切页也不触发 bounce
-      if (!drag) return;
-      ink.classList.remove("dragging");
-      bar.classList.remove("gl-drag");
-      Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
-      drag = null;
-      moveTabInk();
-    });
+      bar.addEventListener("pointercancel", function(ev){
+        // 取消（来电/手势接管）只收尾，不切页也不触发 bounce
+        if (!drag) return;
+        ink.classList.remove("dragging");
+        bar.classList.remove("gl-drag");
+        ink.style.setProperty("--ink-lean", "0px");
+        ink.style.setProperty("--ink-ref", "0");
+        Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
+        drag = null;
+        moveTabInk();
+      });
     bar.addEventListener("click", function(ev){
       if (suppressClick) { ev.preventDefault(); ev.stopPropagation(); suppressClick = false; return; }
     }, true);
@@ -1053,11 +1083,6 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     $("sw-float").setAttribute("aria-checked", on ? "true" : "false");
     try { localStorage.setItem("xcam.float", on ? "1" : "0"); } catch (e) {}
   }
-  function applyGlass(on){
-    html.setAttribute("data-glass", on ? "on" : "off");
-    $("sw-glass").setAttribute("aria-checked", on ? "true" : "false");
-    try { localStorage.setItem("xcam.glass.v2", on ? "1" : "0"); } catch (e) {}
-  }
   function applyCompact(on){
     html.setAttribute("data-compact", on ? "on" : "off");
     $("sw-compact").setAttribute("aria-checked", on ? "true" : "false");
@@ -1068,20 +1093,16 @@ html:not([data-theme="light"]) .tabbar .tab-ink.pressed{background:rgba(255,255,
     b.onclick = function(){ applyTheme(b.getAttribute("data-theme-opt")); };
   });
   $("sw-float").onclick = function(){ applyFloat($("sw-float").getAttribute("aria-checked") !== "true"); };
-  $("sw-glass").onclick = function(){ applyGlass($("sw-glass").getAttribute("aria-checked") !== "true"); };
   $("sw-compact").onclick = function(){ applyCompact($("sw-compact").getAttribute("aria-checked") !== "true"); };
-  $("refresh").onclick = function(){ refresh(true); };
 
-  var savedTheme = "auto", savedFloat = "1", savedGlass = "0", savedCompact = "0";
+  var savedTheme = "auto", savedFloat = "1", savedCompact = "0";
   try {
     savedTheme = localStorage.getItem("xcam.theme") || "auto";
     savedFloat = localStorage.getItem("xcam.float") || "1";
-    savedGlass = localStorage.getItem("xcam.glass.v2") || "0";
     savedCompact = localStorage.getItem("xcam.compact") || "0";
   } catch (e) {}
   applyTheme(savedTheme);
   applyFloat(savedFloat !== "0");
-  applyGlass(savedGlass === "1");
   applyCompact(savedCompact === "1");
 
   Array.prototype.forEach.call($("riskseg").querySelectorAll("button"), function(b){

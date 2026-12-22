@@ -24,7 +24,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 head1 "1. Shell 语法检查"
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+for f in customize.sh post-fs-data.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
 	p="$SRC/$f"
 	if [ ! -f "$p" ]; then bad "$f 不存在"; continue; fi
 	if sh -n "$p" 2>"$TMP/syntax.err"; then
@@ -36,7 +36,7 @@ done
 
 # ---------------------------------------------------------------------------
 head1 "2. 模块结构完整性"
-for need in module.prop customize.sh service.sh config/xcam.conf system/bin/xcamctl; do
+for need in module.prop customize.sh post-fs-data.sh service.sh config/xcam.conf system/bin/xcamctl; do
 	[ -f "$SRC/$need" ] && ok "$need" || bad "缺少 $need"
 done
 # module.prop 必需字段

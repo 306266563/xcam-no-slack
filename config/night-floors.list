@@ -16,6 +16,10 @@
 #    匹配方式 code = 精确机型代号（ro.product.device），soc = 世代档（xc_soc_series）
 #    下限写 - 表示该项不动
 #    匹配优先级: 机型 -> 世代 -> 不动，没有全局兜底
+#
+#  上限: morpho 库的 merge 入口用 cmp r3, #9 卡帧数，超过 9 库自己就拒、XML 写了也不生效。
+#  所以本表不会有大于 9 的下限，手动输入超过 9 会被 night-tune apply 拦下（反汇编推断）。
+#  降噪侧库不设上界，但厂商固件里主摄 y_nr_level 最高只到过 5，超过只告警不拒绝。
 
 # ---------- 实测 ----------
 code|polaris|2|3|实测MIX 2S。固件实读：主摄与前摄全部 ISO 档都是 mergenumber=1、y_nr_level=1（没有任何摄像头在做多帧）。厂商在 adrc_high_1.xml 里给主摄 y_nr 到过 5，所以 3 在其取值范围内

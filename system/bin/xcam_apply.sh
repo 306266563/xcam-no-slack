@@ -102,6 +102,16 @@ xc_apply_profile() {
 		_rest="${_line#*|}"
 		# kind 再做一次归一，防御"竖线前后多了空格"这类手滑
 		_kind="$(printf '%s' "$_kind" | tr -d '[:space:]')"
+		# 早期阶段只跑属性类。XC_PROP_ONLY=1 由 post-fs-data.sh 设置：
+		# 那时 /vendor /odm 的叠加挂载还没完成、thermal 服务没起、dumpsys 也没有，
+		# 改文件与抬阈值只会落空甚至写坏；属性三条是纯内存 resetprop，
+		# 而且正是唯一必须在相机 HAL 读属性之前完成的动作。
+		if [ "${XC_PROP_ONLY:-0}" = "1" ]; then
+			case "$_kind" in
+				prop|prop-set|prop-if-exists) : ;;
+				*) continue ;;
+			esac
+		fi
 		case "$_kind" in
 			prop)
 				_key="${_rest%%|*}"; _val="${_rest#*|}"
@@ -309,8 +319,17 @@ xc_apply_profile() {
 					continue
 				}
 				_src="$(xc_local_dir)/$_fname"
+				# 源先找 local/，再回退随包资源 assets/leica/（local/ 不进包）
+				[ -f "$_src" ] || _src="${MODDIR:-.}/assets/leica/$_fname"
 				if [ -f "$_src" ] && [ -d "$_tdir" ]; then
-					xc_write_atomic "$_src" "$_tdir/$_fname" && { xc_info "install $_fname -> $_tdir"; _n=$((_n + 1)); }
+					if xc_can_write "$_tdir" 2>/dev/null; then
+						xc_write_atomic "$_src" "$_tdir/$_fname" && { xc_info "install $_fname -> $_tdir"; _n=$((_n + 1)); }
+					else
+						# 只读分区（/vendor 多为 EROFS）不硬写，改写进模块叠加层，magic mount 开机盖上。
+						_ov="${MODDIR:-.}/system${_tdir}/$_fname"
+						mkdir -p "$(dirname "$_ov")" 2>/dev/null
+						xc_write_atomic "$_src" "$_ov" && { xc_info "install (叠加层，重启生效) $_fname -> $_tdir"; _n=$((_n + 1)); }
+					fi
 				else
 					xc_warn "add 跳过（缺文件或目录）: $_src -> $_tdir"
 				fi
@@ -340,8 +359,13 @@ xc_apply_profile() {
 
 	# 摘要只由最外层调用打印；继承链每层各打一遍会重复。
 	if [ "$_XC_DEPTH" = "1" ]; then
-		printf '%s' "$_prof" > "$XC_MODSTATE"
-		xc_conf_set ACTIVE_PROFILE "$_prof"
+		# 早期阶段（XC_PROP_ONLY=1）不落档位：那时只注了属性，文件/thermal/叠加层一条都没做，
+		# 这时候写 state 等于提前宣布「档位已应用」。未选过档位的机器会被写成 safe-defaults，
+		# 之后 WebUI 就再也分不清「用户真的选过」和「开机兜底过」了。留给 service.sh 写。
+		if [ "${XC_PROP_ONLY:-0}" != "1" ]; then
+			printf '%s' "$_prof" > "$XC_MODSTATE"
+			xc_conf_set ACTIVE_PROFILE "$_prof"
+		fi
 		xc_info "profile $_prof 应用完成，生效条目 $_n，跳过 $_skipped 条（本机无此键/文件/字段有误，详见上面各条警告）"
 		# 计数只算本档，不包含继承条目，所以在带继承的档位上要说明。
 		printf '\n'
@@ -371,7 +395,11 @@ xc_apply_profile() {
 		printf '  详细过程：xcamctl log\n'
 
 		# 熔断接线：应用完一轮后检查相机 HAL 状态。只在最外层查，继承链每层都探既慢又重复累加。
-		if command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
+		# 早期阶段（XC_PROP_ONLY=1）不查：那时相机服务还没起，xc_camera_health 只会得到
+		# "Number of camera devices: 0"，白等一轮 dumpsys 还会误记一次失败。
+		if [ "${XC_PROP_ONLY:-0}" = "1" ]; then
+			:
+		elif command -v xc_camera_health >/dev/null 2>&1 && ! xc_camera_health 2>/dev/null; then
 			command -v xc_fuse_trip >/dev/null 2>&1 && xc_fuse_trip
 		else
 			# HAL 正常：清零计数，避免偶发失败攒成误熔断。
@@ -420,8 +448,30 @@ xc_rollback() {
 # 在基础档之后叠加 —— 顺序有意义，增强档可能覆盖基础档的值。
 # 做成开关而不是让用户记档位名：没人该为了开一个功能去记 perf-thermal 这种内部名字。
 # 每个档位按 prop-if-exists / 目录探测方式写，本机没对应键或文件时自动跳过并计入跳过数，不假成功。
+# 徕卡 LUT 叠加层与开关同步：该装的由 add 指令装，不该留的在这里删。
+# 判定与 add 一致：开关开 && RISK_LEVEL≠safe && ENABLE_LIB=true。不删的话，
+# 关掉开关重启后 magic mount 仍会盖上 /vendor。
+xc_leica_overlay_sync() {
+	for _slot in m9 m3; do
+		_key="ENABLE_LEICA_$(printf '%s' "$_slot" | tr 'a-z' 'A-Z')"
+		_keep=0
+		if [ "$(xc_conf "$_key" false)" = "true" ] \
+			&& [ "$(xc_conf RISK_LEVEL safe)" != "safe" ] \
+			&& [ "$(xc_conf ENABLE_LIB false)" = "true" ]; then
+			_keep=1
+		fi
+		[ "$_keep" = "1" ] && continue
+		_ovf="${MODDIR:-.}/system/vendor/etc/camera/leica_${_slot}_64.bin"
+		if [ -f "$_ovf" ]; then
+			rm -f "$_ovf" 2>/dev/null && xc_info "移除徕卡叠加层: leica_${_slot}_64.bin（开关已关或未到 lib 等级）"
+		fi
+	done
+	return 0
+}
+
 xc_apply_enhancements() {
 	_any=0
+	xc_leica_overlay_sync
 	# 清空本轮 thermal 记账。紧接着的几个档位里 perf-thermal 和 video-stable
 	# 都抬同一个 set_point，靠这份账保证"只按最大的那档生效"，不叠加。
 	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
@@ -432,7 +482,10 @@ xc_apply_enhancements() {
 		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
 		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
 		"ENABLE_FAST_CAMERA:fast-camera" \
-		"ENABLE_PERF_CAMERA:perf-camera"
+		"ENABLE_PERF_CAMERA:perf-camera" \
+		"ENABLE_LEICA_THEME:leica-theme" \
+		"ENABLE_LEICA_M9:leica-m9" \
+		"ENABLE_LEICA_M3:leica-m3"
 	do
 		_key="${_pair%%:*}"
 		_prof="${_pair#*:}"

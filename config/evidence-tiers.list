@@ -39,6 +39,11 @@ perf-thermal|inferred|温度上限实读过，但不同机身散热差异极大�
 video-stable|inferred|EIS 相关键实读过，防抖效果提升没有量化
 mtk-liveview|unverified|联发科取景相关键，只在 xaga 上确认过键存在，取值没验证
 
+# --- 徕卡档（v1.7.0，全 inferred）---
+leica-theme|inferred|三个 theme 属性取自固件 build.prop 实读，相机 App 启动时缓存后决定水印环境与传奇入口；本机未做真机 A/B
+leica-m9|inferred|继承 leica-theme；LUT 文件 786432 B 实读，HAL 只认 legendMode 为 1 或 2，但 mode 与文件的对应未抓 log 确认
+leica-m3|inferred|同 leica-m9，LUT 换成 leica_m3_64.bin；真实调色效果未量化
+
 # --- 世代档 ---
 # 这些档绝大多数是空壳（overrides.list 0 条），靠继承父档工作。
 # 空壳档的等级对结果没有影响 —— 它们不贡献任何条目。

@@ -428,3 +428,42 @@ styletrans_low.minn       前 16 字节: 4e 4e 69 4d 01 00 00 00 01 00 02 00 21 
 > 而这些**都不可能写进本模块** —— 因为模块在拍照管线之外，
 > 只能改"管线读取的条件"，不能处理图像。**能跑它们的必须是一个 App。**
 
+
+---
+
+## 八、v1.7.0 落地方案（2026-12-22）：theme 属性 + 随包 64³ LUT
+
+> 本节是 v1.7.0 调查后的更新：相机 App（v60）里确有「传奇一瞬 / LegendaryEnter」与 M9/M3 相关代码，
+> HAL 里也确有读 LUT 给成片调色的通道。模块能碰到的只有两处「管线读取的条件」：**theme 属性**与 **LUT 文件**。
+
+### 8.1 证据（实读自带 LUT 的固件与相机 App）
+
+| 证据 | 内容 |
+|---|---|
+| 固件 `/vendor/etc/camera/` | `leica_m9_64.bin`、`leica_m3_64.bin`，各 786432 B = 64x64x64x3 的单字节 3D LUT |
+| 相机 HAL 成片调色 | 按 legendMode 选 LUT 文件 → 校验 786432 字节 → JPEG 解码 → 查表 → 重编码；尺寸不符时打 `Leica LUT mode %u invalid size in %s` |
+| 相机 HAL 入口校验 | 只接受 legendMode 为 1 或 2，其它值返回原图；调色失败只打日志，不阻断拍照 |
+| 相机 App 启动缓存 | 进程启动时读 `ro.theme_customize`、`ro.boot.product.theme_customize`、`ro.product.mod_device`、`camera.debug.theme_customize.disabled` 并缓存 |
+| 相机 App 水印环境 | 拿两个 theme 属性与 `leica` 比对，决定水印与主题环境 |
+| 相机 App 传奇一瞬入口 | 比较 `ro.theme_customize == "LCC"`，再读 `camera.debug.theme_customize.disabled`，两者共同门控入口 |
+| 固件 `build.prop` | `ro.leica.camera=true`、`ro.theme_customize=LCC`、`ro.boot.product.theme_customize=P1_Leica`、`ro.product.essential.support=1` |
+| 相机侧属性清点 | 没有任何能强制 legendMode 或徕卡状态的属性；`ro.leica.camera` 只出现在 `build.prop` 与 selinux contexts |
+
+### 8.2 模块能做到哪一步
+
+- 能（属性层，safe）：`prop-set` 写三个 theme 属性（内存，重启即失效，靠 `post-fs-data.sh` + `service.sh` 每次开机重打）。
+  这是水印环境与传奇一瞬入口门控的输入。相机 App 在**类加载时**缓存属性 → 必须划掉相机进程重开。
+- **能（文件层，需 `RISK_LEVEL≠safe` + `ENABLE_LIB=true`）**：把随包的两份 LUT 放到 `/vendor/etc/camera/`。
+  `/vendor` 只读（EROFS）时不硬写原分区，改写进模块叠加层 `system/vendor/etc/camera/`，magic mount 开机盖上，**重启生效**，关开关后下一次 apply 自动撤掉叠加层文件。
+- **不能**：替 App 发 `legendMode`；在 HAL 没有成片 LUT 调色通道的机型上造出该通道（这类机型只有主题属性生效，status 里写明）；改相机 APK / hook / patch（改版相机要动底层分区，该路线不采用）。
+- **注意**：入口是否出现还受编译期设备配置与机型白名单影响；`legendMode` 与文件的对应（1=m9 还是 m3）未真机抓 log 确认。
+  证据等级一律 **inferred**，真机验证：开 `ENABLE_LEICA_THEME` → 划掉相机重开看水印/入口；开 `ENABLE_LEICA_M9` + lib 等级 → 重启 → 拍照看 logcat `applied Leica LUT mode`。
+
+### 8.3 模块实现（v1.7.0，默认全关）
+
+- 开关：`ENABLE_LEICA_THEME`（徕卡主题：水印 + 专属入口）、`ENABLE_LEICA_M9`、`ENABLE_LEICA_M3`。
+- 档位：`profiles/leica-theme/`（3 条 `prop-set`）；`profiles/leica-m9/`、`leica-m3/`（`base=leica-theme` + `add|/vendor/etc/camera|leica_m*_64.bin`）。
+- 资源：`assets/leica/leica_m9_64.bin`、`leica_m3_64.bin`（随包，不进 `local/`）；`add` 源先找 `local/` 再回退 `assets/leica/`。
+- 四个功能目标对照：① 水印 → `ENABLE_LEICA_THEME`；② 专属入口 → 同一组 theme 属性；④ 传奇一瞬 M9/M3 → `ENABLE_LEICA_M9` / `ENABLE_LEICA_M3`；
+  ③「特效风格实现（上传自己的特效）」→ 本版未实现，方向是自备 64³ LUT 覆盖 m9/m3 槽位（模块侧命令与文件槽位），
+  不依赖 APK 改动，留待下一版 PRD。

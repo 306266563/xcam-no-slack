@@ -2261,7 +2261,17 @@ xc_setprop() {
 	if ! grep -qE "^${_key}=" "$_pf" 2>/dev/null; then
 		printf '%s=%s\n' "$_key" "$_old" >> "$_pf"
 	fi
-	resetprop -n "$_key" "$_val" 2>/dev/null || resetprop "$_key" "$_val" 2>/dev/null
+	# -n 直接改内存属性区，绕开 property_service；不带 -n 那条路会走 __system_property_set，
+	# 而 property_service 对 persist.* 会异步写 /data/property/persistent_properties —— 那是真落盘：
+	# 重启不清、模块卸载也不还原。早期阶段（XC_PROP_NO_FALLBACK=1）宁可不生效也不能把值写进磁盘，
+	# 因为那时 HAL 只需要内存里的值；boot 阶段保持原退化行为，出问题时用户还能从日志看出走了哪条路。
+	resetprop -n "$_key" "$_val" 2>/dev/null || {
+		if [ "${XC_PROP_NO_FALLBACK:-0}" = "1" ]; then
+			:   # 不降级，交给下面统一的失败分支记一条 prop fail
+		else
+			resetprop "$_key" "$_val" 2>/dev/null
+		fi
+	}
 	if [ "$(xc_gp "$_key" 2>/dev/null)" = "$_val" ]; then
 		xc_debug "prop ok  $_key=$_val (was: ${_old:-<unset>})"
 		return 0

@@ -2269,9 +2269,27 @@ xc_cmd_night_tune() {
 						*[!0-9]*) xc_err "数值只能是数字或 -（收到 $_chk）"; return 1 ;;
 					esac
 				done
+				# 帧数上界取自 libmorpho_easy_hdr.so：merge / mergeEx 入口 add.w r3, r8, #0x3ff
+				# 之后 cmp r3, #9，超过 9 帧库在合并阶段就拒，XML 写了也不生效。
+				# 这一条是反汇编推断，不是寄存器级证明（r3 是否就是帧数未证）；但拦下来的代价
+				# 只是让用户改小，照写进去静默无效才是真损失。
+				if [ -n "$_man_m" ] && [ "$_man_m" != "-" ] && [ "$_man_m" -gt 9 ]; then
+					xc_err "帧数 $_man_m 超过 morpho 库能接受的上界 9"
+					printf '  依据: libmorpho_easy_hdr.so 的 merge 入口 cmp r3, #9（反汇编推断）。\n'
+					printf '  超过上界的值库会拒绝，配置里写了也拍不出区别。\n'
+					printf '  一般 2~4 就够: 每多一帧曝光时间线性增长，手抖风险跟着涨。\n'
+					printf '  想看本机哪些摄像头在跑多帧: xcamctl morpho\n\n'
+					return 1
+				fi
 				printf '\n  ⚠ 手动指定数值 —— 模块不再替你判断。\n'
 				printf '    mergenumber : %s\n' "${_man_m:-(不动)}"
 				printf '    y_nr_level  : %s\n' "${_man_y:-(不动)}"
+				# 降噪不设上限: morpho 的 setMergeParameters 收 0~255，库本身不拦。但厂商固件里
+				# 给主摄用过的最高的 y_nr_level 是 5（polaris adrc_high_1.xml），再高没有实测。
+				if [ -n "$_man_y" ] && [ "$_man_y" != "-" ] && [ "$_man_y" -gt 5 ]; then
+					xc_warn "降噪 $_man_y 高于厂商用过的最高值 5 —— 库不拦，但没实测依据。"
+					printf '     厂商固件里主摄的 y_nr_level 最高到过 5，再往上会不会只是过度涂抹，得你自己 A/B。\n\n'
+				fi
 				printf '\n    本机没有实测依据（或你不采纳模块的推导），效果由你自己确认。\n'
 				printf '    建议先做 A/B 对比：\n'
 				printf '        xcam-iso start before        （改之前拍几张）\n'
@@ -2385,6 +2403,7 @@ xc_webui_allowed_key() {
 	case "$1" in
 		ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
 		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW|\
+		ENABLE_LEICA_THEME|ENABLE_LEICA_M9|ENABLE_LEICA_M3|\
 		ENABLE_PROPS|ENABLE_XML|ENABLE_LIB|ENABLE_AUTO_CHECK|ENABLE_VERSION_WATCH|\
 		ENABLE_FUSE|ENABLE_EVIDENCE_TIER|DEBUG) return 0 ;;
 		*) return 1 ;;
@@ -2397,6 +2416,7 @@ xc_webui_needs_apply() {
 	case "$1" in
 		ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|\
 		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW|\
+		ENABLE_LEICA_THEME|ENABLE_LEICA_M9|ENABLE_LEICA_M3|\
 		ENABLE_PROPS|ENABLE_XML|ENABLE_LIB) return 0 ;;
 		*) return 1 ;;
 	esac
@@ -2482,6 +2502,9 @@ xc_webui_state() {
 		"ENABLE_PERF_THERMAL:抬高降频阈值:立即生效" \
 		"ENABLE_VIDEO_STABLE:录像稳定:立即生效" \
 		"ENABLE_MTK_LIVEVIEW:取景叠加参数:立即生效" \
+		"ENABLE_LEICA_THEME:徕卡主题（水印+专属入口）:重启相机后生效" \
+		"ENABLE_LEICA_M9:徕卡 M9（传奇一瞬）:重启相机后生效" \
+		"ENABLE_LEICA_M3:徕卡 M3（传奇一瞬）:重启相机后生效" \
 		"ENABLE_PROPS:属性注入:立即生效" \
 		"ENABLE_XML:改相机配置:立即生效" \
 		"ENABLE_LIB:换 HAL 库（危险）:立即生效" \
@@ -2611,8 +2634,13 @@ xc_cmd_webui() {
 			;;
 		tune)
 			_m="${1:-}"; _y="${2:-}"; _sc="${3:-all}"
-			case "$_m" in ""|"") _m="-" ;; *[!0-9-]*) printf '@XERR\t帧数只能是数字或 -\n'; return 1 ;; esac
-			case "$_y" in ""|"") _y="-" ;; *[!0-9-]*) printf '@XERR\t降噪只能是数字或 -\n'; return 1 ;; esac
+			case "$_m" in ""|"-") _m="-" ;; *[!0-9-]*) printf '@XERR\t帧数只能是数字或 -\n'; return 1 ;; esac
+			case "$_y" in ""|"-") _y="-" ;; *[!0-9-]*) printf '@XERR\t降噪只能是数字或 -\n'; return 1 ;; esac
+			# 上界拦在写配置之前：先写 conf 再让 apply 失败，会把坏值留在配置里。
+			if [ "$_m" != "-" ] && [ "$_m" -gt 9 ]; then
+				printf '@XERR\t帧数上限 9（libmorpho 的 merge 入口 cmp r3, #9）\n'
+				return 1
+			fi
 			[ "$_m" = "-" ] || xc_conf_set NIGHT_MERGENUMBER "$_m"
 			[ "$_y" = "-" ] || xc_conf_set NIGHT_NR_LEVEL "$_y"
 			[ -n "$_sc" ] && xc_conf_set NIGHT_SCOPE "$_sc"

@@ -10,6 +10,22 @@
 > 22 道门禁全过。待办仍以真机才能做的量化验证为首。
 
 
+## [1.7.0] - 2026-12-22（当前）
+
+### 徕卡：主题属性 + 随包两份 64³ LUT
+
+- 新增 3 个开关，默认全关：`ENABLE_LEICA_THEME`（徕卡主题：水印 + 专属入口）、`ENABLE_LEICA_M9`、`ENABLE_LEICA_M3`。
+- `profiles/leica-theme/overrides.list` 写三条属性：`ro.leica.camera=true`、`ro.theme_customize=LCC`、`ro.boot.product.theme_customize=P1_Leica`。取值来自带 LUT 的固件 `build.prop`；相机 App 启动时读这两个 theme 属性决定水印环境与传奇一瞬入口，改完要划掉相机重开。
+- `profiles/leica-m9/`、`profiles/leica-m3/` 均 `base=leica-theme`，各一条 `add|/vendor/etc/camera|leica_m*_64.bin`。
+- `assets/leica/leica_m9_64.bin`、`leica_m3_64.bin` 随包，各 786432 B；`build.ps1` 的 `$Include` 与 `build.sh` 打包列表已含 `assets`。
+- `xcam_apply.sh` 的 `add` 源先找 `local/`，再回退 `assets/leica/`；目标可写直接原子写入，只读分区写叠加层 `${MODDIR}/system/vendor/etc/camera/`，重启生效。`xc_leica_overlay_sync()` 在开关关闭、风险等级回 safe 或 `ENABLE_LIB=false` 时删除叠加层文件，并在 `xc_apply_enhancements()` 开头调用。
+- `xcamctl` 的三个位置（`xc_webui_allowed_key`、`xc_webui_needs_apply`、`xc_webui_state`）均已登记三项，生效时机标「重启相机后生效」，页面无需改动。
+- 版本号 1.7.0 / 11700。
+- 未实现：自定义特效风格（自备 64³ LUT 覆盖 m9/m3 槽位，或 WebUI 上传）。留待下一版。
+- 真机验证方法：开 `ENABLE_LEICA_THEME` 后划掉相机进程重开，观察水印与入口；开 `ENABLE_LEICA_M9` 且 `RISK_LEVEL≠safe`、`ENABLE_LIB=true` 后重启，拍照时在 logcat 查 `applied Leica LUT mode`。
+
+---
+
 ## [1.4.7] - 2026-12-16
 
 ### 修复
@@ -137,6 +153,22 @@ fixture 里的值必须是真机抓的，不能凭记忆填。曾经 polaris 的
 | `erofs.py` | 读 EROFS 镜像（7-Zip 不支持），list/cat/find |
 | `bootinfo.py` | 解析 Android boot 镜像（info/list/grep/extract） |
 | `apk-info.py` | 提取 APK 信息（list/strings/props/assets） |
+| `gcam-re.py` | GCam 类 APK 静态逆向：ELF `.dynsym` 逐库提符号、抽 `assets/` 配置、按语义映射成 morpho 候选条目。纯只读，不改包不联网 |
+| `hdrplus.py` | HDR+ 结构的可跑重实现（相位对齐 + 噪声加权多帧合并 + 局部色调映射），用于验证「多帧能降多少噪」这类判断，Numpy + Pillow |
+| `isp-params.py` | 读松果平台 `/etc` 下的 ISP 参数文本（小波降噪阈值与曲线、对焦 IIR 系数、AWB 灰点、8x8 渐晕/增益网格），probe/dump/noise 三个子命令 |
+
+后三个是分析工具，与出包、门禁都无关，只在 `local/` 里跑：
+
+```
+python tools/gcam-re.py <APK> --out local/gcam-re/<名字>     # 产物 REPORT.md / candidates.list
+python tools/hdrplus.py selftest                            # 自带合成图验证对齐与降噪
+python tools/isp-params.py probe <文件…>                     # 认类型并摊开；noise 只看降噪曲线
+```
+
+`gcam-re.py` 与 `apk-info.py` 分工：前者只管 ELF 符号与 morpho 标签映射，
+后者管通用拆包与 DEX 里的 `persist.vendor.camera.*` 属性字面量。
+`isp-params.py` 与两者都不同：它读的是设备 `/etc` 里的纯文本，不是 APK 也不是镜像，
+认文件靠内容特征（首行算法标识、十六进制行数、是否单值同值），不看文件名。
 
 踩过的坑，均已修：
 

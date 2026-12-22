@@ -373,7 +373,14 @@ ABI、相机 App 与版本、sensor、当前管理器）、配置生效检测（
 
 ### 7.2 刷入即生效
 
-安装脚本自动选定档位并写入状态，重启后由 `service.sh` 自动应用，不需要手动操作。
+安装脚本自动选定档位并写入状态，之后每次开机由模块自己应用，不需要手动操作：
+
+- `post-fs-data.sh` 在**相机 HAL 起来之前**注入属性。这一步是关键 —— 相机在 init 阶段就把
+  `persist.vendor.camera.*` / `vendor.camera.*` 读进内存了，等开机完成再 `resetprop` 已经晚了一步，
+  属性改得再对也影响不到那一次开机。
+- `service.sh` 在开机后期接手：改厂商配置文件、抬 thermal 阈值、生成叠加层、比对版本指纹、熔断检查。
+  属性会在这一步幂等重写一遍，兜住「早期阶段 `resetprop` 不可用」的机型。
+
 默认档位 `safe-runtime` 零风险，只注入内存属性，不写任何文件。
 
 ### 7.3 命令位置
@@ -404,13 +411,15 @@ xcamctl status
 页面分三页，底部导航切换（选中项带滑动指示胶囊）：
 
 - **首页**：设备（机型、代号、平台、芯片、SoC 世代、Android、HyperOS/MIUI）、相机（包名、版本、HAL 指纹）、当前状态。
-- **配置**：「本机推荐」开关、风险等级分段（safe / file / lib）、15 个选项开关（每项标着「立即生效」或「重启后生效」）、档位列表（需 file / lib 的档位带标记）。
-- **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、液态玻璃、紧凑模式、生成诊断包、关于。外观偏好存在页面 localStorage，不进配置文件。
+- **配置**：「本机推荐」开关、风险等级分段（safe / file / lib）、18 个选项开关（每项标着「立即生效」或「重启后生效」）、档位列表（需 file / lib 的档位带标记）。
+- **设置**：主题风格（跟随系统 / 浅色 / 深色）、悬浮底栏、紧凑模式、生成诊断包、关于。外观偏好存在页面 localStorage，不进配置文件。
+  底栏本身就是玻璃质感（极薄底 + 强模糊饱和 + 边缘镜面高光），没有单独的开关；关掉「悬浮底栏」它才退成贴底的纯色条。
 
 没有「启用」这一步：点档位、点开关、套用推荐、改夜景参数都直接生效。
 模块若被 `xcamctl disable` 停用过，页面第一次改配置会自动重新启用后再应用
 （等同于先跑一次 `xcamctl enable`），不需要先去别处点按钮。
 第一次进入页面会先画出上次读到的状态再后台刷新，慢设备上不会白屏干等。
+页面没有手动「刷新状态」按钮：后台 apply 完成后自己会静默同步一次。
 
 每次点击都落到 `xcamctl webui <动作>`：
 `state` / `toggle` / `profile` / `recommend` / `tune` / `risk` / `diag` / `enable` / `disable`。
@@ -597,10 +606,13 @@ xcamctl apply soc-qcom-845      # 换成本机世代
 | `perf-thread` | 抬高相机 HAL 合成线程优先级，减小帧间隔抖动 |
 | `perf-thermal` | 抬高相机场景 CPU 降频阈值（+4 度），多帧合成不掉帧 |
 | `mtk-liveview` | 联发科诊断档：取景框叠加 ISO/曝光/增益实时数值 |
+| `leica-theme` | 徕卡主题：三个 theme 属性打开徕卡水印环境与传奇一瞬入口门控（只写内存属性，重开相机后生效） |
+| `leica-m9` | 传奇一瞬 M9：继承 `leica-theme`，并把随包 64³ LUT `leica_m9_64.bin` 装到 `/vendor/etc/camera/`（文件层需 `RISK_LEVEL≠safe` + `ENABLE_LIB=true`；只读分区写进叠加层，重启生效） |
+| `leica-m3` | 传奇一瞬 M3：同 M9，LUT 为 `leica_m3_64.bin` |
 | `device-*` | 机型专属（MIX 2S / K40 / Note 11T Pro / 小米 15 等） |
 | `_base-qcom` / `safe-defaults` | 基底与最小安全集 |
 
-共 32 个档位，`_base-qcom` 是模板不计入。
+共 35 个档位，`_base-qcom` 是模板不计入。徕卡三档默认全关（`ENABLE_LEICA_THEME` / `ENABLE_LEICA_M9` / `ENABLE_LEICA_M3`），证据等级 inferred，真机表现待 A/B。
 
 ### 哪些属性真的存在
 
@@ -668,7 +680,8 @@ touch /data/adb/modules/xcam_no_slack/disable
 xcam_no_slack/
 ├── module.prop                 模块声明
 ├── customize.sh                安装脚本（环境检测 + 生效检测 + 安装自检）
-├── service.sh                  开机自动应用
+├── post-fs-data.sh             开机极早期注入属性（相机 HAL 起来之前）
+├── service.sh                  开机后期：文件/thermal/叠加层/指纹/熔断
 ├── uninstall.sh                卸载自动还原
 ├── action.sh                   管理器操作按钮入口
 ├── diagnose.sh                 一键诊断
@@ -681,7 +694,8 @@ xcam_no_slack/
 │   ├── night-floors.list       夜景阈值表
 │   ├── apk-keys.list           相机 App 键名表
 │   └── pipeline.list           相机算法管线节点表
-├── profiles/                   档位（32 个，_base-qcom 是模板不算档位）
+├── assets/leica/               随包的两份徕卡 64³ LUT（leica_m9_64.bin / leica_m3_64.bin，各 786432 B）
+├── profiles/                   档位（35 个，_base-qcom 是模板不算档位）
 │   ├── safe-runtime/           默认档位
 │   ├── perf-camera/
 │   ├── soc-qcom-*/             10 个高通世代档

@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 
 $Targets = @(
-	'customize.sh', 'action.sh', 'uninstall.sh', 'service.sh', 'diagnose.sh',
+	'customize.sh', 'post-fs-data.sh', 'action.sh', 'uninstall.sh', 'service.sh', 'diagnose.sh',
 	'system/etc/profile.d/xcam.sh',
 	'system/bin/xcam_common.sh', 'system/bin/xcam_apply.sh', 'system/bin/xcamctl',
 	'system/bin/xcam-iso', 'system/bin/xcam-night', 'system/bin/xcam-libs',

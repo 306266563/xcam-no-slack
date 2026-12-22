@@ -72,6 +72,7 @@ if (-not (Test-Path $DistDir)) { New-Item -ItemType Directory -Path $DistDir -Fo
 $Include = @(
 	'module.prop',
 	'customize.sh',
+	'post-fs-data.sh',
 	'action.sh',
 	'uninstall.sh',
 	'service.sh',
@@ -79,7 +80,8 @@ $Include = @(
 	'config',
 	'profiles',
 	'system',
-	'webroot'
+	'webroot',
+	'assets'
 )
 
 foreach ($item in $Include) {
@@ -134,6 +136,7 @@ if ($bash) {
 	Write-Host "  语法检查 (bash: $bash)" -ForegroundColor DarkGray
 	$targets = @(
 		'customize.sh',
+		'post-fs-data.sh',
 		'service.sh',
 		'system/bin/xcam_common.sh',
 		'system/bin/xcam_apply.sh',

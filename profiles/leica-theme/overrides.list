@@ -1,0 +1,10 @@
+# leica-theme：徕卡主题档（水印 + 专属功能入口）
+# 三个属性取自带 LUT 的固件，经 prop-set 写入内存（xc_setprop_soft）。
+# 相机 App 启动时读 ro.theme_customize 与 ro.boot.product.theme_customize 决定水印主题，
+# 以 ro.theme_customize 为 LCC 且 camera.debug.theme_customize.disabled 未置位作为传奇一瞬入口门控。
+# 属性在相机进程启动时缓存，改完要划掉相机重开。
+# 改前记原值，xcamctl rollback 可还原。证据等级 inferred：真机表现未 A/B。
+
+prop-set|ro.leica.camera|true
+prop-set|ro.theme_customize|LCC
+prop-set|ro.boot.product.theme_customize|P1_Leica

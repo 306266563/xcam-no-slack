@@ -332,7 +332,10 @@ MODDIR="$MODDIR" sh -c '
 		"ENABLE_PERF_THERMAL:perf-thermal" \
 		"ENABLE_MTK_LIVEVIEW:mtk-liveview" \
 		"ENABLE_NIGHT_MULTIFRAME:night-multiframe" \
-		"ENABLE_PERF_CAMERA:perf-camera"
+		"ENABLE_PERF_CAMERA:perf-camera" \
+		"ENABLE_LEICA_THEME:leica-theme" \
+		"ENABLE_LEICA_M9:leica-m9" \
+		"ENABLE_LEICA_M3:leica-m3"
 	do
 		_k="${_pair%%:*}"; _p="${_pair#*:}"
 		_v="$(xc_conf "$_k" false)"

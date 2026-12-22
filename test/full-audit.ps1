@@ -36,7 +36,7 @@ function Warn($msg) { Write-Host "  [!] $msg" -ForegroundColor DarkYellow }
 function Head($t)   { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 
 $devScripts = @(
-	'customize.sh', 'service.sh', 'uninstall.sh', 'action.sh', 'diagnose.sh',
+	'customize.sh', 'post-fs-data.sh', 'service.sh', 'uninstall.sh', 'action.sh', 'diagnose.sh',
 	'system/bin/xcam_common.sh', 'system/bin/xcam_apply.sh',
 	'system/bin/xcamctl', 'system/bin/xcamweb', 'system/bin/xcam-scan',
 	'system/bin/xcam-overlay', 'system/bin/xcam-iso', 'system/bin/xcam-night',
@@ -185,7 +185,8 @@ if ($badDirective -eq 0) { Ok '全部指令字段数合法' }
 Head '7. 引用的模块内文件是否存在'
 $runtimeOk = @('disable','local','system/vendor','run/state','run/applied.conf','run/fuse.count',
 	'run/applied_props.txt','run/lastsig','run/install.log','run/installed.marker','run/xcam.log',
-	'run/pending_check','run/overlay.stamp','run/.ovl.stat','run/bench','local/firmware','system/bin/xcamd','run/.camcache','run/.halcache')
+	'run/pending_check','run/overlay.stamp','run/.ovl.stat','run/bench','local/firmware','system/bin/xcamd','run/.camcache','run/.halcache',
+	'run/early-props.stamp')
 $refBad = 0
 foreach ($f in $devScripts) {
 	if (-not (Test-Path $f)) { continue }
@@ -230,14 +231,14 @@ if ($ai -eq 0) { Ok '无粗体/方括号排版' }
 
 # ------------------------------------------------------- 10 包内容
 Head '10. 包内容'
-$include = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
+$include = @('module.prop','customize.sh','post-fs-data.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
 	'docs','config','profiles','system','tools')
 foreach ($it in $include) { if (-not (Test-Path $it)) { Fail "打包清单里的 $it 不存在" } }
 $md = @()
 # 只有 build.ps1 的 $Include 会被打进 zip。仓库根的 README.md / LICENSE 是给代码托管首页
 # 看的，不在这份清单里、不会进包，也不算模块文件 —— 所以 .md 按真打包清单查。
-$packList = @('module.prop','customize.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
-	'config','profiles','system','webroot')
+$packList = @('module.prop','customize.sh','post-fs-data.sh','action.sh','uninstall.sh','service.sh','diagnose.sh',
+	'config','profiles','system','webroot','assets')
 foreach ($p in $packList) {
 	if (-not (Test-Path $p)) { continue }
 	if ((Get-Item $p).PSIsContainer) {

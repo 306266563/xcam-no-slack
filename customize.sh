@@ -262,7 +262,7 @@ set_perm "$MODDIR/module.prop" 0 0 0644 2>/dev/null || true
 set_perm "$MODDIR/diagnose.sh" 0 0 0755 2>/dev/null || true
 set_perm "$MODDIR/uninstall.sh" 0 0 0755 2>/dev/null || true
 set_perm "$MODDIR/action.sh" 0 0 0755 2>/dev/null || true
-chmod 0755 "$MODDIR/customize.sh" "$MODDIR/service.sh" 2>/dev/null || true
+chmod 0755 "$MODDIR/customize.sh" "$MODDIR/service.sh" "$MODDIR/post-fs-data.sh" 2>/dev/null || true
 chmod 0755 "$MODDIR/system/bin/"* 2>/dev/null || true
 chmod 0755 "$MODDIR/system/etc/profile.d/xcam.sh" 2>/dev/null || true
 
@@ -342,7 +342,7 @@ ui_print ""
 # 8. 自检
 ui_print "安装自检"
 _miss=""
-for _f in module.prop customize.sh service.sh uninstall.sh action.sh \
+for _f in module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
           system/bin/xcamctl system/bin/xcam_common.sh system/bin/xcam_apply.sh \
           system/etc/profile.d/xcam.sh config/xcam.conf; do
 	[ -e "$MODDIR/$_f" ] || _miss="$_miss $_f"

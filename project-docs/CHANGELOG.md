@@ -6,6 +6,64 @@
 
 ---
 
+## [1.7.0] - 2026-12-22
+
+### 新增
+- **徕卡主题（`ENABLE_LEICA_THEME`）/ 徕卡 M9（`ENABLE_LEICA_M9`）/ 徕卡 M3（`ENABLE_LEICA_M3`）三个开关**，默认全关，WebUI「配置」页与 `xcamctl set` 均可改；三者都进 `xc_webui_allowed_key` / `xc_webui_needs_apply`，切完自动后台 apply。
+- **`profiles/leica-theme/`**：`prop-set|ro.leica.camera|true`、`prop-set|ro.theme_customize|LCC`、`prop-set|ro.boot.product.theme_customize|P1_Leica`。取值照抄带 LUT 的固件 `build.prop`。相机 App 在进程启动时读取这几个 theme 属性决定水印环境与传奇一瞬入口，因此属性只写内存、重启后由 `post-fs-data.sh` + `service.sh` 重打，改完需划掉相机重开。
+- **`profiles/leica-m9/`、`profiles/leica-m3/`**：`base` 指向 `leica-theme`，各带一条 `add|/vendor/etc/camera|leica_m9_64.bin` / `leica_m3_64.bin`。
+- **随包资源 `assets/leica/`**：两份 64³ 3D LUT（各 786432 B，取自同一批固件的 `/vendor/etc/camera/`）。`build.ps1` 的 `$Include` 与 `build.sh` 的打包列表加入 `assets`；`verify-zip` 不禁 `.bin`。
+
+### 改动
+- **`xcam_apply.sh` 的 `add` 指令**：源文件先找 `local/<名>`，没有则回退 `${MODDIR}/assets/leica/<名>`；目标目录可写就原子写入，只读（EROFS `/vendor`）则写进模块叠加层 `${MODDIR}/system/vendor/etc/camera/<名>`，由 magic mount 开机盖上，日志标「叠加层，重启生效」。门控不变：`RISK_LEVEL≠safe` 且 `ENABLE_LIB=true`。
+- **新增 `xc_leica_overlay_sync()`**（`xc_apply_enhancements` 开头调用）：开关关掉、或掉回 `safe` / 关掉 `ENABLE_LIB` 时删除叠加层里的 `leica_m9_64.bin` / `leica_m3_64.bin`，避免「关了开关重启后仍被盖着」。
+- `xc_apply_enhancements()` 的 `ENABLE_*:档位` 映射表追加三项；WebUI 由 `xc_webui_state` 驱动，零前端改动，新开关标「重启相机后生效」。
+- 版本 1.7.0 / 11700；README 7.5 开关数 15→18、内置档位补三行（共 35 档）、目录树补 `assets/leica/`。
+
+### 边界
+- **不改相机 APK、不 hook、不 patch**，也不碰底层分区写 `build.prop`。改版相机需要动底层分区，否则相机连不上，该路线不做。
+- 是否真的出水印 / 专属入口 / 传奇一瞬模式，取决于 ROM 的相机 App 与 HAL：模块只提供它们读取的属性与 LUT 文件。HAL 无 `applyLegendToFrameworkJpeg` 的机型只有主题属性生效。
+- 证据等级一律 **inferred**：属性名、取值、路径、长度、`legendMode≡1/2` 门控均取自固件与相机 App，真机 A/B 未做。
+- 自定义特效风格（自备 LUT 替换随包两份）本版未实现，见 `PRD-v1.7.0-leica.md` 第九节。
+
+---
+
+## [1.6.0] - 2026-12-21
+
+### 新增
+- **开机即生效：属性改在 `post-fs-data` 阶段注入**。新增根级 `post-fs-data.sh`，
+  在 `/data` 刚挂载、Zygote 与相机 HAL 都还没起来的时机把属性写进内存。
+  之前的做法要等 `sys.boot_completed=1`（`service.sh`），而相机在 init 阶段就把
+  `persist.vendor.camera.*` / `vendor.camera.*` 读走了，等到那时 `resetprop` 已经晚了一步 ——
+  这正是「开机后手动 apply 有效、重启又没了」的成因。现在 HAL 起来读到的就是模块的值。
+- **应用引擎新增属性-only 模式**：`xcam_apply.sh` 认 `XC_PROP_ONLY=1`，只跑 `prop` /
+  `prop-set` / `prop-if-exists` 三类条目，跳过文件、thermal、叠加层与熔断检查
+  （那个阶段相机服务还没起，`xc_camera_health` 只会得到 0 台相机，白等还会误记一次失败）。
+- **属性记账**：`run/early-props.stamp` 记下档位、写入条数与时间，`xcamctl status` / `diag` 可查，
+  开机出问题能直接判断「属性到底有没有在 HAL 之前写进去」。
+- **三个只读分析工具**（都在 `tools/`，不进包、不联网，只在电脑上跑）：
+  `gcam-re.py` 拆 GCam 类 APK 的 ELF `.dynsym` 并把符号映射成 morpho 候选条目；
+  `hdrplus.py` 是 HDR+ 结构的可跑重实现，用来验证「多帧到底能降多少噪」这类判断；
+  `isp-params.py` 读松果平台 `/etc` 下的 ISP 参数纯文本（降噪阈值与曲线、对焦 IIR 系数、
+  AWB 灰点、8x8 渐晕与增益网格），认文件靠内容特征不靠文件名。
+- **夜景试调加了数值上界**：`night-tune apply` 与 WebUI 的 `tune` 都会拦下大于 9 的帧数 ——
+  依据是 libmorpho_easy_hdr.so 的 merge 入口 `cmp r3, #9`（反汇编推断），超过库自己就拒、
+  XML 写了也不生效；降噪侧库不设上界，超过厂商用过的最高值 5 只告警不拒绝。
+  这条拦截在写配置之前发生，坏值不会留在 `config.conf` 里。
+
+### 优化
+- **WebUI 底栏重做**：玻璃质感变成底栏唯一的形态 —— 极薄底（alpha .2）+ 强模糊饱和提亮、
+  边缘镜面 rim、跟手指走的色散光斑、液体高光；选中胶囊跟底栏同一套质感。删掉了整段
+  `html[data-glass="on"]` 分支，也就删掉了「玻璃开关」这个二态。
+- **删掉「液态玻璃」开关**：只剩「悬浮底栏」一个开关。关掉它底栏退成贴底的纯色条，
+  开它就是玻璃胶囊 —— 不再是「玻璃开/关 × 悬浮开/关」四种组合。
+- **删掉「刷新状态」按钮**：刷新全部走静默路径（后台 apply 完成后自己同步一次），
+  超时也不再弹 toast 打断看状态。
+- **首屏与切页**：底栏指示胶囊在窗口尺寸变化、紧凑模式切换、主题切换后都会重新量位置。
+
+### 修复
+- 帮助卡文案过时：去掉了「液态玻璃默认关闭，可在设置页打开」与「改这里刷新就能看到」。
+
 ## [1.5.6] - 2026-12-18
 
 ### 优化
@@ -1211,4 +1269,3 @@ ENABLE_MTK_LIVEVIEW、ENABLE_NIGHT_MULTIFRAME、ENABLE_PERF_CAMERA。
 导致对应机型无法按底尺寸反推 sensor 型号，已全部补齐。
 
 全盘排查提速，从 10.6 秒降至 6.2 秒。
-

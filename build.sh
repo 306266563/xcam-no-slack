@@ -21,7 +21,7 @@ echo "  输出: $ZIP"
 rm -rf "$STAGE"
 mkdir -p "$STAGE" "$DIST"
 
-for item in module.prop customize.sh service.sh docs config profiles system; do
+for item in module.prop customize.sh post-fs-data.sh service.sh docs config profiles system assets; do
 	[ -e "$item" ] || { echo "  跳过（不存在）: $item"; continue; }
 	mkdir -p "$STAGE/$(dirname "$item")"
 	cp -a "$item" "$STAGE/$item"
@@ -43,7 +43,7 @@ find "$STAGE" -type f -exec sh -c '
 
 # 语法检查
 fail=0
-for f in customize.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
+for f in customize.sh post-fs-data.sh service.sh system/bin/xcam_common.sh system/bin/xcam_apply.sh system/bin/xcamctl system/bin/xcam-iso; do
 	[ -f "$STAGE/$f" ] || continue
 	if sh -n "$STAGE/$f" 2>/dev/null; then
 		echo "    ok  $f"
@@ -56,7 +56,7 @@ done
 [ "$fail" -eq 0 ] || { echo "有 $fail 个脚本语法未通过，中止"; exit 1; }
 
 # chmod，便于在设备上直接跑
-chmod 0755 "$STAGE/customize.sh" "$STAGE/service.sh" "$STAGE/system/bin/xcamctl" "$STAGE/system/bin/xcam-iso" 2>/dev/null || true
+chmod 0755 "$STAGE/customize.sh" "$STAGE/post-fs-data.sh" "$STAGE/service.sh" "$STAGE/system/bin/xcamctl" "$STAGE/system/bin/xcam-iso" 2>/dev/null || true
 
 rm -f "$ZIP"
 if command -v zip >/dev/null 2>&1; then

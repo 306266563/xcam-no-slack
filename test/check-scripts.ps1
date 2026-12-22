@@ -22,6 +22,7 @@ $Root = (Resolve-Path $Root).Path
 
 $Targets = @(
 	'customize.sh',
+	'post-fs-data.sh',
 	'action.sh',
 	'uninstall.sh',
 	'system/etc/profile.d/xcam.sh',

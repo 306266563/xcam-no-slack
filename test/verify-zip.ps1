@@ -37,7 +37,7 @@ try {
 
 	# --- 1. 必需文件必须在根目录（Magisk 靠这个结构识别模块） -------------
 	Write-Host "-- 1. 模块结构" -ForegroundColor White
-	foreach ($must in @('module.prop', 'customize.sh', 'service.sh')) {
+	foreach ($must in @('module.prop', 'customize.sh', 'post-fs-data.sh', 'service.sh')) {
 		if ($names -contains $must) { Ok "$must 在包根目录" }
 		else { Bad "$must 不在包根目录（Magisk 会认不出模块）" }
 	}
@@ -93,7 +93,7 @@ try {
 	# 这类错误在设备上表现为"模块完全没反应"，很难定位，所以值得专门一道关。
 	Write-Host "`n-- 3b. 脚本可执行性前提" -ForegroundColor White
 	$shScripts = @(
-		'customize.sh', 'service.sh',
+		'customize.sh', 'post-fs-data.sh', 'service.sh',
 		'system/bin/xcamctl', 'system/bin/xcam-iso',
 		'system/bin/xcam_common.sh', 'system/bin/xcam_apply.sh'
 	)
@@ -120,7 +120,7 @@ try {
 
 	# --- 4. 关键脚本第一行必须是 shebang ---------------------------------
 	Write-Host "`n-- 4. 脚本 shebang" -ForegroundColor White
-	foreach ($s in @('customize.sh', 'service.sh', 'system/bin/xcamctl', 'system/bin/xcam-iso',
+	foreach ($s in @('customize.sh', 'post-fs-data.sh', 'service.sh', 'system/bin/xcamctl', 'system/bin/xcam-iso',
 	                 'system/bin/xcam_common.sh', 'system/bin/xcam_apply.sh')) {
 		$e = $zip.Entries | Where-Object { $_.FullName -eq $s } | Select-Object -First 1
 		if (-not $e) { Bad "$s 缺失"; continue }
@@ -145,6 +145,12 @@ try {
 		# 安装阶段不改系统文件是刻意设计：首启由 service.sh 应用，才有熔断保护。
 		@{ file = 'service.sh';         pat = 'xc_apply_profile';              desc = 'service.sh 会开机应用' },
 		@{ file = 'service.sh';         pat = 'pending_check';                 desc = 'service.sh 有熔断检查' },
+		# v1.6.0 起属性改在 post-fs-data 阶段注入：那一阶段 HAL 还没起，属性才吃得进去。
+		# 少了这个脚本，模块会退回「开机后手动 apply 才有效」的老毛病。
+		@{ file = 'post-fs-data.sh';    pat = 'XC_PROP_ONLY=1';                desc = 'post-fs-data 只跑属性类条目' },
+		@{ file = 'post-fs-data.sh';    pat = 'xc_apply_profile';              desc = 'post-fs-data 在 HAL 之前应用档位' },
+		@{ file = 'post-fs-data.sh';    pat = 'early-props\.stamp';            desc = 'post-fs-data 留属性记账' },
+		@{ file = 'system/bin/xcam_apply.sh'; pat = 'XC_PROP_ONLY';            desc = '应用引擎支持属性-only 模式' },
 		@{ file = 'system/bin/xcamctl'; pat = 'xc_cmd_check';                  desc = 'xcamctl 有 check 命令' },
 		@{ file = 'system/bin/xcamctl'; pat = 'xc_cmd_gcam';                   desc = 'xcamctl 有 gcam 命令' },
 		@{ file = 'system/bin/xcamctl'; pat = 'xc_cmd_sig';                    desc = 'xcamctl 有 sig 命令（相机版本指纹）' },

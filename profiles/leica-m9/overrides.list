@@ -1,0 +1,8 @@
+# leica-m9：徕卡 M9（传奇一瞬 M9 机身色彩）
+# 继承 leica-theme，另把随包 64³ LUT 放到 HAL 读的位置：
+# HAL 在 legendMode 为 1 或 2 时读 /vendor/etc/camera/leica_m9_64.bin，校验 786432 字节后对成片 JPEG 查表。
+# 只在 RISK_LEVEL≠safe 且 ENABLE_LIB=true 时执行；/vendor 只读时写进模块叠加层
+# ${MODDIR}/system/vendor/etc/camera/，重启生效；关掉开关后下一次 apply 撤掉叠加层文件。
+# 证据等级 inferred：路径与长度实读，legendMode 与文件名的对应未抓 log。
+
+add|/vendor/etc/camera|leica_m9_64.bin

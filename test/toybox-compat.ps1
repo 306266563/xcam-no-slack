@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 
 # 会安装到设备并运行的脚本
 $files = @(
-	'customize.sh', 'service.sh', 'uninstall.sh', 'action.sh', 'diagnose.sh',
+	'customize.sh', 'post-fs-data.sh', 'service.sh', 'uninstall.sh', 'action.sh', 'diagnose.sh',
 	'system/bin/xcam_common.sh', 'system/bin/xcam_apply.sh',
 	'system/bin/xcamctl', 'system/bin/xcamweb', 'system/bin/xcam-scan',
 	'system/bin/xcam-overlay', 'system/bin/xcam-iso', 'system/bin/xcam-night',

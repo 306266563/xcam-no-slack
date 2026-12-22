@@ -18,7 +18,7 @@ trap 'rm -rf "$T"' EXIT
 # ---- 1. 造模块目录（复制真实文件，保持结构）----
 MOD="$T/mod"
 mkdir -p "$MOD"
-for f in module.prop customize.sh action.sh service.sh uninstall.sh diagnose.sh \
+for f in module.prop customize.sh post-fs-data.sh action.sh service.sh uninstall.sh diagnose.sh \
          config profiles system docs; do
     [ -e "$f" ] && cp -a "$f" "$MOD/" 2>/dev/null || true
 done

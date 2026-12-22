@@ -81,7 +81,10 @@ for _pair in \
 	"ENABLE_VIDEO_STABLE:video-stable（录像：更平缓的降频点）" \
 	"ENABLE_MTK_LIVEVIEW:mtk-liveview（取景叠加参数）" \
 	"ENABLE_NIGHT_MULTIFRAME:night-multiframe（多帧 / 降噪 / 锐化）" \
-	"ENABLE_PERF_CAMERA:perf-camera（抬高 HAL 性能档，耗电发热上升）"
+	"ENABLE_PERF_CAMERA:perf-camera（抬高 HAL 性能档，耗电发热上升）" \
+	"ENABLE_LEICA_THEME:leica-theme（徕卡主题：水印 + 专属入口，需重开相机）" \
+	"ENABLE_LEICA_M9:leica-m9（传奇一瞬 M9，需 file/lib 等级 + 重启）" \
+	"ENABLE_LEICA_M3:leica-m3（传奇一瞬 M3，需 file/lib 等级 + 重启）"
 do
 	_k="${_pair%%:*}"; _d="${_pair#*:}"
 	if [ "$(xc_conf "$_k" false)" = "true" ]; then

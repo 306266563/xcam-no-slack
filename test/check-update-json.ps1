@@ -15,6 +15,13 @@
 #       且 <文件> 与 build.ps1 产出的包名一致
 #    4. module.prop 的 updateJson 指向本仓库 master 的 update.json（防写错账号/分支）
 #    5. versionCode 是纯数字、且能按 1xx00 规则推出
+#    6. changelog 能被人读懂：有换行、每行不太宽、首行不空
+#
+#  为什么 6 也要查
+#  管理器（KernelSU / APatch / Magisk）把 changelog 原样塞进系统弹窗的 TextView，
+#  既不做 markdown 也不自动换行美化：整段挤成一行就显示成一坨横向滚动的大长条，
+#  用户在手机上根本看不出改了啥。这是个「门禁全绿、用户看不见」的盲区，
+#  所以按显示宽度卡（CJK 算 2 列），而不是按字符数。
 #
 #  用法：pwsh -NoProfile -File test/check-update-json.ps1 [root]
 $ErrorActionPreference = 'Stop'
@@ -144,6 +151,38 @@ if ($pUpd) {
 } else {
 	Fail "module.prop 缺 updateJson（管理器不会去拉 update.json）"
 }
+
+# ---- 6. changelog 的显示形态 ---------------------------------------------
+#  管理器把这个字符串直接丢进弹窗，不解析 markdown：
+#    · 没有 \n → 整段一行，手机上横向溢出，等于没写
+#    · 单行过宽 → 同样溢出（弹窗宽度按 720p 估约 68 个半角列）
+#    · 首行为空 → 弹窗顶部留一块空白，像加载失败
+#  宽度按 CJK 算 2 列来量，因为中文一行能塞的字数只有英文的一半。
+function Get-DisplayWidth([string]$s) {
+	$w = 0
+	foreach ($ch in $s.ToCharArray()) {
+		if ([int]$ch -ge 0x1100) { $w += 2 } else { $w += 1 }
+	}
+	return $w
+}
+
+$cl = "$($j.changelog)"
+$clLines = @($cl -split "`n")
+$maxLineW = 68
+
+if ($clLines.Count -ge 2) { Ok "changelog 有 $($clLines.Count) 行（管理器按换行符分行显示）" }
+else { Fail "changelog 没有换行，弹窗里会挤成一整行横向溢出" }
+
+if ($clLines.Count -gt 0 -and $clLines[0].Trim() -ne '') { Ok "changelog 首行非空" }
+else { Fail "changelog 首行是空的，弹窗顶部会先空一块" }
+
+$wide = @()
+for ($i = 0; $i -lt $clLines.Count; $i++) {
+	$w = Get-DisplayWidth $clLines[$i]
+	if ($w -gt $maxLineW) { $wide += "第 $($i + 1) 行 $w 列" }
+}
+if ($wide.Count -eq 0) { Ok "changelog 每行都不超过 $maxLineW 列" }
+else { Fail "changelog 有超宽行（$($wide -join '、')），手机上会横向溢出" }
 
 Write-Host ""
 if ($fail -gt 0) {
