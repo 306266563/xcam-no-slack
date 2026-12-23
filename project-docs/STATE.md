@@ -13,9 +13,9 @@
 - **回归门禁**：新增 `test/check-mksh-patterns.py`（19 个生产脚本、12 例自检）并登记 `run-gates.ps1` 的 `mksh模式` 门；`test/test-enhancement-state.sh` 9 项、`test/test-cam-info.sh` 57 项通过 1 项跳过。门禁总数 31。
 - **真机采集**：`project-docs/DEVICE-xaga-20261223.md` 汇总 47 张活动 HAL 快照、64,123 行日志、10 张成片均成功；`tools/analyze-camera-capture.py` 生成可比较的 `hal-timeseries.tsv` 与 `photo-timeline.tsv`；`test/fixtures/device-xaga.properties` 保存 51 个脱敏键。原始含设备标识的采集仅留本机 `tmp/`，不入库。
 - **观测线索**：10 张拍照下行到 JPEG 回调均值 1220.5 ms、中位 897.5 ms、最大 3556 ms；shutterLag 均值 442.2 ms、中位 355.5 ms。第 3、8 张尾段偏长，后续应分阶段做单变量 A/B，不以单次观测直接改默认参数。热区 `camera0..3=-274000` 是无效哨兵，不纳入热控判定。
-- **发版状态**：以 `tools/release.ps1 -Force` 实际结果为准，发布后在此补最终包大小、SHA256、门禁耗时及远端核验结果；桌面只新增 v1.8.7 副本，不覆盖旧版。
+- **发版实测**：`tools/release.ps1 -Force` 全量 **31 道门禁全部通过**，总耗时 **649.5 秒**；`test/verify-zip.ps1` **134 通过 / 0 失败**，包内 130 个文件。最终包 `dist/xcam_no_slack-v1.8.7.zip` 为 **1234553 B**，SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。发布提交与轻量标签 `v1.8.7` 均为 `9551a010458369ec93d1e008d0dd50cb167c9927`；直连推送被重置后经本机代理与 HTTP/1.1 原子推送 `master` 和标签。GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.7` 为正式发布（`isDraft=false`、`isPrerelease=false`），资产 `xcam_no_slack-v1.8.7.zip` 状态 `uploaded`、1234553 B、远端 digest `sha256:d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`，与本地和桌面副本一致。远端 raw `update.json` 实测为 `v1.8.7` / `11807`，`zipUrl` 指向本版资产。桌面只新增 `xcam_no_slack-v1.8.7.zip` 与 `release-notes-v1.8.7.md`，未覆盖旧版。
 
-## [1.8.6] - 2026-12-23（当前）
+## [1.8.6] - 2026-12-23
 
 ### LUT 任务计时、夜景步进与发布实测
 
