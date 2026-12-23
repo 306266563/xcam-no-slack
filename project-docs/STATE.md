@@ -2,7 +2,18 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.6 已出包并发布为 Latest，修复 LUT 任务计时与夜景步进。29 道门禁全过，出包自检 134 项通过；远端更新清单、更新日志、标签、附件重下载与 SHA256 已实测一致。主机与包级验证完成，Android 真机仍待复测。
+> 最近一次收尾：2026-12-23，v1.8.7 修复 Android mksh 参数模式兼容、相机信息缓存与增强档状态覆盖；新增 mksh 静态门禁、真机采集整理工具与脱敏属性夹具。真机隔离副本已验证相机版本与实际条目显示；最终出包与远端校验见下。
+
+## [1.8.7] - 2026-12-23（当前）
+
+### mksh 解析、相机缓存与增强档状态
+
+- **真机根因**：Redmi Note 11T Pro（xaga，Android 14，MIRBSD KSH R59）把 `${x%%|*}` 中裸 `|` 当模式分支，导致相机版本等条目解析成空。生产脚本的参数模式统一写成 `\|`（或原有引号形式）；隔离副本 `/data/local/tmp/xcam-pretest` 实测 Action 显示相机 `5.1.001360.0`、WebUI 状态返回同一版本，未覆盖真机已装模块或系统设置。
+- **缓存与状态**：`xc_cam_pkg_cached()` 复用 10 分钟内合法相机元组，过期才重新探测并原子写回，失败保留旧合法值；Action 与 WebUI 共用。应用增强档时设置 `XC_APPLY_ENHANCEMENT=1` 并作为叠加层写入，不覆盖主档的 state，增强档关闭后无参 apply 不继续应用它。
+- **回归门禁**：新增 `test/check-mksh-patterns.py`（19 个生产脚本、12 例自检）并登记 `run-gates.ps1` 的 `mksh模式` 门；`test/test-enhancement-state.sh` 9 项、`test/test-cam-info.sh` 57 项通过 1 项跳过。门禁总数 31。
+- **真机采集**：`project-docs/DEVICE-xaga-20261223.md` 汇总 47 张活动 HAL 快照、64,123 行日志、10 张成片均成功；`tools/analyze-camera-capture.py` 生成可比较的 `hal-timeseries.tsv` 与 `photo-timeline.tsv`；`test/fixtures/device-xaga.properties` 保存 51 个脱敏键。原始含设备标识的采集仅留本机 `tmp/`，不入库。
+- **观测线索**：10 张拍照下行到 JPEG 回调均值 1220.5 ms、中位 897.5 ms、最大 3556 ms；shutterLag 均值 442.2 ms、中位 355.5 ms。第 3、8 张尾段偏长，后续应分阶段做单变量 A/B，不以单次观测直接改默认参数。热区 `camera0..3=-274000` 是无效哨兵，不纳入热控判定。
+- **发版状态**：以 `tools/release.ps1 -Force` 实际结果为准，发布后在此补最终包大小、SHA256、门禁耗时及远端核验结果；桌面只新增 v1.8.7 副本，不覆盖旧版。
 
 ## [1.8.6] - 2026-12-23（当前）
 

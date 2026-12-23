@@ -94,13 +94,13 @@ cmd_build() {
 	_n_file=0; _n_skip=0; _n_new=0
 	while IFS= read -r _line; do
 		case "$_line" in ''|'#'*) continue ;; esac
-		_kind="${_line%%|*}"
+		_kind="${_line%%\|*}"
 		[ "$_kind" = "file" ] || continue
 
-		_rest="${_line#*|}"
-		_dir="${_rest%%|*}"; _rest="${_rest#*|}"
-		_glob="${_rest%%|*}"; _rest="${_rest#*|}"
-		_key="${_rest%%|*}"; _val="${_rest#*|}"
+		_rest="${_line#*\|}"
+		_dir="${_rest%%\|*}"; _rest="${_rest#*\|}"
+		_glob="${_rest%%\|*}"; _rest="${_rest#*\|}"
+		_key="${_rest%%\|*}"; _val="${_rest#*\|}"
 
 		for _f in "$_dir"/$_glob; do
 			# 原文件不存在时，Magisk 叠加仍可创建新文件 —— 这对

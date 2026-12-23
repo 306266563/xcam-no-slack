@@ -345,8 +345,8 @@ for _d in $(xc_camera_dirs 2>/dev/null); do
 		[ -f "$_f" ] || continue
 		case "$_f" in *.txt|*.xml|*.json|*.conf) ;; *) continue ;; esac
 		for _row in $(night_keys); do
-			_k="${_row%%|*}"
-			_desc="${_row#*|}"
+			_k="${_row%%\|*}"
+			_desc="${_row#*\|}"
 			# key=value 形式
 			if grep -qE "^[[:space:]]*${_k}[[:space:]]*=" "$_f" 2>/dev/null; then
 				_v="$(grep -E "^[[:space:]]*${_k}[[:space:]]*=" "$_f" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d ' ')"

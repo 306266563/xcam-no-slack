@@ -1249,14 +1249,63 @@ xc_cam_tuple_parse() {
 	XC_CAM_VER=""
 	_xctp_raw="$(printf '%s' "${1:-}" | head -n 1 | tr -d '\r')"
 	case "$_xctp_raw" in *'|'*'|'*) : ;; *) return 1 ;; esac
-	_xctp_pkg="${_xctp_raw%%|*}"
-	_xctp_rest="${_xctp_raw#*|}"
-	_xctp_ver="${_xctp_rest%%|*}"
+	_xctp_pkg="${_xctp_raw%%\|*}"
+	_xctp_rest="${_xctp_raw#*\|}"
+	_xctp_ver="${_xctp_rest%%\|*}"
 	case "$_xctp_pkg" in ''|*[!0-9A-Za-z._]*) return 1 ;; esac
 	XC_CAM_PKG="$_xctp_pkg"
 	case "$_xctp_ver" in ''|未知|"$_xctp_pkg"|*[!0-9A-Za-z._-]*) return 1 ;; esac
 	XC_CAM_VER="$_xctp_ver"
 	return 0
+}
+
+# Action 与 WebUI 共用的一份相机版本查询：
+#   · 10 分钟内的合法缓存直接复用，避免每次刷新都跑 dumpsys；
+#   · 缓存过期或没有缓存时实时探测，成功就写回 run/.camcache；
+#   · 探测失败但还留着上一次的合法结果时，继续展示旧版本（不把可用的版本号变成「未知」）。
+# 输出 <包名>|<展示版本>|<版本号>。仅当实时探测成功时才刷新缓存，两种调用者都不再各写一套。
+xc_cam_pkg_cached() {
+	_xccpc_cache="${MODDIR:-.}/run/.camcache"
+	_xccpc_old=""
+	_xccpc_new=""
+	_xccpc_mt=""
+	_xccpc_now=""
+	if [ -s "$_xccpc_cache" ]; then
+		_xccpc_old="$(head -n 1 "$_xccpc_cache" 2>/dev/null | tr -d '\r')"
+		if ! xc_cam_tuple_parse "$_xccpc_old"; then
+			_xccpc_old=""
+		fi
+	fi
+	if [ -n "$_xccpc_old" ]; then
+		_xccpc_mt="$(stat -c %Y "$_xccpc_cache" 2>/dev/null)"
+		_xccpc_now="$(date +%s 2>/dev/null)"
+		case "$_xccpc_mt:$_xccpc_now" in
+			*[!0-9:]*) _xccpc_mt="" ;;
+		esac
+		if [ -n "$_xccpc_mt" ]; then
+			_xccpc_age=$((_xccpc_now - _xccpc_mt))
+			if [ "$_xccpc_age" -ge 0 ] && [ "$_xccpc_age" -lt 600 ]; then
+				printf '%s' "$_xccpc_old"
+				return 0
+			fi
+		fi
+	fi
+	_xccpc_new="$(xc_cam_pkg_version 2>/dev/null | head -n 1 | tr -d '\r')"
+	if xc_cam_tuple_parse "$_xccpc_new"; then
+		mkdir -p "${_xccpc_cache%/*}" 2>/dev/null
+		_xccpc_tmp="${_xccpc_cache}.tmp.$$"
+		if printf '%s' "$_xccpc_new" > "$_xccpc_tmp" 2>/dev/null && mv -f "$_xccpc_tmp" "$_xccpc_cache" 2>/dev/null; then
+			rm -f "$_xccpc_tmp" 2>/dev/null
+		fi
+		printf '%s' "$_xccpc_new"
+		return 0
+	fi
+	if [ -n "$_xccpc_old" ]; then
+		printf '%s' "$_xccpc_old"
+		return 0
+	fi
+	[ -n "$_xccpc_new" ] && printf '%s' "$_xccpc_new"
+	return 1
 }
 
 # 判断包是否存在。xcamctl 里的同名实现已合并到这里，只此一份。
@@ -2360,9 +2409,9 @@ xc_cam_lib_sig() {
 # 拼出设备签名：本机所有影响"该用哪套参数"的维度
 xc_devsig() {
 	_cam="$(xc_cam_pkg_version)"
-	_cpkg="${_cam%%|*}"
-	_crest="${_cam#*|}"
-	_cver="${_crest%%|*}"
+	_cpkg="${_cam%%\|*}"
+	_crest="${_cam#*\|}"
+	_cver="${_crest%%\|*}"
 	printf 'model=%s(%s);platform=%s;soc=%s;tier=%s;miui=%s;android=%s;sdk=%s;cam=%s@%s;hal=%s;lib=%s;conf=%s;sensor=%s' \
 		"$(xc_gp ro.product.model 2>/dev/null)" \
 		"$(xc_gp ro.product.device 2>/dev/null)" \

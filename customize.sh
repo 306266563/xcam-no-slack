@@ -107,8 +107,8 @@ ui_print "  系统：Android ${_sdk} $(getprop ro.miui.ui.version.name 2>/dev/nu
 ui_print "  ABI：${_abi}"
 
 if [ -n "$_camv" ]; then
-	_cr="${_camv#*|}"
-	ui_print "  相机：${_camv%%|*} ${_cr%%|*}"
+	_cr="${_camv#*\|}"
+	ui_print "  相机：${_camv%%\|*} ${_cr%%\|*}"
 else
 	ui_print "  相机：未检测到"
 fi
@@ -183,7 +183,7 @@ if [ -f "$_ovf" ]; then
 	while IFS= read -r _line; do
 		case "$_line" in ''|'#'*) continue ;; esac
 		_line="$(printf '%s' "$_line" | tr -d '\r\n')"
-		_kind="${_line%%|*}"
+		_kind="${_line%%\|*}"
 		case "$_kind" in
 			prop) _nprop=$((_nprop + 1)) ;;
 			prop-if-exists)
@@ -195,8 +195,8 @@ if [ -f "$_ovf" ]; then
 				fi
 				;;
 			file)
-				_rest="${_line#*|}"; _d2="${_rest%%|*}"
-				_rest="${_rest#*|}"; _g="${_rest%%|*}"
+				_rest="${_line#*\|}"; _d2="${_rest%%\|*}"
+				_rest="${_rest#*\|}"; _g="${_rest%%\|*}"
 				if [ -d "$_d2" ] && ls "$_d2"/$_g >/dev/null 2>&1; then
 					_nfile=$((_nfile + 1))
 				else

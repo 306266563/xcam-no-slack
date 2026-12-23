@@ -55,17 +55,11 @@ _mod="$(xc_model_display 2>/dev/null)"
 [ -n "$_mod" ] && echo "机型 ${_mod}"
 echo "档位 ${_prof}"
 
-# 相机版本（与 WebUI 同一份缓存）
-_camv="$(head -n 1 "$MODDIR/run/.camcache" 2>/dev/null | tr -d '\r')"
+# 相机版本：与 WebUI 共用查询和缓存。Action 能拿到版本时也写回缓存，供 WebUI 随后读取。
+_camv="$(xc_cam_pkg_cached 2>/dev/null | head -n 1 | tr -d '\r')"
 _cver=""
 if xc_cam_tuple_parse "$_camv"; then
 	_cver="$XC_CAM_VER"
-fi
-if [ -z "$_cver" ] && command -v xc_cam_pkg_version >/dev/null 2>&1; then
-	_fresh="$(xc_cam_pkg_version 2>/dev/null | head -n 1 | tr -d '\r')"
-	if xc_cam_tuple_parse "$_fresh"; then
-		_cver="$XC_CAM_VER"
-	fi
 fi
 [ -n "$_cver" ] || _cver="未知"
 

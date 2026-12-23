@@ -187,12 +187,12 @@ $(grep -oE 'name="[A-Za-z_][A-Za-z0-9_.]*"' "$f" 2>/dev/null | sed 's/name="//;s
 	_ok=0; _miss=0
 	while IFS= read -r _line; do
 		case "$_line" in ''|'#'*) continue ;; esac
-		_kind="${_line%%|*}"
+		_kind="${_line%%\|*}"
 		case "$_kind" in
 			file)
-				_rest="${_line#*|}"
-				_rest="${_rest#*|}"; _rest="${_rest#*|}"
-				_key="${_rest%%|*}"
+				_rest="${_line#*\|}"
+				_rest="${_rest#*\|}"; _rest="${_rest#*\|}"
+				_key="${_rest%%\|*}"
 				;;
 			prop|prop-if-exists)
 				_key="$(printf '%s' "$_line" | cut -d'|' -f2)"

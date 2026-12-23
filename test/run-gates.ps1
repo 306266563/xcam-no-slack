@@ -1,7 +1,7 @@
 #  test/run-gates.ps1 —— 打包前的全部门禁，并行执行
 #
 #  为什么单独拎出来
-#  门禁从 4 道长到 29 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
+#  门禁从 4 道长到 31 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
 #  串行 1033 秒 —— 并发仍然更快，但四核跑四道重门时 CPU 本来就是满的，
 #  所以「提速」主要取决于减少工作量，不是调并发数。
 #  这些门之间没有依赖，全是只读检查，各自用 mktemp 建临时目录，
@@ -92,6 +92,11 @@ $gates += NewGate 'bash语法' 'pwsh' @('-NoProfile','-File',"$Root\test\bash-ch
 #   RISK_LEVEL 门控被删（安全机制失效）、xc_sensor_desc 被删两次、
 #   xc_dt_model 尾部被拼进别的函数、night_morpho_find 被吞进上层函数。
 $gates += NewGate '功能验证' $pyExe @("$Root\test\check-functions.py", $Root) '语法合法但函数被删或被吞' $false $true
+
+# 3.5 mksh 参数模式门
+#   Android 的 MIRBSD KSH 会把 ${x%%|*} 的裸 | 当作模式分支，返回空串；
+#   语法合法且 bash 能解析，却在真机上让相机版本、条目解析全部静默变空。
+$gates += NewGate 'mksh模式' $pyExe @("$Root\test\check-mksh-patterns.py", $Root) '参数展开裸 | 被 mksh 当分支，解析静默变空' $false $true
 
 # 4 解析器回归门
 #   xc_camera_list 的解析器同时踩两个坑：认的分节标题在实测设备上不是那个格式，
@@ -213,6 +218,8 @@ $gates += NewGate '更新链路' 'pwsh' @('-NoProfile','-File',"$Root\test\check
 $gates += NewGate 'WebUI' $gateBash @("$R/test/test-webui.sh") 'WebUI 页面不在包内、协议被撑破、白名单失效' $true $false
 # 26. 增量快照、硬件缓存与开关去抖不能以返回旧值为代价；后台 apply 必须串行并合并到最新档位。
 $gates += NewGate 'WebUI性能' $gateBash @("$R/test/test-webui-perf.sh") '快照指纹漏项、脏缓存未自愈或 apply 并发覆盖' $true $false
+# 26.5 可选增强档是叠加层：要实际写入条目，但不能改写用户主档；开关关闭后不能继续被无参 apply 应用。
+$gates += NewGate '增强档状态' $gateBash @("$R/test/test-enhancement-state.sh") '增强档条目未生效，或内部档名覆盖主档导致关闭后仍应用' $true $false
 # 27. 捐赠入口不能丢原图、写错文案或把焦点困死在弹层；无头 Edge 实际加载正式页面脚本并模拟执行桥。
 $gates += NewGate 'WebUI捐赠' $pyExe @("$Root\test\webui-donate-check.py") '捐赠弹层原图顺序、主题适配、焦点锁或关闭返还回归' $false $true
 
@@ -230,7 +237,7 @@ $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 29 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
+# 完整 31 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
 # 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
@@ -253,6 +260,7 @@ $checkPaths = @{
 	'语法守门'  = "$Root\test\syntax-check.ps1"
 	'bash语法'  = "$Root\test\bash-check.ps1"
 	'功能验证'  = "$Root\test\check-functions.py"
+	'mksh模式'  = "$Root\test\check-mksh-patterns.py"
 	'解析器回归' = "$Root\test\camera-parse.ps1"
 	'角色判定'  = "$Root\test\test-role-map.sh"
 	'平台判定'  = "$Root\test\test-platform.sh"
@@ -274,6 +282,7 @@ $checkPaths = @{
 	'更新链路'  = "$Root\test\check-update-json.ps1"
 	'WebUI'     = "$Root\test\test-webui.sh"
 	'WebUI性能' = "$Root\test\test-webui-perf.sh"
+	'增强档状态' = "$Root\test\test-enhancement-state.sh"
 	'WebUI捐赠' = "$Root\test\webui-donate-check.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"

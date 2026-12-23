@@ -101,8 +101,8 @@ xc_apply_profile() {
 			esac
 		done
 		case "$_line" in ''|'#'*) continue ;; esac
-		_kind="${_line%%|*}"
-		_rest="${_line#*|}"
+		_kind="${_line%%\|*}"
+		_rest="${_line#*\|}"
 		# kind 再做一次归一，防御"竖线前后多了空格"这类手滑
 		while :; do
 			case "$_kind" in
@@ -128,14 +128,14 @@ xc_apply_profile() {
 		fi
 		case "$_kind" in
 			prop)
-				_key="${_rest%%|*}"; _val="${_rest#*|}"
+				_key="${_rest%%\|*}"; _val="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_PROPS true)" = "true" ] || continue
 				xc_setprop "$_key" "$_val" && _n=$((_n + 1))
 				;;
 			prop-if-exists)
 				# 只在本机已有该属性时写，专为 MTK 设计（没有公开键名清单，避免编造）。
 				# 返回 2=跳过（不算失败）1=写入失败。
-				_key="${_rest%%|*}"; _val="${_rest#*|}"
+				_key="${_rest%%\|*}"; _val="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_PROPS true)" = "true" ] || continue
 				xc_setprop_if_exists "$_key" "$_val"
 				case "$?" in
@@ -148,7 +148,7 @@ xc_apply_profile() {
 				# 与 prop-if-exists 的区别：后者适合"确认存在才动"的保守场景（MTK 无公开键名清单）；
 				# 本指令适合 persist.vendor.camera.* 这类 HAL 自己读的键 —— 它们本来不在系统属性里，
 				# 等 HAL 读才有值，用 if-exists 会让档位形同虚设。风险仍为零：resetprop 不碰磁盘属性区。
-				_key="${_rest%%|*}"; _val="${_rest#*|}"
+				_key="${_rest%%\|*}"; _val="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_PROPS true)" = "true" ] || continue
 				xc_setprop_soft "$_key" "$_val" && _n=$((_n + 1))
 				;;
@@ -167,9 +167,9 @@ xc_apply_profile() {
 					_skipped=$((_skipped + 1))
 					continue
 				fi
-				_dir="${_rest%%|*}"; _rest="${_rest#*|}"
-				_glob="${_rest%%|*}"; _rest="${_rest#*|}"
-				_key="${_rest%%|*}"; _val="${_rest#*|}"
+				_dir="${_rest%%\|*}"; _rest="${_rest#*\|}"
+				_glob="${_rest%%\|*}"; _rest="${_rest#*\|}"
+				_key="${_rest%%\|*}"; _val="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_XML true)" = "true" ] || { _skipped=$((_skipped + 1)); continue; }
 				[ -d "$_dir" ] || { xc_debug "目录不存在，跳过: $_dir"; _skipped=$((_skipped + 1)); continue; }
 				xc_patch_override "$_dir" "$_glob" "$_key" "$_val" && _n=$((_n + 1))
@@ -189,9 +189,9 @@ xc_apply_profile() {
 					_skipped=$((_skipped + 1))
 					continue
 				fi
-				_tdir="${_rest%%|*}"; _rest="${_rest#*|}"
-				_tglob="${_rest%%|*}"; _rest="${_rest#*|}"
-				_tdelta="${_rest%%|*}"; _tcap="${_rest#*|}"
+				_tdir="${_rest%%\|*}"; _rest="${_rest#*\|}"
+				_tglob="${_rest%%\|*}"; _rest="${_rest#*\|}"
+				_tdelta="${_rest%%\|*}"; _tcap="${_rest#*\|}"
 				case "$_tdelta$_tcap" in
 					*[!0-9]*|'')
 						xc_warn "thermal-raise 的抬高量/上限必须是数字，跳过"
@@ -239,13 +239,13 @@ xc_apply_profile() {
 					xc_debug "RISK_LEVEL=safe，跳过 xml-floor-auto: $_line"
 					continue
 				fi
-				_xtag="${_rest%%|*}"; _rest2="${_rest#*|}"
-				_xmin="${_rest2%%|*}"
-				# 第 4 参不存在时 ${_rest2#*|} 会等于原串，据此判断
-				if [ "$_rest2" = "${_rest2#*|}" ]; then
+				_xtag="${_rest%%\|*}"; _rest2="${_rest#*\|}"
+				_xmin="${_rest2%%\|*}"
+				# 第 4 参不存在时 ${_rest2#*\|} 会等于原串，据此判断
+				if [ "$_rest2" = "${_rest2#*\|}" ]; then
 					_xscope=""
 				else
-					_xscope="${_rest2#*|}"
+					_xscope="${_rest2#*\|}"
 				fi
 
 				# min 写 auto = 按本机机型/世代查 config/night-floors.list，每台机器用自己的值。
@@ -327,7 +327,7 @@ xc_apply_profile() {
 					xc_debug "RISK_LEVEL=safe，跳过 add: $_line"
 					continue
 				fi
-				_tdir="${_rest%%|*}"; _fname="${_rest#*|}"
+				_tdir="${_rest%%\|*}"; _fname="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_LIB false)" = "true" ] || {
 					xc_debug "ENABLE_LIB=false，跳过 add $_fname"
 					continue
@@ -353,8 +353,8 @@ xc_apply_profile() {
 					xc_debug "RISK_LEVEL=safe，跳过 copy: $_line"
 					continue
 				fi
-				_src="$(xc_local_dir)/${_rest%%|*}"
-				_dst="${_rest#*|}"
+				_src="$(xc_local_dir)/${_rest%%\|*}"
+				_dst="${_rest#*\|}"
 				[ "$(xc_conf ENABLE_LIB false)" = "true" ] || { xc_debug "ENABLE_LIB=false，跳过 copy"; continue; }
 				if [ -f "$_src" ] && [ -d "$(dirname "$_dst")" ]; then
 					xc_write_atomic "$_src" "$_dst" && { xc_info "copy $_src -> $_dst"; _n=$((_n + 1)); }
@@ -376,7 +376,10 @@ xc_apply_profile() {
 		# 早期阶段（XC_PROP_ONLY=1）不落档位：那时只注了属性，文件/thermal/叠加层一条都没做，
 		# 这时候写 state 等于提前宣布「档位已应用」。未选过档位的机器会被写成 safe-defaults，
 		# 之后 WebUI 就再也分不清「用户真的选过」和「开机兜底过」了。留给 service.sh 写。
-		if [ "${XC_PROP_ONLY:-0}" != "1" ]; then
+		# 可选增强档是叠加层，不是用户选中的主档位：它们也会走到 depth=1，
+		# 但绝不能把 run/state 与 applied.conf 的 ACTIVE_PROFILE 改成 fast-camera 等内部名。
+		# 否则后台 apply 下一轮会把最后一个增强档误当主档重新应用，原选择丢失。
+		if [ "${XC_PROP_ONLY:-0}" != "1" ] && [ "${XC_APPLY_ENHANCEMENT:-0}" != "1" ]; then
 			printf '%s' "$_prof" > "$XC_MODSTATE"
 			xc_conf_set ACTIVE_PROFILE "$_prof"
 		fi
@@ -511,7 +514,8 @@ xc_apply_enhancements() {
 			continue
 		}
 		xc_info "应用增强档（来自 $_key）: $_prof"
-		xc_apply_profile "$_prof"
+		# 临时导出给整条继承链（如 leica-m9 -> leica-theme），只禁止写主档位，不改变应用内容。
+		XC_APPLY_ENHANCEMENT=1 xc_apply_profile "$_prof"
 		_any=1
 	done
 	# thermal 记账落盘。等全部档位记完账才知道该按哪个量改（同一文件可能被 4 度和 6 度同时盯上）。

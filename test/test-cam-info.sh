@@ -277,6 +277,20 @@ printf '%s' 'held.so:abcdef012345' > "$_hcache"
 _st="$(web_state)"
 expect_eq '未过期的合法 HAL 缓存被采用' 'held.so:abcdef012345' "$(state_field "$_st" hal)"
 
+echo '== 四B、Action 与 WebUI 共用缓存：成功写回、失败回退旧值 =='
+
+# 模拟 WebUI 壳里的探测失败：缓存已经过期，dumpsys/cmd 都拿不到版本。
+printf '%s' 'com.android.camera|5.1.001360.0|510013600' > "$_cache"
+touch -d '2 hours ago' "$_cache"
+rm -f "$_hcache"
+mv "$_tmp/dumpsys/com.android.camera" "$_tmp/dumpsys/com.android.camera.hidden"
+_st="$(web_state)"
+expect_eq '探测失败时回退上次有效版本，不显示未知' '5.1.001360.0' "$(state_field "$_st" camver)"
+expect_eq '回退旧值时不把过期缓存伪装成刚写入的新结果' 'com.android.camera|5.1.001360.0|510013600' "$(cat "$_cache")"
+_age=$(( $(date +%s) - $(stat -c %Y "$_cache") ))
+if [ "$_age" -ge 7000 ]; then ok '探测失败后旧缓存时间戳保持原样'; else bad "探测失败却刷新了缓存时间戳（age=$_age）"; fi
+mv "$_tmp/dumpsys/com.android.camera.hidden" "$_tmp/dumpsys/com.android.camera"
+
 echo '== 五、Action 已开启配置摘要（临时 applied.conf） =='
 
 action_text() {
@@ -285,6 +299,11 @@ action_text() {
 }
 _applied="$_tmp/mod/run/applied.conf"
 rm -f "$_applied"
+# Action 实时取得版本后必须写回同一缓存，WebUI 随后才能直接用这份结果。
+rm -f "$_cache"
+_ao="$(action_text)"
+expect_eq 'Action 取得有效版本后写入共享 .camcache' 'com.android.camera|5.1.001360.0|510013600' "$(cat "$_cache")"
+rm -f "$_cache"
 _ao="$(action_text)"
 expect_eq '默认配置摘要只列真实开启的六项（含非增强档）' \
 	'已开启配置 6 项：属性注入、改相机配置、开机自动应用、版本指纹监控、自动熔断、证据等级标注' \

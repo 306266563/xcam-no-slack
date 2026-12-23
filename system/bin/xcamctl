@@ -117,7 +117,7 @@ xc_cmd_status() {
 	# 相机 App 版本：判断参数档何时需要重新验证的关键一维
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
-		printf '相机App    : %s  版本 %s\n' "${_camv%%|*}" "$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+		printf '相机App    : %s  版本 %s\n' "${_camv%%\|*}" "$(printf '%s' "${_camv#*\|}" | cut -d'|' -f1)"
 	else
 		printf '相机App    : 未找到（装了第三方相机属正常，不影响属性注入）\n'
 	fi
@@ -261,11 +261,11 @@ xc_cmd_sig() {
 	# 解释相机版本的来源，避免被误认为模块写死的
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
-		_cp="${_camv%%|*}"; _cr="${_camv#*|}"
+		_cp="${_camv%%\|*}"; _cr="${_camv#*\|}"
 		printf '\n相机 App\n'
 		printf '  包名   : %s\n' "$_cp"
-		printf '  版本名 : %s\n' "${_cr%%|*}"
-		printf '  版本号 : %s\n' "${_cr#*|}"
+		printf '  版本名 : %s\n' "${_cr%%\|*}"
+		printf '  版本号 : %s\n' "${_cr#*\|}"
 		printf '  （版本来自 dumpsys package；dumpsys 不可用时显示"未知"而不是编一个）\n'
 	else
 		printf '\n相机 App\n  未找到系统相机包 —— 用 GCam 等第三方相机属正常；属性注入不依赖它\n'
@@ -314,7 +314,7 @@ xc_why_rule() {
 	# 相机版本是"这条结论何时需要重验"的依据，一并说清楚
 	_camv="$(xc_cam_pkg_version)"
 	if [ -n "$_camv" ]; then
-		printf '；本机相机 %s@%s' "${_camv%%|*}" "$(printf '%s' "${_camv#*|}" | cut -d'|' -f1)"
+		printf '；本机相机 %s@%s' "${_camv%%\|*}" "$(printf '%s' "${_camv#*\|}" | cut -d'|' -f1)"
 	fi
 }
 
@@ -346,7 +346,7 @@ xc_cmd_resolve() {
 	[ -n "$_rv_sdk" ] && _rv_sys="$_rv_sys (SDK $_rv_sdk)"
 	printf '  %-12s : %s\n' '系统' "$_rv_sys"
 	if [ -n "$_rv_camv" ]; then
-		printf '  %-12s : %s %s\n' '相机版本' "${_rv_camv%%|*}" "$(printf '%s' "${_rv_camv#*|}" | cut -d'|' -f1)"
+		printf '  %-12s : %s %s\n' '相机版本' "${_rv_camv%%\|*}" "$(printf '%s' "${_rv_camv#*\|}" | cut -d'|' -f1)"
 	else
 		printf '  %-12s : %s\n' '相机版本' '未找到系统相机'
 	fi
@@ -860,10 +860,10 @@ xc_cmd_check() {
 	# 用 for 遍历命令替换的输出。
 	set -f
 	for _row in $(xc_write_survey); do
-		_st="${_row%%|*}"
-		_rest="${_row#*|}"
-		_dir="${_rest%%|*}"
-		_opts="${_rest#*|}"
+		_st="${_row%%\|*}"
+		_rest="${_row#*\|}"
+		_dir="${_rest%%\|*}"
+		_opts="${_rest#*\|}"
 		case "$_st" in
 			writable) printf '  ✅ 可写   %s\n' "$_dir" ;;
 			readonly) printf '  ⚠ 只读   %s   (%s)\n' "$_dir" "$_opts"; _ro=$((_ro + 1)) ;;
@@ -933,7 +933,7 @@ XEOCF
 		_lk_dl=""
 		while IFS= read -r _lk_row; do
 			case "$_lk_row" in ''|'#'*) continue ;; esac
-			_lk_k="${_lk_row%%|*}"
+			_lk_k="${_lk_row%%\|*}"
 			[ -n "$_lk_k" ] || continue
 			_lk_x="$(grep "^${_lk_k}=" "$_lk_f" 2>/dev/null | head -n 1)"
 			_lk_x="${_lk_x#*=}"
@@ -2672,41 +2672,17 @@ xc_webui_state_render() {
 	xc_webui_kv "android" "$_wh_android"
 	xc_webui_kv "miui" "$_wh_miui"
 	xc_webui_kv "soc" "$_wh_soc"
-	# 相机包信息缓存 10 分钟：dumpsys 在部分机型上要几百毫秒到秒级，每次刷 state 都跑会把页面拖慢。
-	# 缓存只有在三字段完整、包名/版本字符合法且版本不等于包名时才算命中；
-	# 旧版可能留下空字段、包名当版本或「未知」的脏串，必须现场重算而不是再发给页面。
-	_camcache="$MODDIR/run/.camcache"
+	# 与 Action 共用查询/缓存：实时探测成功会落盘，WebUI 壳探测失败或缓存过期时
+	# 回退最后一次合法版本，不再把「本壳取不到」显示成相机版本未知。
+	_camv="$(xc_cam_pkg_cached 2>/dev/null | head -n 1 | tr -d '\r')"
 	_cpk=""
 	_cver=""
-	_cam_fresh=0
-	if [ -f "$_camcache" ]; then
-		_cm="$(stat -c %Y "$_camcache" 2>/dev/null)"
-		_cn="$(date +%s 2>/dev/null)"
-		case "$_cm" in ''|*[!0-9]*) _cm="" ;; esac
-		case "$_cn" in ''|*[!0-9]*) _cn="" ;; esac
-		if [ -n "$_cm" ] && [ -n "$_cn" ]; then
-			_cage=$((_cn - _cm))
-			if [ "$_cage" -ge 0 ] && [ "$_cage" -lt 600 ]; then
-				_camv="$(head -n 1 "$_camcache" 2>/dev/null | tr -d '\r')"
-				if xc_cam_tuple_parse "$_camv"; then
-					_cpk="$XC_CAM_PKG"
-					_cver="$XC_CAM_VER"
-					_cam_fresh=1
-				fi
-			fi
-		fi
-	fi
-	if [ "$_cam_fresh" = "0" ]; then
-		# 同步重算：旧实现 & + wait 在部分 APatch 壳里可能先返回，读到空临时文件。
-		_fresh="$(xc_cam_pkg_version 2>/dev/null | head -n 1 | tr -d '\r')"
-		if xc_cam_tuple_parse "$_fresh"; then
-			_cpk="$XC_CAM_PKG"
-			_cver="$XC_CAM_VER"
-			printf '%s' "$_fresh" > "$_camcache" 2>/dev/null
-		else
-			# 包名有效但版本还拿不到：只显示包名（版本留空由页面写「未知」），不写脏缓存。
-			_cpk="$XC_CAM_PKG"
-		fi
+	if xc_cam_tuple_parse "$_camv"; then
+		_cpk="$XC_CAM_PKG"
+		_cver="$XC_CAM_VER"
+	else
+		# 包名有效但版本还拿不到：只显示包名（版本留空由页面写「未知」）。
+		_cpk="$XC_CAM_PKG"
 	fi
 	# 最后兜底：直接 pm list 找 camera 包，避免因为 xc_pkg_exists 探测失败显示成「—」
 	if [ -z "$_cpk" ] && xc_has_cmd pm; then
