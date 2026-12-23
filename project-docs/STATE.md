@@ -2,7 +2,7 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.5 汇总发布 v1.8.4 交互修复与「关于本模块与社区」入口。构建及发布实测数据见本节末尾。
+> 最近一次收尾：2026-12-23，v1.8.5 已出包并发布为 Latest，汇总 v1.8.4 交互修复与「关于本模块与社区」入口。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，Android 真机仍待复测。
 
 ## [1.8.5] - 2026-12-23（当前）
 
@@ -12,7 +12,9 @@
 - **底栏与弹层交互**：v1.8.4 原先单独实现、未单独发版；按后续发版指令合入本版。点按底栏只切一次页，去掉整页淡入位移造成的重影；悬浮底栏可左右拖并吸附最近页签，切回全宽时保持居中；七个底部弹层可从标题、非正文区域或已到顶的正文下拉关闭，也支持轻甩关闭，交互控件不被手势劫持。见 `PRD-v1.8.4-webui-interactions.md` 与提交 `ee9c6dd`。
 - **主机验证**：既有 `tmp/ui-regression.cjs` 在集成后 **62 通过 / 0 失败**；新 `tmp/about-links-regression.cjs` **17 通过 / 0 失败**，覆盖结构与精确链接、Android 直达尝试和 HTTPS 回退、仅页面隐藏时不重定向、390/320 宽度、深色、键盘焦点、Esc、关闭按钮、拖拽关闭及无 pageerror。三张截图见 `tmp/about-light-390.png`、`tmp/about-dark-390.png`、`tmp/about-dark-320.png`；本轮图像理解后端不可用，仅完成自动几何与像素截图检查，未宣称目视签收。真机触感、帧率与 QQ 唤起待复测。
 - **静态门禁修订**：首次全量构建 28/29 通过，失败为 `test/test-webui.sh` 把所有 `href="https://"` 当成自动加载资源。关于页需要真实外链锚点供用户点击，改为禁止外链 `src/srcset/poster`、外部样式表、`@import` 和 `url()`；页面脚本不请求 GitHub/QQ，只有点击导航。不是删除离线约束。
-- **构建与发布**：发布时补记实测结果。
+- **构建与发布**：修订静态门禁后重跑全量 `build.ps1`，**29 道门禁全过**，632.0 秒；最终包 1232475 B、130 个文件，`test/verify-zip.ps1` **134 通过 / 0 失败**，包内 `module.prop` 为 `v1.8.5` / `11805`，`xcam-lut` 60288 B AArch64 ELF，SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0` 与源码树一致。本地 `dist/xcam_no_slack-v1.8.5.zip` SHA256 `a03ac639a6d2dd91319aa0809670bf5afc750bb71cf47b2703829aca14887e25`。
+- **GitHub 实测**：发布提交和轻量标签 `v1.8.5` 均为 `69ad4a4c106b974fcdc43310cd161fbdebd4e883`，`master` 已推送到 `origin`。GitHub `releases/latest` 实测 `tag_name=v1.8.5`、`draft=false`、`prerelease=false`、名称「相机不摆烂 v1.8.5」；附件 `xcam_no_slack-v1.8.5.zip` 为 `uploaded`、1232475 B、`sha256:a03ac639a6d2dd91319aa0809670bf5afc750bb71cf47b2703829aca14887e25`。从 Release URL 重新下载得到 1232475 B、同 SHA256，与本地和桌面副本一致。
+- **更新链路实测**：远端 raw `update.json` 已是 `v1.8.5` / `11805`，`zipUrl` 指向 `v1.8.5` 的 ASCII 资产名，`changelog` 仍为 raw master URL；远端 raw `changelog.md` 与本地 SHA256 均为 `218ca5702e94f5a2697a42d98f6c67c54fec068f6638b1808281391ab7d81efc`。桌面仅新增独立副本 `xcam_no_slack-v1.8.5.zip` 与 `release-notes-v1.8.5.md`，未覆盖旧版；v1.8.3 标签、Release 与附件保持原样。上述主机测试不替代 Android 真机、WebView 和真实 QQ 唤起验收。
 
 ---
 
