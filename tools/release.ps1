@@ -126,6 +126,7 @@ if ($LASTEXITCODE -ne 0) { throw 'git commit 失败' }
 
 # ---- 6. 推送代码与 tag -----------------------------------------------------
 & git tag $Tag
+if ($LASTEXITCODE -ne 0) { throw "git tag $Tag 失败（本地同名标签可能已存在）；已中止，未推送、未建 Release" }
 & git push origin master
 if ($LASTEXITCODE -ne 0) { throw 'git push master 失败' }
 & git push origin $Tag

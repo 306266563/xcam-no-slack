@@ -2,9 +2,19 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-24 凌晨，v1.8.8 本地候选已封版；v1.8.7 仍是远端最新已发布版本。候选未推送、未推远端标签、未建 Release。封版后用户授权直接 USB 复核：xaga 上功能通过、批量读取真机提速已实测；整包端到端未显示提速。xaga 结果已脱敏固化为主机第 34 道「xaga真机夹具」回归门禁；dada / polaris / qcom-3a-dump 专属项仍待对应设备。
+> 最近一次收尾：2026-12-24 凌晨，v1.8.8 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.8` 均为 `9dfccbba345c9a27ab86aac67b120217e1f024a7`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致，远端 raw `update.json` 已是 `v1.8.8` / `11808`。xaga 功能通过、批量读取函数真机提速；整包端到端收益仍未证实。dada 无真机沿用旧记录，polaris 卷帘实值与 `qcom-3a-dump` 落盘/恢复仍待对应设备。
 
-## [1.8.8] - 2026-12-23（本地候选，未发布）
+## [1.8.8] - 2026-12-24（已发布）
+
+### 正式发布：v1.8.8
+
+- **授权与提交**：用户明确要求提交并完成发版，dada 无真机沿用之前记录，不把未验写成已验。正式提交 `9dfccbba345c9a27ab86aac67b120217e1f024a7`（`补齐 xaga 真机验收并接入回归门禁`），tree `c7675f29f32656aa23566826ccc04256d8bf41fe`，包含 xaga 真机报告、9 个脱敏夹具、第 34 道门禁及两份日志的发布日期定稿。`.gitattributes` 把夹具目录设为 `binary`，提交内 `dumpsys.txt` 保持真机 CRLF；`git diff --cached --check` rc 0，`tmp/` 不入库。
+- **正式打包复验**：`pwsh -NoProfile -File build.ps1` 退出 0，完整门禁 **34/34 全部通过，总耗时 643.6 秒**（xaga 真机夹具门 109382 ms、14 项；更新链路 10746 ms）；`verify-zip.ps1` **134 通过 / 0 失败**，包内 **133** 个文件。最终产物 `dist/xcam_no_slack-v1.8.8.zip`，**1239319 B**，SHA256 `5335851fec472e0f8b194c2d0976ce723c438377f94e512dcd7d1dfe2ab0c249`。重建前封版候选 `e1532d6b0dc783b764c30d6a4fe48048999b4e16d89190f7f99a7a732c54d063` 备份在 `tmp/release-v1.8.8-pre-rebuild.zip`；两份 zip 解包后的 133 个文件逐文件 SHA256 差分 0，正式发布哈希以最终产物为准。
+- **标签与推送**：原本地 RC 标签 `v1.8.8` 指向 `5b563de39827820d19633705e95d8a4cd2f75c4d`，远端当时无同名标签。为防 `tools/release.ps1` 忽略 `git tag` 失败后推送旧标签，发布时先在本机 `refs/xcam-backup/v1.8.8-local-rc` 保留旧目标，再将轻量标签 `v1.8.8` 重指正式提交；经本机代理 HTTP/1.1 原子推送 `master` 与标签成功。`git ls-remote origin refs/heads/master refs/tags/v1.8.8` 实测两者均为 `9dfccbba345c9a27ab86aac67b120217e1f024a7`。
+- **GitHub Release**：`https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.8`，名称「相机不摆烂 v1.8.8」，`isDraft=false`、`isPrerelease=false`，`releases/latest` API 返回 `v1.8.8`。附件 `xcam_no_slack-v1.8.8.zip` 状态 `uploaded`、1239319 B、远端 digest `sha256:5335851fec472e0f8b194c2d0976ce723c438377f94e512dcd7d1dfe2ab0c249`。从 Release 重新下载到 `tmp/release-verify-v188/asset/`，尺寸与 SHA256 均与本地和桌面副本一致；Release 正文与 `release-notes-v1.8.8.md` 等长同文。
+- **更新链路实测**：远端 raw `update.json` 与本地逐字节相同（256 B，SHA256 `ca43cc0d4e5955cbd6d88f86ecc7bd78d0c744fc64c1f1ea040952648a147a07`）：`version=v1.8.8`、`versionCode=11808`，`zipUrl` 指向本版 Release 附件。远端 raw `changelog.md` 与本地逐字节相同（7716 B，SHA256 `c9e299b1f5fbd78f896ba15d22fd2531795ddf07d999775fde37f40bfa3bb3d5`），日期为 `[1.8.8] - 2026-12-24`。
+- **交付与边界**：桌面新增独立副本 `xcam_no_slack-v1.8.8.zip` 与 `release-notes-v1.8.8.md`，未覆盖旧版；旧 v1.8.7 桌面包仍为 1234553 B / SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。对外只写批量字段读取减少重复进程启动，不宣称整包提速。无 dada，不产生新的量化数字；polaris、`qcom-3a-dump` 专属真机项仍挂起。
+- **发版脚本护栏**：正式发布后补 `tools/release.ps1`：`git tag $Tag` 非零立即抛错并停止后续推送/建 Release，避免本地同名标签被误当新版本推到远端。该改动不进包、不改已推标签或 Release。
 
 ### 本地 RC：批量字段读取、位置回退护栏与封版
 
@@ -14,7 +24,7 @@
 - **防回退护栏**：`test/camera-contract.sh` 56 → **69 项通过、0 失败**。新增批量值、请求顺序、首/中/尾空列、全空行、旧 8 列、未知与缺字段名拒绝；静态规则先拿四个坏例自测（旧多变量 `IFS='|' read`、旧 `tolower($2)` 分摄、`cut`/`awk` 数字列赋给摄像头字段），再扫描三份生产脚本无命中。规则只覆盖已列举写法，不声称能证明一切位置读取。
 - **全量验收**：`build.ps1` 跑完整门禁 **33/33 通过，总耗时 622.4 秒**；字段契约门 41532 ms（69 项），更新链路 10946 ms。`verify-zip.ps1` **134 通过 / 0 失败**，包内 133 个文件。候选包 `dist/xcam_no_slack-v1.8.8.zip` 为 **1239319 B**，SHA256 `e1532d6b0dc783b764c30d6a4fe48048999b4e16d89190f7f99a7a732c54d063`。全部 33 门在打包前通过，打包后自检通过；之后只改文档，不再改变包内容。
 - **回滚与边界**：旧 v1.8.7 包备份到 `tmp/release-v1.8.7-backup/xcam_no_slack-v1.8.7.zip`，1234553 B，SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。本地提交并打轻量标签 `v1.8.8`，不 push、不推远端标签、不建 Release；`update.json` 指向未来正式版 URL，发布前不可当已上线更新源。`adb devices` 为空，真机量化、3A 实落盘与恢复仍未验证。
-- **本地封版记录**：候选提交 `5b563de39827820d19633705e95d8a4cd2f75c4d`（`封版 v1.8.8 本地候选`），tree `f4b7c22017db38793d329fffc75a98d598434e6b`，轻量标签 `v1.8.8` 指向该提交；提交后更新门禁复验 22 项通过，只读检查远端无同名标签。本条的哈希回填单独作为文档提交，不改候选包。
+- **本地封版记录**：候选提交 `5b563de39827820d19633705e95d8a4cd2f75c4d`（`封版 v1.8.8 本地候选`），tree `f4b7c22017db38793d329fffc75a98d598434e6b`，当时轻量标签 `v1.8.8` 指向该提交；提交后更新门禁复验 22 项通过，只读检查远端无同名标签。本条的哈希回填单独作为文档提交，不改候选包。正式发布时标签已重指 `9dfccbba345c9a27ab86aac67b120217e1f024a7`，旧目标保留在本机 `refs/xcam-backup/v1.8.8-local-rc`。
 
 ### 封版后 xaga 真机复核：功能通过、批量函数提速、整包未证实提速
 
