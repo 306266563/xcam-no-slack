@@ -2,18 +2,20 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.5 已出包并发布为 Latest，汇总 v1.8.4 交互修复与「关于本模块与社区」入口。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，Android 真机仍待复测。其后工作树另有两项 WebUI 修复待真机复测，未升版本、未重新出包。
+> 最近一次收尾：2026-12-23，v1.8.6 已出包并发布为 Latest，修复 LUT 任务计时与夜景步进。29 道门禁全过，出包自检 134 项通过；远端更新清单、更新日志、标签、附件重下载与 SHA256 已实测一致。主机与包级验证完成，Android 真机仍待复测。
 
-## 待发布修复 - 2026-12-23（工作树）
+## [1.8.6] - 2026-12-23（当前）
 
-### WebUI 夜景步进与任务胶囊计时
+### LUT 任务计时、夜景步进与发布实测
 
-- **夜景步进**：`nt-m` / `nt-y` 的权威数值保存在输入控件的 `_nightValue`，有效 DOM 数值优先、临时空串或非法文本回退到该值，再回退默认值。汇总、轨道点阵与实际写入参数统一使用它，首次点 `+` 不再把两个输入都当中点后跳成 4。控件与摘要见 `PRD-ui-optical-console.md`。
-- **任务胶囊计时**：LUT 等同步桥任务阻塞主线程时，计时改为四个独立 CSS 字轮（个位 1s、十位 10s、百位 100s、千位 1000s），每轮只对字轮应用 `transform: translateY` 并使用 `will-change: transform`，由合成器按真实时间推进。固定四位宽、前导补零，覆盖 `0000` 至 `9999` 秒；`prefers-reduced-motion: reduce` 下保留计时字轮。旧 `.task-time` 文本仍在每次 JS 心跳校准，供读屏与既有门禁读取。
-- **验证**：`test/webui-progress-check.py` 真实 Edge 390×844 **65/65**；`webui-action-check.py` **22/22**、`webui-switch-check.py` **30/30**、`webui-donate-check.py` **25/25**。临时 Puppeteer 探针在无头 Edge 虚拟时间核对 `0.2s→0000`、`3.5s→0003`、`10.05s→0010`、`100.05s→0100`、`1005.05s→1005`、`9999.05s→9999`，正常与减弱动效下四个字轮均有动画；夜景探针模拟 DOM 空串/非法值后，点 `nt-m+`、`nt-y+` 与「应用」均保持并提交正确值。`git diff --check` 通过。
-- **限制与范围**：桌面无头引擎在主线程忙时冻结页面计算时间线，无法复现 Android WebView 的独立合成器；合成器走字依据为只用可合成属性的工程实现，真机滚动流畅度与阻塞期间观感待实测。本次仅修 WebUI，未升版本、未构建安装包、未提交或推送。
+- **修复**：夜景 `nt-m` / `nt-y` 以最后可信整数 `_nightValue` 兜底，坏 DOM 不再让汇总、轨道、步进或「应用」跳档；LUT 任务胶囊改为四个仅用 `transform: translateY` 与 `will-change: transform` 的 CSS 字轮，固定补零显示 `0000`–`9999` 秒，保留读屏文本，减弱动效下保留计时。撤回非合成属性的前导零宽度动画，避免再次依赖主线程。
+- **主机验证**：`test/webui-progress-check.py` 真实 Edge 390×844 **65/65**；`webui-action-check.py` **22/22**、`webui-switch-check.py` **30/30**、`webui-donate-check.py` **25/25**。虚拟时钟探针核对 `0.2s→0000`、`3.5s→0003`、`10.05s→0010`、`100.05s→0100`、`1005.05s→1005`、`9999.05s→9999`，正常及减弱动效下四个字轮均有动画；夜景探针模拟 DOM 空串/非法值后，点 `nt-m+`、`nt-y+` 与「应用」均保持并提交正确值。`git diff --check` 通过。
+- **门禁与构建**：`tools/release.ps1` 升 `v1.8.6` / `11806`，全量 `build.ps1` **29 道门禁全部通过**，总耗时 **594.5 秒**；`test/verify-zip.ps1` **134 通过 / 0 失败**。最终包 `dist/xcam_no_slack-v1.8.6.zip` 为 **1234068 B、130 个文件**，包内 `module.prop` 是 `v1.8.6` / `11806`；`xcam-lut` 60288 B，包内外 SHA256 均为 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0`。本地包 SHA256 `60a44b33a5ddfc6b5fc6742bad4dfb0a0a223e24ded0ca7bb90fa19c859cae53`。
+- **GitHub 实测**：发布提交和轻量标签 `v1.8.6` 均为 `b8c781365c34af509fe7b27f5d040dffbbba89c2`，`master` 已推送到 `origin`；`releases/latest` 返回 `v1.8.6`，Release 名称「相机不摆烂 v1.8.6」，`draft=false`、`prerelease=false`。附件 `xcam_no_slack-v1.8.6.zip` 为 `uploaded`、1234068 B、`sha256:60a44b33a5ddfc6b5fc6742bad4dfb0a0a223e24ded0ca7bb90fa19c859cae53`。从 Release 资产 URL 重新下载到 `tmp/remote-xcam_no_slack-v1.8.6.zip`，大小与 SHA256 均与本地和桌面副本一致。
+- **更新链路实测**：远端 raw `update.json` 为 `v1.8.6` / `11806`，`zipUrl` 指向本版 ASCII 资产，`changelog` 仍为 raw master URL；带查询绕过与不带查询请求均为新版。远端 raw `update.json` 与本地 SHA256 同为 `c6b68645db7a33ab18eafa128616d5d40f522daf4d01a04b304dcf6dd9da4cea`；远端 raw `changelog.md` 与本地 SHA256 同为 `99c01c5c51854e5ae41e251e3726f789184a6fa0027a7c331c66b5df2bde1e08`，首段为 1.8.6 的三条修复。
+- **副本与限制**：桌面仅新增独立副本 `xcam_no_slack-v1.8.6.zip` 与 `release-notes-v1.8.6.md`，未覆盖旧版；v1.8.5 标签、Release 与附件保持原样。桌面包与本地包哈希一致。桌面无头引擎在忙主线程时会冻结页面计算时间线，不能模拟 Android WebView 独立合成器；真机阻塞期间走字、滚动流畅度与实际观感仍待实测。
 
-## [1.8.5] - 2026-12-23（当前）
+## [1.8.5] - 2026-12-23
 
 ### 关于与社区入口、底栏与弹层手势修复
 
