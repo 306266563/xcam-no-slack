@@ -2,6 +2,14 @@
 
 还没做的事，以及明确不再做的事。原 TODO-v1.0.2.txt / TODO-CAMERA2-TAGS.md 并入本文件。
 
+## 2026-12-23/24 收口状态
+
+- **Camera2 三标签已落代码**：`xc_camera_list` 追加卷帘、AE 模式、超焦距三列，`xcamctl cams` 同步显示；新增真实 polaris 片段与卷帘原文最小夹具。真机 dumpsys 未出现卷帘键，只有 HAL metadata 有原文，因此不假称已在真机读到该值，也未改 `boot`。见 `PRD-todo-closeout-20261223.md`。
+- **Camera2 字段契约已完成（打磨 D）**：`XC_CAMERA_FIELDS` 单点定义 11 个字段，物理去重/角色判定按名字建列，`xc_sensor_coverage`、`xcamctl cams`、`xcam-night` 命名读取；对外仍输出 11 列并兼容旧 8 列。本地 RC 中三处消费者进一步改为一次批量读取（批量基准 13549 → 1414 ms，仅主机合成夹具）；契约门扩到 69 项并加了已知位置写法的静态禁令。B（ISO 对照）只保留文档，C（3A 会话）暂缓，均未写代码。见 `PRD-polish-round-20261223.md`、`PRD-rc-seal-20261223.md`。
+- **qcom-3a-dump 已落独立诊断档**：只启用 KEYS 有原厂取值证据的三个开关并恢复缓冲；两个仅旧 TODO 提名的候选键留注释。无真机落盘验证，不能算已实测有效。
+- **dada 日志量化仍待真机**：离线无设备，只交付 `RUNBOOK-dada-log-quantify.md`；未产生新的量化数字。
+- **本地 RC 已封版**：`v1.8.8` / `11808`，全量门禁最终 **33/33 通过（622.4 秒）**，包自检 **134/0**，133 个文件，1239319 B，SHA256 `e1532d6b0dc783b764c30d6a4fe48048999b4e16d89190f7f99a7a732c54d063`。只提交并打在本地，不推送、不发布；正式发布与真机复测另行放行。细节与复盘见 STATE.md / dafeiyu-skill LEDGER.md。
+- **仍挂起**：`adb devices` 空，dada 日志量化、polaris 卷帘真机值、3A 实际落盘/恢复及真机延迟均未实测；离线基准只能证明本机合成夹具的前后差异。
 
 ---
 
@@ -103,7 +111,7 @@ v1.0.2 待办（v1.0.1 收尾时留）
 ## 待办：从 AOSP 标签表扩充 Camera2 元数据读取
 
 > 记录时间：v1.0.1 周期
-> 状态：未做。需要改 `xc_camera_list` 的 awk 解析器，属高风险区，单独做。
+> 状态：字段解析与三标签已落代码，11 列协议已收口为字段契约；下方 Camera2→morpho ISO 对照仍只保留调研，未写代码，3A 会话命令暂缓。见顶部收口状态与 `PRD-polish-round-20261223.md`。
 
 ### 为什么值得做
 
@@ -152,4 +160,3 @@ ISO 范围。拿它和 morpho 里算出的范围**对一下**，就能确定映�
 - AOSP `camera_metadata_tags.h` —— 全部 `android.*` 标签名与类型
 - AOSP 会话参数文档 —— `org.codeaurora.qcamera3.sessionParameters.*`
 - 模块内已有：`config/pipeline.list`、`project-docs/KEYS.md`
-

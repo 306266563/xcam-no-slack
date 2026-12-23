@@ -1,0 +1,10 @@
+  API1 info:
+    Has a flash unit: true
+    Facing: Back
+  API2 camera characteristics:
+    Dumping camera metadata array: 2 / 2 entries, 0 / 0 bytes of extra data.
+      Version: 1, Flags: 00000000
+      android.sensor.rollingShutterSkew (e001a): int64[1]
+        [32101911 ]
+      android.info.supportedHardwareLevel (150000): byte[1]
+        [FULL ]

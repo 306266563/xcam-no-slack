@@ -219,7 +219,11 @@ for _s in $(xc_tuning_sensors 2>/dev/null) ; do
 done
 
 if [ -n "$_cams" ]; then
-	printf '%s\n' "$_cams" | while IFS='|' read -r _id _face _ap _fl _ps _px _iso _lvl; do
+	printf '%s\n' "$_cams" | while IFS= read -r _row; do
+		_night_fields="$(xc_camera_fields "$_row" id facing aperture focal physical pixel iso)" || continue
+		IFS="$XC_CAMERA_US" read -r _id _face _ap _fl _ps _px _iso <<EOF
+$_night_fields
+EOF
 		[ -n "$_id" ] || continue
 		case "$(printf '%s' "$_face" | tr 'A-Z' 'a-z')" in
 			front) _pos="前置" ;;
@@ -275,8 +279,14 @@ if [ -n "$_cams" ]; then
 		fi
 		printf '\n'
 	done
-	_nback=$(printf '%s\n' "$_cams" | awk -F'|' 'tolower($2)=="back"{n++} END{print n+0}')
-	_nfront=$(printf '%s\n' "$_cams" | awk -F'|' 'tolower($2)=="front"{n++} END{print n+0}')
+	_nback=$(printf '%s\n' "$_cams" | awk -F'|' -v cam_fields="$XC_CAMERA_FIELDS" '
+		BEGIN { nc = split(cam_fields, cam_name, " "); for (k = 1; k <= nc; k++) col[cam_name[k]] = k }
+		tolower($(col["facing"])) == "back" { n++ }
+		END { print n + 0 }')
+	_nfront=$(printf '%s\n' "$_cams" | awk -F'|' -v cam_fields="$XC_CAMERA_FIELDS" '
+		BEGIN { nc = split(cam_fields, cam_name, " "); for (k = 1; k <= nc; k++) col[cam_name[k]] = k }
+		tolower($(col["facing"])) == "front" { n++ }
+		END { print n + 0 }')
 	printf '  合计: 后摄 %s 颗、前摄 %s 颗（Camera2 报数）\n' "$_nback" "$_nfront"
 	printf '  以上光圈/焦距/底尺寸/像素都是本机真实读数。\n'
 	printf '  sensor 型号：厂商不暴露的直接读值是拿不到的。凡标着\n'

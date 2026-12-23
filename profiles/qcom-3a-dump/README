@@ -1,0 +1,17 @@
+骁龙 8 至尊版（sm8750）3A 调试数据落盘诊断档，不是画质提升档。
+
+用途：重新打开 3A 调试数据落盘，并用原厂缓冲量，供 PC 端分析每帧 AE/AF/AWB 中间数据。
+依据：dada（Xiaomi 15）与 haotian（Xiaomi 15 Pro）原厂 camxoverridesettings.txt；
+键名和取值见 project-docs/KEYS.md。没有在该档做过新的真机验证。
+
+启用：先确认 RISK_LEVEL=file（否则 file| 条目会被跳过）：xcamctl set RISK_LEVEL file
+      然后 xcamctl apply qcom-3a-dump
+回退：xcamctl rollback（或重新应用你原来的 soc-/device- 档）
+成本：3A 调试数据与日志会增加写盘与 I/O；诊断结束及时回退。输出通常在
+/data/vendor/camera/，具体文件名随平台/版本变化，需 PC 端工具分析。
+
+本档继承 soc-qcom-8elite 的低风险日志收敛，只额外把 enable3ADebugData、
+enable3ADebugDataCustomFilter、enablePostCustomized3ADebugData 设 TRUE，
+并把 AEC/AF/AFD/AWB 四个 debugDataSize 恢复到原厂量。
+enableTuningMetadata、dumpDebugDataEveryProcessResult 只在旧 TODO 出现过名字，
+现有本机转储没有取值证据，因此在 overrides.list 里仅作为注释候选，不默认启用。

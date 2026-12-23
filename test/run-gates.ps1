@@ -1,7 +1,7 @@
 #  test/run-gates.ps1 —— 打包前的全部门禁，并行执行
 #
 #  为什么单独拎出来
-#  门禁从 4 道长到 31 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
+#  门禁从 4 道长到 33 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
 #  串行 1033 秒 —— 并发仍然更快，但四核跑四道重门时 CPU 本来就是满的，
 #  所以「提速」主要取决于减少工作量，不是调并发数。
 #  这些门之间没有依赖，全是只读检查，各自用 mktemp 建临时目录，
@@ -125,6 +125,11 @@ $gates += NewGate '全命令审计' $gateBash @("$R/test/audit-commands.sh", $R)
 #   解析结果为空且不报错。而 KernelSU 每次装模块都重启，自检必然撞上这个状态。
 $gates += NewGate '读取回退' $gateBash @("$R/test/camera-list-fallback.sh", $R) '相机 provider 未启动时静默返回空' $true $false
 
+# 8.5 Camera2 字段契约门
+#   camera 列表的 | 协议被多处以 $1…$11 手动消费，加列时会静默错位。
+#   本门锁住字段表的唯一来源、按名取值的空列/旧 8 列兼容，以及 parser/cams 实际读数。
+$gates += NewGate '字段契约' $gateBash @("$R/test/camera-contract.sh", $R) '加列后消费者按位置取错值' $true $false
+
 # 9 morpho 字段门
 #   夜景报告原来只解析 mergenumber / y_nr_level，漏了 sharpness 与
 #   spike_noise_level —— 而这两个正是清晰度和夜景亮噪点的抓手。
@@ -223,6 +228,10 @@ $gates += NewGate '增强档状态' $gateBash @("$R/test/test-enhancement-state.
 # 27. 捐赠入口不能丢原图、写错文案或把焦点困死在弹层；无头 Edge 实际加载正式页面脚本并模拟执行桥。
 $gates += NewGate 'WebUI捐赠' $pyExe @("$Root\test\webui-donate-check.py") '捐赠弹层原图顺序、主题适配、焦点锁或关闭返还回归' $false $true
 
+# 28. 离线采集分析器：日志方言、动态 HAL、时间证据配对与两套真机回归。
+#     只测能跑不测数字，会把旧报告里按开始时刻硬编码的 0,5 错配再放回来。
+$gates += NewGate '采集分析' $pyExe @('-X','utf8','-m','unittest','discover','-s',"$Root\test",'-p','test_capture_analyzer.py') '拍照采集分析漏字段、方言回归或 HAL 相机错配' $false $true
+
 # 24/25 LUT 成片后处理：脚本集成 + 同一份 C 源码的原生像素对照。
 #     只测壳不测算法会漏掉 LUT 通道/轴序写反；只测算法不测转发会漏掉
 #     显式输入缺 --in、WebUI @XOK/@XERR、跳过派生图等真实入口问题。
@@ -237,7 +246,7 @@ $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 31 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
+# 完整 33 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
 # 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
@@ -266,6 +275,7 @@ $checkPaths = @{
 	'平台判定'  = "$Root\test\test-platform.sh"
 	'全命令审计' = "$Root\test\audit-commands.sh"
 	'读取回退'  = "$Root\test\camera-list-fallback.sh"
+	'字段契约'  = "$Root\test\camera-contract.sh"
 	'morpho字段' = "$Root\test\morpho-fields.sh"
 	'scope链路' = "$Root\test\scope-morpho.sh"
 	'文档不入包' = "$Root\test\no-md-in-module.ps1"
@@ -284,6 +294,7 @@ $checkPaths = @{
 	'WebUI性能' = "$Root\test\test-webui-perf.sh"
 	'增强档状态' = "$Root\test\test-enhancement-state.sh"
 	'WebUI捐赠' = "$Root\test\webui-donate-check.py"
+	'采集分析' = "$Root\test\test_capture_analyzer.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"
 	'全盘排查'  = "$Root\test\full-audit.ps1"

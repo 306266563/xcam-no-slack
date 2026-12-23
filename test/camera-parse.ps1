@@ -66,12 +66,18 @@ if ($fnStart -lt 0) { Fail "在 $SrcRel 里找不到 xc_camera_list() 定义" }
 #   本项目真实事故就是「搜不到时索引退化成 0」而代码照常往下跑。
 # ⚠ 用 -like 通配符而不是正则：正则里的单引号在 PowerShell 里嵌套引号
 #   极易出错（本项目已有一次「PowerShell 引号拆坏」的事故）。
-# ⚠ 起始行是 `dumpsys media.camera 2>/dev/null | awk '` ——
-#   awk 不在行首，所以判据是「含 `| awk '` 且以引号收尾」，不是 StartsWith('awk')。
+# ⚠ 起始行是 `... | awk -v cam_fields="$XC_CAMERA_FIELDS" '` ——
+#   awk 不在行首，判据是「含 `| awk -v cam_fields=` 且以引号收尾」，不是 StartsWith('awk')。
 # ⚠ 结束行会被改造成 `')"` 或 `'`（当整个 awk 被 $( ) 包起来时）。
 #   所以判据是「以单引号开头」，不要写死等于 `'` ——
 #   第一版就是写死了，结果 xc_camera_list 被改成 $( ... ) 之后本门立刻误报。
-$needle = "| awk '"
+$camFields = $null
+foreach ($t in $lines) {
+    if ($t -match '^XC_CAMERA_FIELDS=''([a-z ]+)''$') { $camFields = $Matches[1]; break }
+}
+if (-not $camFields) { Fail "在 $SrcRel 里找不到 XC_CAMERA_FIELDS 字段表 —— 抽取到的解析器将没有列协议" }
+
+$needle = '| awk -v cam_fields='
 for ($i = $fnStart; $i -lt $lines.Count; $i++) {
     $t = $lines[$i]
     if ($t.Contains($needle) -and $t.TrimEnd().EndsWith("'")) { $awkStart = $i; break }
@@ -135,7 +141,7 @@ try {
         $a = ($awkFile -replace '\\', '/')
         $b = ($bash -replace '\\', '/')
         # -v BASH 规避：直接让 bash 读 awk 程序文件，再用样本作输入
-        $actual = (& $bash -c "awk -f '$a' '$u'" 2>&1) -join "`n"
+        $actual = (& $bash -c "awk -v cam_fields='$camFields' -f '$a' '$u'" 2>&1) -join "`n"
         $actual = $actual.TrimEnd("`r", "`n")
 
         if ($actual -eq $expected) {

@@ -13,7 +13,7 @@
 
 - HAL 快照：`adb exec-out su -c 'dumpsys media.camera'`，约每 0.75–1.2 s 一张；`dumpsys media.camera` 不支持 `-h`，每次是全量转储。
 - 事件日志：`adb logcat -b main,system,events -v threadtime -T 1`。完整拍照事件的判据以日志为准，因为 snapshot 会漏掉短时 metadata。
-- 整理工具：`python tools/analyze-camera-capture.py tmp/device-xaga-20261223`，生成 `hal-timeseries.tsv`（47 条活动记录）与 `photo-timeline.tsv`（10 条成片记录）。
+- 整理工具：正式 `tools/analyze-camera-capture.py`，自动识别旧版 `live/logcat-raw.log` + `live/hal-*` 布局与 `miui-savepath` 方言。复现：`python tools/analyze-camera-capture.py tmp/device-xaga-20261223 --out tmp/device-xaga-20261223/analysis-v2 --properties test/fixtures/device-xaga.properties`；默认写到 `<capture>/analysis/`。本次输出 `photo-timeline.tsv`（10 条成片）、`hal-time-series.tsv`（47 条活动 HAL 记录）与 `summary.json`（动态相机、流、在途请求、metadata、指标与时间证据）；摘要中的属性只含白名单键，不回写模块或设备。
 
 ## 设备与属性基线
 

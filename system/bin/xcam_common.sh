@@ -754,6 +754,65 @@ xc_sensor_pattern() {
 	printf '%s' '(S5K[A-Z0-9]{3,5}|IMX[0-9]{3,4}|OV[0-9]{2,4}[A-Z0-9]{0,3}|GC[0-9]{2,4}[A-Z0-9]{0,2}|SC[0-9]{2,4}[A-Z0-9]{0,3}|HI[0-9]{3,4})'
 }
 
+# --- Camera2 字段契约 ---
+# xc_camera_list 的 | 行是 parser、物理去重、角色判定、cams 展示与诊断共用的协议。
+# 字段名和顺序只在这里定义一次；AWK 消费者按 col["名字"] 取列，shell 消费者用
+# xc_camera_field <行> <名字>。加字段时改这里和解析取值，不再到处数 $N。
+XC_CAMERA_FIELDS='id facing aperture focal physical pixel iso level rolling ae hyper'
+# 批量读取用一个不会出现在参数/型号文本里的 ASCII US（0x1f）分隔，
+# 这样空列保留，值里的空格也不会被 shell 按空白折叠。
+XC_CAMERA_US="$(printf '\037')"
+
+# 从一行 | 协议里按字段名取值；旧 8 列输入的后三个字段自然为空。未知字段返回 2。
+xc_camera_field() {
+	[ "$#" -eq 2 ] || return 2
+	printf '%s\n' "$1" | awk -F'|' -v names="$XC_CAMERA_FIELDS" -v want="$2" '
+		BEGIN {
+			n = split(names, a, " ")
+			for (i = 1; i <= n; i++) if (a[i] == want) { idx = i; break }
+			if (idx == 0) { bad = 1; exit 2 }
+		}
+		NR == 1 { print $idx; done = 1 }
+		END { if (!done && !bad) print "" }
+	'
+}
+
+# 同一行一次 awk 取多个字段，按请求顺序用 $XC_CAMERA_US 连接并换行。
+# 任一名为空或不在字段表：返回 2 且 stdout 一个字节也不输出（不能吐半行）。
+# 调用方：fields="$(xc_camera_fields "$row" id facing ...)" || continue
+#         IFS="$XC_CAMERA_US" read -r _id _face ... <<EOF
+# $fields
+# EOF
+# 不要再为同一行逐字段调用 xc_camera_field——那会每字段起一次 awk。
+xc_camera_fields() {
+	[ "$#" -ge 2 ] || return 2
+	_xcaf_row="$1"
+	shift
+	for _xcaf_name in "$@"; do
+		case " $XC_CAMERA_FIELDS " in
+			*" $_xcaf_name "*) ;;
+			*) return 2 ;;
+		esac
+	done
+	printf '%s\n' "$_xcaf_row" | awk -F'|' -v names="$XC_CAMERA_FIELDS" -v wants="$*" '
+		BEGIN {
+			us = sprintf("%c", 31)
+			n = split(names, a, " ")
+			for (i = 1; i <= n; i++) col[a[i]] = i
+			m = split(wants, w, " ")
+		}
+		NR == 1 {
+			for (j = 1; j <= m; j++) {
+				if (j > 1) printf "%s", us
+				printf "%s", $(col[w[j]])
+			}
+			printf "\n"
+			done = 1
+		}
+		END { if (!done) printf "\n" }
+	'
+}
+
 # --- 本机摄像头数量 ---
 # 逻辑 ID 数（Camera2 设备数，一颗物理常暴露成多个）≠ 物理摄像头数（按规格指纹去重）。
 # 只有物理数能跟识别出的型号数比：MIX 2S 实测逻辑 5、物理 3、型号 3 全识别，拿 5 比 3 会假报 2 颗未识别。
@@ -770,9 +829,14 @@ xc_camera_count_logical() {
 xc_camera_list_physical() {
 	_cams="$(xc_camera_list 2>/dev/null)"
 	[ -n "$_cams" ] || return 1
-	printf '%s\n' "$_cams" | awk -F'|' '
+	printf '%s\n' "$_cams" | awk -F'|' -v cam_fields="$XC_CAMERA_FIELDS" '
+		BEGIN {
+			n = split(cam_fields, a, " ")
+			for (i = 1; i <= n; i++) col[a[i]] = i
+		}
 		{
-			sig = tolower($2) "|" $3 "|" $4 "|" $5 "|" $6
+			sig = tolower($(col["facing"])) "|" $(col["aperture"]) "|" \
+				$(col["focal"]) "|" $(col["physical"]) "|" $(col["pixel"])
 			if (seen[sig]++) next
 			print
 		}'
@@ -932,7 +996,11 @@ xc_sensor_coverage() {
 	# 有厂商清单/文件名来源的型号够用就直接算完整
 	[ "$_nm" -ge "$_nc" ] 2>/dev/null && return 0
 	# 不够时逐颗数：能反推出候选的也算有型号
-	xc_camera_list_physical 2>/dev/null | while IFS='|' read -r _id _fc _ap _fl _psz _px _iso _lvl; do
+	xc_camera_list_physical 2>/dev/null | while IFS= read -r _row; do
+		_cov_fields="$(xc_camera_fields "$_row" id facing physical)" || continue
+		IFS="$XC_CAMERA_US" read -r _id _fc _psz <<EOF
+$_cov_fields
+EOF
 		[ -n "$_id" ] || continue
 		_s=""
 		if [ -n "$_fc" ]; then
@@ -1800,7 +1868,11 @@ xc_cam_role_map() {
 	_cams="$(xc_camera_list 2>/dev/null)"
 	[ -n "$_cams" ] || return 1
 	# 先按物理指纹去重，再判角色（真机实测教训见上方注释）
-	printf '%s\n' "$_cams" | awk -F'|' '
+	printf '%s\n' "$_cams" | awk -F'|' -v cam_fields="$XC_CAMERA_FIELDS" '
+		BEGIN {
+			ncam = split(cam_fields, cam_name, " ")
+			for (cam_k = 1; cam_k <= ncam; cam_k++) col[cam_name[cam_k]] = cam_k
+		}
 		function num(x) { return x + 0 }
 		# 指纹必须列全：漏掉焦距时，f/2.4 的超广角(1.85mm) 与长焦(7.0mm)
 		# 指纹相同，被并成一颗，长焦整个消失。像素阵列读不到时仍要求其它项全同。
@@ -1822,8 +1894,9 @@ xc_cam_role_map() {
 		}
 		{
 			n++
-			_id[n] = $1; _f[n] = tolower($2); _a[n] = $3; _fl[n] = num($4)
-			_p[n] = $5; _x[n] = $6
+			_id[n] = $(col["id"]); _f[n] = tolower($(col["facing"]))
+			_a[n] = $(col["aperture"]); _fl[n] = num($(col["focal"]))
+			_p[n] = $(col["physical"]); _x[n] = $(col["pixel"])
 		}
 		END {
 			# ---- ① 物理指纹去重：同一颗摄像头的多个逻辑 ID 只留一个 ----
@@ -2061,7 +2134,11 @@ xc_camera_list() {
 		sleep 1 2>/dev/null
 		dumpsys media.camera > "$_tf" 2>/dev/null
 	fi
-	_out="$(cat "$_tf" | awk '
+	_out="$(cat "$_tf" | awk -v cam_fields="$XC_CAMERA_FIELDS" '
+		BEGIN {
+			cam_n = split(cam_fields, cam_name, " ")
+			if (cam_n < 1) exit 2
+		}
 		# dumpsys 给的是 float32 原始值（1.88999999），在解析层统一取两位小数，
 		# 下游（cams / night / 角色映射）不用各管一遍。
 		function r2(x) {
@@ -2075,9 +2152,23 @@ xc_camera_list() {
 			if (k >= 2) return sprintf("%.2f %.2f", a[1] + 0, a[2] + 0)
 			return r2(a[1])
 		}
+		function trim(s) {
+			gsub(/^[ \t]+/, "", s)
+			gsub(/[ \t]+$/, "", s)
+			return s
+		}
 		function flush() {
 			if (!active) return
-			printf "%s|%s|%s|%s|%s|%s|%s|%s\n", id, face, r2(ap), r2(fl), r2pair(psz), px, iso, lvl
+			# 输出列序只跟字段表走；这里只负责把解析变量对应到字段名。
+			cv["id"] = id; cv["facing"] = face
+			cv["aperture"] = r2(ap); cv["focal"] = r2(fl)
+			cv["physical"] = r2pair(psz); cv["pixel"] = px
+			cv["iso"] = iso; cv["level"] = lvl; cv["rolling"] = rs
+			cv["ae"] = ae; cv["hyper"] = hf
+			line = ""
+			for (cam_k = 1; cam_k <= cam_n; cam_k++)
+				line = line (cam_k > 1 ? "|" : "") cv[cam_name[cam_k]]
+			printf "%s\n", line
 		}
 		# 显式 ID（一般出现在每个摄像头块里、Facing 之前）
 		/^[ \t]*Camera[ \t]+ID[ \t]*:/ {
@@ -2092,7 +2183,7 @@ xc_camera_list() {
 			n++
 			if (pend != "") { id = pend; pend = "" } else { id = n - 1 }
 			v = $0; sub(/.*:[ \t]*/, "", v); face = v
-			ap=""; fl=""; psz=""; px=""; iso=""; lvl=""
+			ap=""; fl=""; psz=""; px=""; iso=""; lvl=""; rs=""; ae=""; hf=""
 			active = 1
 			next
 		}
@@ -2105,6 +2196,7 @@ xc_camera_list() {
 		/^[ \t]*(Available|android\.)/ && /:[ \t]*\[/ {
 			v = $0
 			sub(/^[^:]*:[ \t]*\[/, "", v); sub(/\].*$/, "", v)
+			v = trim(v)
 			# 字段名忽略大小写：旧排版写的是小写 apertures，
 			# 只匹配大写会静默漏掉光圈。
 			_l = tolower($0)
@@ -2113,6 +2205,9 @@ xc_camera_list() {
 			else if (_l ~ /physical ?size/)                       psz = v
 			else if (_l ~ /pixel ?array ?size/)                   px  = v
 			else if (_l ~ /sensitivity ?range/)                   iso = v
+			else if (_l ~ /rollingShutterSkew/)                   rs  = v
+			else if (_l ~ /aeAvailableModes/)                     ae  = v
+			else if (_l ~ /hyperfocalDistance/)                   hf  = v
 			want = ""
 			next
 		}
@@ -2122,15 +2217,22 @@ xc_camera_list() {
 		/^[ \t]*(Physical size[ \t]*:|android\.sensor\.info\.physicalSize)/                  { want = "psz"; next }
 		/^[ \t]*(Pixel array size[ \t]*:|android\.sensor\.info\.pixelArraySize)/             { want = "px";  next }
 		/^[ \t]*(Sensitivity range[ \t]*:|android\.sensor\.info\.sensitivityRange)/          { want = "iso"; next }
+		/^[ \t]*android\.sensor\.rollingShutterSkew[ \t]*\(/ { want = "rs"; next }
+		/^[ \t]*android\.control\.aeAvailableModes[ \t]*\(/   { want = "ae"; next }
+		/^[ \t]*android\.lens\.info\.hyperfocalDistance[ \t]*\(/ { want = "hf"; next }
 		# (a) 值行：只在刚出现过字段名时才取值，否则会误吃别的方括号行
 		want != "" && /^[ \t]*\[/ {
 			v = $0
 			sub(/^[ \t]*\[/, "", v); sub(/\].*$/, "", v)
+			v = trim(v)
 			if      (want == "ap")  ap  = v
 			else if (want == "fl")  fl  = v
 			else if (want == "psz") psz = v
 			else if (want == "px")  px  = v
 			else if (want == "iso") iso = v
+			else if (want == "rs")  rs  = v
+			else if (want == "ae")  ae  = v
+			else if (want == "hf")  hf  = v
 			want = ""
 			next
 		}

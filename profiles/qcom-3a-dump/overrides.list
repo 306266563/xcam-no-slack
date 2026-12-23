@@ -1,0 +1,29 @@
+# qcom-3a-dump —— sm8750 3A 调试数据落盘诊断档（显式选用，非默认）
+# 证据：KEYS.md 5.8 / local/probe-1028 的 dada 与 haotian 原厂配置。
+# 三个 3A 数据开关原厂 TRUE，soc-qcom-8elite 为降日志设成 FALSE；本档按诊断需要恢复。
+# 只恢复已知键和原厂缓冲值，不把只有名字的候选键当作已验证开关。
+
+file|/vendor/etc/camera|camxoverridesettings.txt|enable3ADebugData|TRUE
+file|/odm/etc/camera|camxoverridesettings.txt|enable3ADebugData|TRUE
+file|/vendor/etc/camera|camxoverridesettings.txt|enable3ADebugDataCustomFilter|TRUE
+file|/odm/etc/camera|camxoverridesettings.txt|enable3ADebugDataCustomFilter|TRUE
+file|/vendor/etc/camera|camxoverridesettings.txt|enablePostCustomized3ADebugData|TRUE
+file|/odm/etc/camera|camxoverridesettings.txt|enablePostCustomized3ADebugData|TRUE
+
+# 父档为了降写盘量把缓冲降到了 2048 / 16384 / 0 / 65536；
+# 本档是显式诊断，恢复原厂 110000 / 110000 / 1000 / 250000，避免开着开关却采样不足。
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|110000
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAEC|110000
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAF|110000
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAF|110000
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAFD|1000
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAFD|1000
+file|/vendor/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|250000
+file|/odm/etc/camera|camxoverridesettings.txt|debugDataSizeAWB|250000
+
+# 旧 TODO 还列过下面两个键，但本机转储的键表里没有取值证据，不默认写入。
+# 若要实验，一次只取消一个键的两个路径，并先备份/确认可 rollback。
+# file|/vendor/etc/camera|camxoverridesettings.txt|enableTuningMetadata|TRUE
+# file|/odm/etc/camera|camxoverridesettings.txt|enableTuningMetadata|TRUE
+# file|/vendor/etc/camera|camxoverridesettings.txt|dumpDebugDataEveryProcessResult|TRUE
+# file|/odm/etc/camera|camxoverridesettings.txt|dumpDebugDataEveryProcessResult|TRUE

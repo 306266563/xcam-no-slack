@@ -168,6 +168,10 @@ MTK 与高通的根本区别在于画质参数编译进 `.so` 与闭源 `dwp`，
 | `device-xaga` | `soc-mtk-d8100` | 7 | 16 | Redmi Note 11T Pro |
 | `device-songyuan` | `soc-qcom-8elite-gen5` | 0 | 19 | REDMI K100 Pro Max，四摄，型号存十六进制代号 |
 
+#### qcom-3a-dump（显式诊断，14 条，不默认启用）
+
+继承 `soc-qcom-8elite`，只面向需要 3A 落盘排查的 sm8750 设备。自身 14 条 file 指令：恢复 `enable3ADebugData`、`enable3ADebugDataCustomFilter`、`enablePostCustomized3ADebugData` 为 TRUE，并把 AEC/AF/AFD/AWB 四个 debugDataSize 恢复到原厂量，vendor/odm 各一份。依据是 dada/haotian 原厂配置，未在本轮真机验证；有写盘与 I/O 成本，不是画质档。`enableTuningMetadata`、`dumpDebugDataEveryProcessResult` 只有旧 TODO 提名，留注释候选。用法见该档 README。
+
 ### 第 4 层 · night-multiframe（实验档，14 条）
 
 唯一改成像策略而不是运行条件的档位。共 14 条，按摄像头分四组，组内四项指标各一条：
@@ -219,6 +223,7 @@ MTK 与高通的根本区别在于画质参数编译进 `.so` 与闭源 `dwp`，
 | 想碰真正的成像策略 | `soc-<世代>` 或 `device-<代号>` | 见下 |
 | 想试多帧 | `night-multiframe` | 见下 |
 | 只诊断，不改任何东西 | `safe-runtime` + `xcamctl night` / `cams` | — |
+| sm8750 需要 3A 数据落盘排查 | `qcom-3a-dump`（显式诊断，需放开 file 门控） | `xcamctl set RISK_LEVEL file` 后 `xcamctl apply qcom-3a-dump` |
 
 第 3 层的完整流程：
 
@@ -247,7 +252,7 @@ xcamctl rollback            # 不满意就全撤
 
 改文件前自动备份到 `run/backup/<时间戳>/`，写入走临时文件加原子替换，改后自检（文件不能变 0 字节），自检不过自动还原。
 
-## 附：全档位清单（32 个档位 + 1 个模板）
+## 附：全档位清单（以 `profiles/` 目录为准，旧统计已过时）
 
 数字是 `overrides.list` 里生效的指令条数，不含注释。
 
@@ -277,6 +282,7 @@ xcamctl rollback            # 不满意就全撤
   video-stable         9 条   录像专用的降频点与日志开关，面向长视频
   perf-thread         12 条   抬高相机 HAL 线程优先级
   mtk-liveview         4 条   MTK 取景画面叠加实时参数，诊断用
+  qcom-3a-dump        14 条   sm8750 3A 数据落盘，显式诊断、未真机验证
 
 实验档
   night-multiframe    14 条   改 morpho 多帧帧数

@@ -2,16 +2,54 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.7 修复 Android mksh 参数模式兼容、相机信息缓存与增强档状态覆盖；新增 mksh 静态门禁、真机采集整理工具与脱敏属性夹具。真机隔离副本已验证相机版本与实际条目显示；最终出包与远端校验见下。
+> 最近一次收尾：2026-12-24 凌晨，v1.8.8 本地候选已封版；v1.8.7 仍是远端最新已发布版本。候选未推送、未推远端标签、未建 Release。真机验证仍待设备。
 
-## [1.8.7] - 2026-12-23（当前）
+## [1.8.8] - 2026-12-23（本地候选，未发布）
+
+### 本地 RC：批量字段读取、位置回退护栏与封版
+
+- **范围与许可**：`project-docs/PRD-rc-seal-20261223.md`，用户回「行」批准先封版并顺手补离线第 3/4 项。仅做批量读取、契约护栏、元数据/台账与本地候选；不改默认档、成像参数、`qcom-3a-dump` 或诊断数据，重做真机验证因无设备挂起。
+- **批量读取**：`system/bin/xcam_common.sh` 新增 `XC_CAMERA_US`（ASCII US 0x1f）与 `xc_camera_fields <行> <字段名...>`，校验请求名后一次 `awk` 按请求顺序输出；空列、值内空格保留，未知/空字段名返回 2 且不输出半行。`xc_sensor_coverage`、`xcamctl cams`、`xcam-night` 三处迁移；单字段 `xc_camera_field` 保留，11 列 `|` 协议不变。初版实现曾先循环后 `shift` 把首参行当字段名，契约红 51/5；把 `shift` 提前后恢复。
+- **主机基准**：固定一行 11 字段、20 轮逐字段共 220 次进程，外测 **13549 ms → 1414 ms**（少 12135 ms，约 89.6%，9.58 倍；早先一轮 15823 → 1743 ms 同向）。真实消费者合成夹具：`xcamctl cams` 5 轮均值 **7933 → 5689 ms**（28.3%），`xcam-night keys` 3 轮均值 **12858 → 7414 ms**（42.3%），合计 **78239 → 50692 ms**（少 27547 ms，35.2%）。均为 Windows Git Bash 主机数字，不是 Android 真机延迟。
+- **防回退护栏**：`test/camera-contract.sh` 56 → **69 项通过、0 失败**。新增批量值、请求顺序、首/中/尾空列、全空行、旧 8 列、未知与缺字段名拒绝；静态规则先拿四个坏例自测（旧多变量 `IFS='|' read`、旧 `tolower($2)` 分摄、`cut`/`awk` 数字列赋给摄像头字段），再扫描三份生产脚本无命中。规则只覆盖已列举写法，不声称能证明一切位置读取。
+- **全量验收**：`build.ps1` 跑完整门禁 **33/33 通过，总耗时 622.4 秒**；字段契约门 41532 ms（69 项），更新链路 10946 ms。`verify-zip.ps1` **134 通过 / 0 失败**，包内 133 个文件。候选包 `dist/xcam_no_slack-v1.8.8.zip` 为 **1239319 B**，SHA256 `e1532d6b0dc783b764c30d6a4fe48048999b4e16d89190f7f99a7a732c54d063`。全部 33 门在打包前通过，打包后自检通过；之后只改文档，不再改变包内容。
+- **回滚与边界**：旧 v1.8.7 包备份到 `tmp/release-v1.8.7-backup/xcam_no_slack-v1.8.7.zip`，1234553 B，SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。本地提交并打轻量标签 `v1.8.8`，不 push、不推远端标签、不建 Release；`update.json` 指向未来正式版 URL，发布前不可当已上线更新源。`adb devices` 为空，真机量化、3A 实落盘与恢复仍未验证。
+
+### Camera2 字段契约：单点定义、命名读取与消费者收口
+
+- **目标与边界**：`project-docs/PRD-polish-round-20261223.md` 仅实施打磨项 D；A 真机项保持挂起，B 的 ISO 对照只留 TODO/文档，C 的 3A 会话命令暂缓。不改成像算法、默认档、`qcom-3a-dump` 或诊断数据，不提交、不推送、不升版本。
+- **定义与读取**：`system/bin/xcam_common.sh` 新增唯一 `XC_CAMERA_FIELDS='id facing aperture focal physical pixel iso level rolling ae hyper'` 与 `xc_camera_field <行> <名字>`；按名读取可保留首列、中间与末尾连续空列，旧 8 列输入尾三字段为空，未知字段返回 2。解析器内部映射与输出仍为原顺序的 11 列，缓存、回退与日志未变。
+- **消费者收口**：`xc_camera_list_physical`、`xc_cam_role_map` 的 AWK 从字段表建列号映射；`xc_sensor_coverage`、`xcamctl cams`、`xcam-night` 逐字段命名读取，夜景的前/后摄计数也按命名 facing 而非 `$2`。初版漏掉的 `xcam-night` 是在定向全仓复核时抓出并补迁的，未把旧门禁通过当作收口完成。
+- **测试与门禁**：新增 `test/camera-contract.sh`，53 项是为初版写的；补夜景消费者后共 **56 项通过、0 失败**。覆盖字段表唯一且无重复、11 字段逐名读取、首列/中间/尾部连续空列、全空行、旧 8 列兼容、未知字段严格失败，以及同一真实 polaris fixture 经 parser 后 physical 原行与命名读回、role 的 ID/角色、`xcamctl cams` 的 ISO/AE/FULL、`xcam-night` 的 ID/角色/ISO/计数一致。`camera-parse.ps1` 从字段表抽参数，5/5 夹具通过；角色判定 17 行合成数据与 `output-correctness.sh` 的去重夹具已升 11 列，旧 8 列兼容集中在契约门。`run-gates.ps1` 新增「字段契约」门，门数 32 → **33**。
+- **全量验收**：最终工作树运行完整门禁 **33/33 全部通过，总耗时 670.4 秒**；字段契约门 54991 ms（56 项），更新链路 12348 ms。未提交、未推送、未升版本、未发布。
+
+### 统一离线采集分析器、时间证据配对与 polaris 报告纠错
+
+- **目标与边界**：`project-docs/PRD-capture-analyzer-fusion.md` 已获准实施。仅重写离线工具、测试、门禁与文档；不改模块运行逻辑、默认参数、`xcamctl diag` 或成片像素，不把原始 logcat/getprop 入库，不发布。
+- **统一入口**：`tools/analyze-camera-capture.py` 自动识别旧版 `live/logcat-raw.log` + `live/hal-*` 与平铺 `logcat-raw.log` + `hal/`；自动识别 `miui-savepath` / `miui-multicam` 方言，可用 `--dialect` 覆盖。动态解析 `Active Camera Clients` 与各 `Camera device N dynamic info`：活动相机零到多台、stream 零到多路、在途请求和 metadata 不写死。默认写 `<capture>/analysis/` 的 `photo-timeline.tsv`、`hal-time-series.tsv`、`summary.json`；`--properties` 只把白名单键写摘要，不读取成片、不修改原件。
+- **配对规则**：每张成片只用 `start→finish` 的时间证据。窗口内唯一活动集合为 `window`；无窗口且前后最近快照集合一致为 `bracketed`；否则保留 `nearest` / `ambiguous` / `unobserved`，不把估计当确定。逐张保留 `hal_camera_ids`、`hal_evidence`、window/before/after/nearest IDs 与 delta；动态 `active_ids` 排序去重。
+- **真实回归**：xaga `tmp/device-xaga-20261223/analysis-v2` 得 10 张成片、47 条活动 HAL 行、47 个活动快照；自报 click→JPEG 均值 1220.5 ms / 中位 897.5 ms，shutterLag 均值 442.2 ms / 中位 355.5 ms；HAL 配对 `0:10`，证据 window4 / bracketed6。与旧 HAL 47 行逐字段核对 request、package、metadata、六路 stream、在途帧及缓冲均一致。polaris `tmp/device-polaris-20261223/ondevice-run1/analysis-v2` 得 15 张成片、117 条活动 HAL 行、60 个活动快照；指标与旧临时输出一致；配对 `0:1` / `0,5:10` / `2,5:4`，证据 window5 / bracketed10。
+- **纠错**：polaris 第 1 张 `IMG_20261223_204754.jpg` 的 HAL 活动 ID 应为 `0`，不是 `0,5`；JPEG 完成于 20:47:56.106，id5 首个活动快照在 20:47:56.956。第 2–9、14–15 张为 `0,5`，第 10–13 张为 `2,5`；应用侧 id0 共 11 张、id2 共 4 张不变。`project-docs/DEVICE-polaris-20261223.md` 已改结论、逐张表、配对口径和工具入口；`project-docs/DEVICE-xaga-20261223.md` 已更新工具命令、输出名与摘要说明。
+- **测试与门禁**：`test/test_capture_analyzer.py` 10 项通过（约 5.9 秒），覆盖夹具读取、动态 HAL 与流/在途/metadata、epoch 与 legacy 文件名、两代日志方言与触发键、五种配对证据、两种布局端到端及属性白名单、两套真实采集；`tmp/` 缺失时只跳过真实回归，合成用例仍运行。`test/run-gates.ps1` 新增「采集分析」门并登记测试文件，完整门禁共 32 道。首次全量运行 31 道通过（采集分析门 18199 ms，验证器按 10 项输出），总耗时 682.0 秒；唯一失败是「更新链路」检查到新增 `[Unreleased]` 的 changelog 有超宽行（第 4/5/6/9 行），已重排换行，单独复验 `pwsh -NoProfile -File test/check-update-json.ps1` **22 项通过**。改动仅在文档换行，未再重跑第二轮全量门禁。
+- **文档与版本**：`project-docs/CHANGELOG.md` 与 `changelog.md` 新增 `[Unreleased]`；未改模块版本、未重新打包、未提交、未推送、未发布 Release。v1.8.7 的发布记录保留在其章节。
+
+### TODO 收口：Camera2 诊断、3A 档与真机复测边界
+
+- **目标与边界**：`project-docs/PRD-todo-closeout-20261223.md` 已获准实施；离线推进 TODO，不改默认档、成像参数、boot 完成判定，不发布不提交。`adb devices` 无设备，涉及 dada 真机量化和 3A 实际落盘的部分只留复测单，不算已完成量化。
+- **Camera2**：`xc_camera_list` 保持原八列顺序，尾部追加 `rs|ae|hf`；`xc_sensor_coverage`、`xcamctl cams` 两处读取同步扩充。`xcamctl cams` 增诊断行：ISO 起止、卷帘纳秒换算毫秒、AE 模式枚举名（0 OFF / 1 ON / 2 ON_AUTO_FLASH / 3 ON_ALWAYS_FLASH / 4 ON_AUTO_FLASH_REDEYE / 5 ON_EXTERNAL_FLASH）、超焦距 D 与倒数米数。`rollingShutterSkew` 正确键名是 `android.sensor.rollingShutterSkew`；真实 polaris dumpsys 摘录含 AE/超焦距，现有真机 dumpsys 没有卷帘键；卷帘原文 `32101911` 见 HAL metadata，最小夹具为合成排版，不冒充整份真机转储。真实 polaris 首颗解析为 `0|Back|1.80|4.22|5.64 4.23|4032 3024|100 3200|FULL||0 1 2 3 4|0.28354979`；显示换算约 3.53 m；卷帘夹具换算 32.10 ms。
+- **回归**：`test/camera-parse.ps1` 5/5 套夹具通过（三套旧期望升 11 列，两套新增）；`camera-list-fallback.sh` 8/8；`xcamctl`/`xcam_common.sh`/`xcam_apply.sh` `bash -n` 通过；`lint-profiles.ps1` 279 通过 0 警告 0 失败；更新链路 22 项通过（changelog 171 行、每行≤68列）。
+- **qcom-3a-dump**：新档 `profiles/qcom-3a-dump` 继承 `soc-qcom-8elite`，只激活 KEYS 有原厂取值证据的 `enable3ADebugData`、`enable3ADebugDataCustomFilter`、`enablePostCustomized3ADebugData` 三个开关（vendor/odm 各一份）并恢复 AEC/AF/AFD/AWB 缓冲到 110000/110000/1000/250000。`enableTuningMetadata`、`dumpDebugDataEveryProcessResult` 仅有旧 TODO 提名，留注释候选不默认写入。显式应用，有写盘/I/O 成本；未真机验证。
+- **dada 量化**：交付 `project-docs/RUNBOOK-dada-log-quantify.md`，明确原厂回滚态基线 → 应用 `device-dada` → 同场景交替复测 → 回退；未产生真机数字，TODO 标待真机。
+- **门禁**：首轮全量 32 门中 4 红：全命令审计的 README 首行自重复、跨平台 `device/polaris` 与 `device/xaga` 的 expected 仍为旧 8 列格式、通用性未在 `config/xcam.conf` 提 `qcom-3a-dump`、证据表未登记新档。已去掉 README 首行重复档名，两套 expected 升为 11 列并对齐当前 trim/诊断输出，在 `config/xcam.conf` 补诊断档说明，并登记 `qcom-3a-dump|unverified`。四项定向复验通过（全命令审计 36/36、跨平台 18/18、通用性 14/14、证据等级 30 项 0 失败）；随后全量重跑 **32/32 全部通过**，总耗时 **571.6 秒**。未提交、未发布。
+
+## [1.8.7] - 2026-12-23（已发布）
 
 ### mksh 解析、相机缓存与增强档状态
 
 - **真机根因**：Redmi Note 11T Pro（xaga，Android 14，MIRBSD KSH R59）把 `${x%%|*}` 中裸 `|` 当模式分支，导致相机版本等条目解析成空。生产脚本的参数模式统一写成 `\|`（或原有引号形式）；隔离副本 `/data/local/tmp/xcam-pretest` 实测 Action 显示相机 `5.1.001360.0`、WebUI 状态返回同一版本，未覆盖真机已装模块或系统设置。
 - **缓存与状态**：`xc_cam_pkg_cached()` 复用 10 分钟内合法相机元组，过期才重新探测并原子写回，失败保留旧合法值；Action 与 WebUI 共用。应用增强档时设置 `XC_APPLY_ENHANCEMENT=1` 并作为叠加层写入，不覆盖主档的 state，增强档关闭后无参 apply 不继续应用它。
 - **回归门禁**：新增 `test/check-mksh-patterns.py`（19 个生产脚本、12 例自检）并登记 `run-gates.ps1` 的 `mksh模式` 门；`test/test-enhancement-state.sh` 9 项、`test/test-cam-info.sh` 57 项通过 1 项跳过。门禁总数 31。
-- **真机采集**：`project-docs/DEVICE-xaga-20261223.md` 汇总 47 张活动 HAL 快照、64,123 行日志、10 张成片均成功；`tools/analyze-camera-capture.py` 生成可比较的 `hal-timeseries.tsv` 与 `photo-timeline.tsv`；`test/fixtures/device-xaga.properties` 保存 51 个脱敏键。原始含设备标识的采集仅留本机 `tmp/`，不入库。
+- **真机采集**：`project-docs/DEVICE-xaga-20261223.md` 汇总 47 张活动 HAL 快照、64,123 行日志、10 张成片均成功；发布版 `tools/analyze-camera-capture.py` 当时生成 `hal-timeseries.tsv` 与 `photo-timeline.tsv`（后续未发布工作树统一为 `hal-time-series.tsv` 并扩展摘要）；`test/fixtures/device-xaga.properties` 保存 51 个脱敏键。原始含设备标识的采集仅留本机 `tmp/`，不入库。
 - **观测线索**：10 张拍照下行到 JPEG 回调均值 1220.5 ms、中位 897.5 ms、最大 3556 ms；shutterLag 均值 442.2 ms、中位 355.5 ms。第 3、8 张尾段偏长，后续应分阶段做单变量 A/B，不以单次观测直接改默认参数。热区 `camera0..3=-274000` 是无效哨兵，不纳入热控判定。
 - **发版实测**：`tools/release.ps1 -Force` 全量 **31 道门禁全部通过**，总耗时 **649.5 秒**；`test/verify-zip.ps1` **134 通过 / 0 失败**，包内 130 个文件。最终包 `dist/xcam_no_slack-v1.8.7.zip` 为 **1234553 B**，SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。发布提交与轻量标签 `v1.8.7` 均为 `9551a010458369ec93d1e008d0dd50cb167c9927`；直连推送被重置后经本机代理与 HTTP/1.1 原子推送 `master` 和标签。GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.7` 为正式发布（`isDraft=false`、`isPrerelease=false`），资产 `xcam_no_slack-v1.8.7.zip` 状态 `uploaded`、1234553 B、远端 digest `sha256:d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`，与本地和桌面副本一致。远端 raw `update.json` 实测为 `v1.8.7` / `11807`，`zipUrl` 指向本版资产。桌面只新增 `xcam_no_slack-v1.8.7.zip` 与 `release-notes-v1.8.7.md`，未覆盖旧版。
 

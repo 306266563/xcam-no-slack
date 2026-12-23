@@ -1701,13 +1701,51 @@ xc_cmd_cams() {
 	_rmap="$(xc_cam_role_map 2>/dev/null)"
 	printf '  %-4s %-6s %-10s %-10s %-12s %-11s %s\n' \
 	       "ID" "位置" "光圈" "焦距" "sensor尺寸" "像素阵列" "硬件等级"
-	printf '%s\n' "$_cams" | while IFS='|' read -r _id _face _ap _fl _psz _px _iso _lvl; do
+	printf '%s\n' "$_cams" | while IFS= read -r _row; do
+		_cam_fields="$(xc_camera_fields "$_row" id facing aperture focal physical pixel iso level rolling ae hyper)" || continue
+		IFS="$XC_CAMERA_US" read -r _id _face _ap _fl _psz _px _iso _lvl _rs _ae _hf <<EOF
+$_cam_fields
+EOF
 		[ -n "$_id" ] || continue
 		printf '  %-4s %-6s %-10s %-10s %-12s %-11s %s\n' \
 		       "$_id" "$(xc_facing_note "$_face")" \
 		       "${_ap:+f/$_ap}" "${_fl:+${_fl}mm}" \
 		       "${_psz:-?}" "${_px:-?}" "${_lvl:-?}"
 		[ -n "$_ap" ] && printf '       └ 光圈 f/%s %s\n' "${_ap%%,*}" "$(xc_aperture_note "${_ap%%,*}")"
+		if [ -n "$_iso$_rs$_ae$_hf" ]; then
+			printf '%s\n' "$_iso|$_rs|$_ae|$_hf" | awk -F'|' '
+				function ae_name(v) {
+					if (v == "0") return "OFF"
+					if (v == "1") return "ON"
+					if (v == "2") return "ON_AUTO_FLASH"
+					if (v == "3") return "ON_ALWAYS_FLASH"
+					if (v == "4") return "ON_AUTO_FLASH_REDEYE"
+					if (v == "5") return "ON_EXTERNAL_FLASH"
+					return v
+				}
+				{
+					iso = $1; rs = $2; ae = $3; hf = $4; out = ""
+					if (iso != "") {
+						k = split(iso, a, /[ \t]+/)
+						out = "ISO " (k >= 2 ? a[1] "–" a[k] : iso)
+					}
+					if (rs != "") {
+						if (rs + 0 > 0) out = out (out != "" ? " · " : "") sprintf("卷帘快门 %.2f ms", rs / 1000000)
+						else out = out (out != "" ? " · " : "") "卷帘快门 " rs " ns"
+					}
+					if (ae != "") {
+						k = split(ae, a, /[ \t]+/); names = ""
+						for (i = 1; i <= k; i++) names = names (i > 1 ? ", " : "") ae_name(a[i])
+						out = out (out != "" ? " · " : "") "AE 模式 " names
+					}
+					if (hf != "") {
+						if (hf !~ /^[0-9]+(\.[0-9]+)?$/) out = out (out != "" ? " · " : "") "超焦距 " hf " D"
+						else if (hf + 0 > 0) out = out (out != "" ? " · " : "") sprintf("超焦距 %.4f D（约 %.2f m）", hf, 1 / hf)
+						else out = out (out != "" ? " · " : "") "超焦距 ∞（0 D）"
+					}
+					print "       └ Camera2: " out
+				}'
+		fi
 		# 手工填过的优先，填了就不再反推（用户比机器可信）
 		_sman="$(xc_sensor_manual "$_id" 2>/dev/null)"
 		if [ -n "$_sman" ]; then

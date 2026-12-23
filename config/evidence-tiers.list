@@ -33,6 +33,7 @@ platform-mtk|inferred|联发科平台条目，能读不能改，只做诊断与�
 # --- 效果档（画质/速度/性能）---
 fast-camera|inferred|键名实读过，快门提速幅度没有量化；效果因机型差异大，必须自己量
 night-multiframe|inferred|标签名与取值范围来自固件实读，但「抬到多少最合适」没有在本机做过 A/B
+qcom-3a-dump|unverified|三个开关与四个缓冲量来自 dada/haotian 原厂配置实读；新档本身未做真机 A/B
 perf-thread|inferred|厂商私有性能键，键名来自固件实读，没有量化对比
 perf-camera|inferred|同上，且部分机型没有这些键，写了不生效也不报错
 perf-thermal|inferred|温度上限实读过，但不同机身散热差异极大，55 度这个数只有部分机型验证过
