@@ -51,11 +51,15 @@ else
 	bad '页面探测 KernelSU 与 APatch 两种执行桥'
 fi
 
-# 页面里不许出现外部资源：离线环境会白屏
-if grep -qE 'src="https?://|href="https?://' "$_dir/webroot/index.html" 2>/dev/null; then
-	bad '页面引用了外部资源（离线会白屏）'
+# 页面自身不许自动加载外部资源：离线环境会白屏。普通 <a href> 只在用户
+# 主动点击后才导航，不是资源加载；关于页的源码与官方群链接属于这种入口。
+_remote_asset='(src|srcset|poster)="https?://|<link[^>]+href="https?://|@import[[:space:]]+"?https?://|url\("?https?://'
+_remote_asset_sq="(src|srcset|poster)='https?://|<link[^>]+href='https?://|@import[[:space:]]+'https?://|url\('https?://"
+if grep -qiE "$_remote_asset" "$_dir/webroot/index.html" 2>/dev/null || \
+   grep -qiE "$_remote_asset_sq" "$_dir/webroot/index.html" 2>/dev/null; then
+	bad '页面自动加载了外部资源（离线会白屏）'
 else
-	ok '页面无外部资源引用'
+	ok '页面不自动加载外部资源'
 fi
 
 # 捐赠入口只展示仓库里的两张用户原图；静态门先保住文件、顺序与关键语义，
