@@ -224,6 +224,33 @@ XCAM_LUT_BIN="$_tmp/missing-bin"
 run_ctl webui lut m9
 check 'WebUI 缺 arm64 二进制时回传明确不可用' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '@XERR	xcam-lut 不可用' && ! grep -q . \"\$XCAM_FAKE_ARGS\""
 
+echo '== 六、媒体库登记三态（假 content/am，覆盖 xcamctl 后端）=='
+XCAM_LUT_BIN="$_tmp/fake-lut"
+set_scan id 0 0
+run_ctl webui lut m3
+_c_line="$(call_line "$_want_m3")"
+_q_line="$(query_line "$_want_m3")"
+check '现代 scan_file 秒查到 _id：indexed，只查询一次且不走旧广播' "[ $_rc -eq 0 ] && [ \"\$_out\" = '@XOK	lut	$_want_m3	indexed' ] && scan_has \"\$_c_line\" && scan_has \"\$_q_line\" && [ \"\$(scan_count content call)\" = 1 ] && [ \"\$(scan_count content query)\" = 1 ] && [ \"\$(scan_count am)\" = 0 ]"
+
+set_scan none 1 0
+run_ctl webui lut m3
+_c_line="$(call_line "$_want_m3")"
+_a_line="$(am_line "$_want_m3")"
+_q_line="$(query_line "$_want_m3")"
+check '现代接口失败时回退旧广播成功、查询无结果：如实回传 submitted，不冒称 indexed' "[ $_rc -eq 0 ] && [ \"\$_out\" = '@XOK	lut	$_want_m3	submitted' ] && scan_has \"\$_c_line\" && scan_has \"\$_a_line\" && scan_has \"\$_q_line\" && [ \"\$(scan_count content call)\" = 1 ] && [ \"\$(scan_count am)\" = 1 ] && [ \"\$(scan_count content query)\" = 3 ]"
+
+set_scan fail 1 1
+run_ctl webui lut m3
+_c_line="$(call_line "$_want_m3")"
+_a_line="$(am_line "$_want_m3")"
+_q_line="$(query_line "$_want_m3")"
+check '现代接口与旧广播都失败、查询也失败：仍返回成片但登记状态为 failed' "[ $_rc -eq 0 ] && [ \"\$_out\" = '@XOK	lut	$_want_m3	failed' ] && scan_has \"\$_c_line\" && scan_has \"\$_a_line\" && scan_has \"\$_q_line\" && [ \"\$(scan_count content call)\" = 1 ] && [ \"\$(scan_count am)\" = 1 ] && [ \"\$(scan_count content query)\" = 3 ]"
+
+set_scan id 0 0
+_norm_fn="$(sed -n '/^xc_lut_media_normalize_path()/,/^}/p' "$_dir/system/bin/xcamctl")"
+eval "$_norm_fn"
+check '媒体库查询路径把 /sdcard 别名规范到 /storage/emulated/0' "[ \"\$(xc_lut_media_normalize_path /sdcard/DCIM/a.jpg)\" = '/storage/emulated/0/DCIM/a.jpg' ] && [ \"\$(xc_lut_media_normalize_path /storage/emulated/0/DCIM/a.jpg)\" = '/storage/emulated/0/DCIM/a.jpg' ] && [ \"\$(xc_lut_media_normalize_path /sdcard2/a.jpg)\" = '/sdcard2/a.jpg' ]"
+
 echo
 printf '通过: %s 失败: %s\n' "$_pass" "$_fail"
 [ "$_fail" -eq 0 ]

@@ -94,11 +94,11 @@ TEST_JS = r"""
       trigger.getAttribute("aria-haspopup") === "dialog" && trigger.getAttribute("aria-controls") === "donateLayer" &&
       trigger.getAttribute("aria-expanded") === "false" && !!trigger.querySelector("svg[aria-hidden=true]"),
       trigger.outerHTML);
-    pass("入口沿用 primary 强调色主题变量",
-      css(trigger, "background-color") === css(document.documentElement, "--accent").replace(/^#(..)(..)(..)$/, function(_, r, g, b){
+    pass("入口沿用可读对比度的 primary 主题变量",
+      css(trigger, "background-color") === css(document.documentElement, "--primary").replace(/^#(..)(..)(..)$/, function(_, r, g, b){
         return "rgb(" + parseInt(r, 16) + ", " + parseInt(g, 16) + ", " + parseInt(b, 16) + ")";
       }) && css(trigger, "display") === "flex",
-      css(trigger, "background-color") + " vs " + css(document.documentElement, "--accent"));
+      css(trigger, "background-color") + " vs " + css(document.documentElement, "--primary"));
     pass("弹层初始隐藏且带完整对话框语义",
       !!sheet && layer.hidden === true && layer.tagName === "DIV" &&
       sheet.getAttribute("role") === "dialog" && sheet.getAttribute("aria-modal") === "true" &&
@@ -191,7 +191,7 @@ TEST_JS = r"""
       document.documentElement.getAttribute("data-theme") === "dark" &&
       css(sheet, "background-color") === hexRgb(css(document.documentElement, "--card")) &&
       css(sheet, "color") === hexRgb(css(document.documentElement, "--fg")) &&
-      css(sheet, "background-color") === "rgb(28, 28, 30)",
+      css(sheet, "background-color") === "rgb(24, 27, 34)",
       css(sheet, "background-color") + " / " + css(sheet, "color") + " card=" + css(document.documentElement, "--card"));
     key("Escape", false);
 

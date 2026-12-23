@@ -614,7 +614,7 @@ xc_thermal_summary() {
 
 # 平台串 -> 芯片商品名（找不到原样返回，不编）。
 # 系统版本名（厂商层）：HyperOS 用 ro.mi.os.version.name/.incremental，MIUI 用 ro.miui.ui.version.name。
-# 拿不到给空 —— 安卓版本由 xc_android_version 单独出，两行不要混。
+# 拿不到给空。厂商系统版本与底层安卓版本分开读取，两行不要混。
 xc_os_version() {
 	# 属性值有的机型只有版本号（1.0.7.0），有的自带前缀（OS1.0.7.0）。
 	# 统一处理，避免出现 "HyperOS HyperOS 1.0.7.0" 这种重复前缀。
@@ -637,17 +637,6 @@ xc_os_version() {
 		_osv_add "$_v" "MIUI"; return 0
 	fi
 	printf ''
-	return 0
-}
-
-# 底层安卓版本（给人看的）。拿不到输出空。
-xc_android_version() {
-	_v="$(xc_gp ro.build.version.release 2>/dev/null)"
-	if [ -n "$_v" ]; then
-		printf 'Android %s' "$_v"
-	else
-		printf ''
-	fi
 	return 0
 }
 
