@@ -13,7 +13,8 @@
 - **验证**：最终主机夹具与无头验证汇总见 `ACCEPTANCE-ui-hyperos-leica-v3.md`：计算样式 17、交互 59、业务回归 142、对比度 92、LUT 34 项通过；两档宽度共 30 张截图完成几何、裁切与触控尺寸审计。视觉后端本轮不可用，审美与真机流畅度未目视签收。首轮全量门禁的更新链路失败于 `changelog.md` 新条目超出 68 列显示宽度；按手机可读宽度折行后，更新链路 22 项通过，第二轮 `build.ps1` exit 0、29 道门禁全过、总耗时 633.3 秒。
 - **构建与自检**：`verify-zip.ps1` 通过 134、失败 0，130 个文件；包内 `xcam-lut` 60288 B AArch64 ELF，SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0` 与源码树一致。真机本轮未重新安装验收。
 - **产物**：`dist/xcam_no_slack-v1.8.3.zip`，1228484 B，SHA256 `90f5a5d8d1785bbf971b43873753bbe494df003f4f358b4527fd4a6228f88675`。新版本独立副本与说明已放桌面 `xcam_no_slack-v1.8.3.zip`、`release-notes-v1.8.3.md`，未覆盖旧包。
-- **发布**：发布提交与 `v1.8.3` 标签均为 `2030cf9d01a4d76dbed304f12dec1ba9468fdc1e`，`master` 与标签已推送到 `origin`。GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.3` 非草稿、非预发布，并已由 GitHub API 确认是 Latest。附件 `xcam_no_slack-v1.8.3.zip` 状态 uploaded、1228484 B，远端 digest `sha256:90f5a5d8d1785bbf971b43873753bbe494df003f4f358b4527fd4a6228f88675`；重新下载与桌面副本的尺寸和 SHA256 均一致。远端 raw `update.json` 已实测为 `v1.8.3` / `11803`，`zipUrl` 指向本标签附件，raw `changelog.md` 首条已含 v1.8.3 主题与验证说明。
+- **发布**：发布提交与 `v1.8.3` 标签均为 `2030cf9d01a4d76dbed304f12dec1ba9468fdc1e`，`master` 与标签已推送到 `origin`；其后的 `4ebb887`、`9fe64a7` 只调整面向用户的更新日志，不改标签、安装包或附件。GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.3` 非草稿、非预发布，并已由 GitHub API 确认是 Latest。附件 `xcam_no_slack-v1.8.3.zip` 状态 uploaded、1228484 B，远端 digest `sha256:90f5a5d8d1785bbf971b43873753bbe494df003f4f358b4527fd4a6228f88675`；重新下载与桌面副本的尺寸和 SHA256 均一致。远端 raw `update.json` 已实测为 `v1.8.3` / `11803`，`zipUrl` 指向本标签附件。
+- **更新日志定稿**：用户确认桌面 [release-notes-v1.8.3.md](C:\Users\1\Desktop\release-notes-v1.8.3.md) 的格式正确，不再重发文字版。最终版式是 `## [1.8.3] - 2026-12-23`，下分 `### 新增` 与 `### 改进`，每条独立一行、一条一句，只写用户能感知的变化；验证数字、测试补强和内部清理留在本文件与验收报告。GitHub Release 正文与桌面文件一致，远端 raw `changelog.md` 与本地一致。
 
 ---
 
