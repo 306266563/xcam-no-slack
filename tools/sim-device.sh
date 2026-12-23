@@ -119,6 +119,15 @@ if [ -f "${M}/fb/props.db" ]; then
   _v="\$(grep "^\$1=" "${M}/fb/props.db" 2>/dev/null | tail -1 | cut -d= -f2-)"
   [ -n "\$_v" ] && { printf '%s\n' "\$_v"; exit 0; }
 fi
+# 整包真机快照优先：getprop 无参数要能原样吐出全部行，供夜景门按属性名筛选。
+if [ -f "${XC_FX}/getprop.txt" ]; then
+  if [ \$# -eq 0 ]; then
+    cat "${XC_FX}/getprop.txt"
+    exit 0
+  fi
+  awk -v k="\$1" 'BEGIN { p = "[" k "]: [" } index(\$0, p) == 1 { s = substr(\$0, length(p) + 1); sub(/\]\$/, "", s); print s; exit }' "${XC_FX}/getprop.txt"
+  exit 0
+fi
 case "\$1" in
   ro.product.brand) printf '%s\n' "$_brand" ;;
   ro.product.model) printf '%s\n' "$_model" ;;
@@ -157,17 +166,36 @@ chmod +x "$M/fb/resetprop"
 
 # ---- 假 dumpsys：返回该机型真实回传的 dumpsys ----
 if [ -f "$DF/dumpsys.txt" ]; then
-	cat > "$M/fb/dumpsys" <<EOF
+	if [ -f "$DF/dumpsys-package-camera.txt" ]; then
+		cat > "$M/fb/dumpsys" <<EOF
+#!/bin/sh
+case "\$1" in
+  media.camera) cat "$DF/dumpsys.txt" ;;
+  package)
+    if [ "\$2" = "com.android.camera" ]; then cat "$DF/dumpsys-package-camera.txt"; exit 0; fi
+    exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+	else
+		cat > "$M/fb/dumpsys" <<EOF
 #!/bin/sh
 case "\$1" in
   media.camera) cat "$DF/dumpsys.txt" ;;
   *) exit 0 ;;
 esac
 EOF
+	fi
 else
 	printf '#!/bin/sh\nexit 0\n' > "$M/fb/dumpsys"
 fi
 chmod +x "$M/fb/dumpsys"
+# 真机整包夹具里相机包版本来自 dumpsys package。宿主 Windows 的 cmd.exe 不能冒充 Android cmd。
+if [ -f "$DF/dumpsys-package-camera.txt" ]; then
+	printf '#!/bin/sh\nexit 0\n' > "$M/fb/cmd"
+	printf '#!/bin/sh\nexit 0\n' > "$M/fb/pm"
+	chmod +x "$M/fb/cmd" "$M/fb/pm"
+fi
 # 假 setprop：PC 上没有 setprop，不补的话所有 prop-* 指令一律算失败，
 # 模拟环境里永远"生效 0 条"，测不出 prop 路径的真实行为。
 printf '#!/bin/sh\nexit 0\n' > "$M/fb/setprop"; chmod +x "$M/fb/setprop"
@@ -198,6 +226,10 @@ run_cmd() {
 			PATH="$M/fb:$PATH" MODDIR="$M" sh -c "
 				. \"\$MODDIR/system/bin/xcam_common.sh\" >/dev/null 2>&1
 				. \"\$MODDIR/system/bin/xcam-night\"" 2>&1
+			;;
+		xcam-night\ *)
+			_night_args="${_c#xcam-night}"
+			PATH="$M/fb:$PATH" MODDIR="$M" sh "$M/system/bin/xcam-night" $_night_args 2>&1
 			;;
 		xcamctl\ *|"")
 			# 先把开头的 xcamctl 去掉，否则它会被当成 $1 传进去（实测分发出未知命令）

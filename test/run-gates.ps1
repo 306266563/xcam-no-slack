@@ -1,7 +1,7 @@
 #  test/run-gates.ps1 —— 打包前的全部门禁，并行执行
 #
 #  为什么单独拎出来
-#  门禁从 4 道长到 33 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
+#  门禁从 4 道长到 34 道。本机（4 核 + Git Bash）并发执行，耗时随机器负载变化。
 #  串行 1033 秒 —— 并发仍然更快，但四核跑四道重门时 CPU 本来就是满的，
 #  所以「提速」主要取决于减少工作量，不是调并发数。
 #  这些门之间没有依赖，全是只读检查，各自用 mktemp 建临时目录，
@@ -238,6 +238,11 @@ $gates += NewGate '采集分析' $pyExe @('-X','utf8','-m','unittest','discover'
 $gates += NewGate 'LUT集成' $gateBash @("$R/test/test-lut.sh") 'lut 转发参数丢失、最新照片选错、WebUI 调色协议断链' $true $false
 $gates += NewGate 'LUT原生' 'pwsh' @('-NoProfile','-File',"$Root\test\lut-native-gate.ps1") 'LUT 三线性参考不一致、误覆盖原图、元数据/失败路径回归' $false $true
 
+# 29.5 xaga 真机整包夹具：v1.8.7/v1.8.8 的 cams / 夜景 keys 真机金样，
+#     Camera2 不可读的权限诊断，5 颗摄像头的去重与角色，以及主机批量读微基准。
+#     只在主机模拟环境跑，不碰真机；避免每次改动都要上真机反复验收。
+$gates += NewGate 'xaga真机夹具' $gateBash @("$R/test/xaga-real.sh", $R) '真机金样漂移、Camera2 诊断退化、误并微距或超广角、批量读退化' $true $false
+
 # 29 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
@@ -246,7 +251,7 @@ $gates += NewGate '全盘排查' 'pwsh' @('-NoProfile','-File',"$Root\test\full-
 # ---------------------------------------------------------------------------
 # 快速模式
 #
-# 完整 33 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
+# 完整 34 道门耗时随机器负载变化（4 核 + Git Bash，进程启动 90ms 一次）。
 # 改一个字符等五分钟不现实。快速模式只留六道覆盖面最广、互相不重叠的门：
 # 语法能不能过、函数有没有被删、解析器对不对、角色判定还通不通、纯逻辑自检、全盘兜底。
 #
@@ -297,6 +302,7 @@ $checkPaths = @{
 	'采集分析' = "$Root\test\test_capture_analyzer.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"
+	'xaga真机夹具' = "$Root\test\xaga-real.sh"
 	'全盘排查'  = "$Root\test\full-audit.ps1"
 }
 foreach ($k in $checkPaths.Keys) {

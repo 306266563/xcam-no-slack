@@ -4,3 +4,5 @@
 # PowerShell 读 LF 脚本没有问题（本机门禁一直这么跑）。
 # 这条规则优先级高于 core.autocrlf，检出时不再把 LF 换成 CRLF。
 * text=auto eol=lf
+# 真机金样按字节锁定，禁止 Git 规范化换行，否则哈希门会漂移。
+test/fixtures/device/xaga-real/** binary

@@ -1,0 +1,71 @@
+xaga-real：脱敏后的真机整包夹具
+==============================
+
+用途
+  test/xaga-real.sh 用这套数据在主机上回归 xaga（Redmi Note 11T Pro，
+  ro.product.device=xaga，ro.board.platform=mt6895）的只读验收点：
+  xcamctl cams、xcam-night keys、Camera2 参数不可读时的诊断、物理去重和角色判定。
+  这些金样是历史真机输出的回归契约，不从当前源码重新生成。
+
+真机来源
+  2026-12-23 深夜至 2026-12-24 凌晨，在 xaga 真机（Android 14 / SDK 34，root）
+  上捕获；原始证据在主机 tmp/device-xaga-20261224-v188/device-output/：
+    cams-v187.txt、cams-v188.txt、nightkeys-v187.txt、nightkeys-v188.txt。
+  历史说明见 project-docs/DEVICE-xaga-20261224.md。
+  tmp/ 不入库；本目录才是门禁读取的持久副本。
+
+文件与 SHA-256（按原始字节校验；dumpsys.txt 保留真机 CRLF，其余为 LF）
+  desc                              86 B    413BFF37761FC8094104221CF7F324CC9545A9986AD5F148BC5AF93D5CD70B59
+  dumpsys.txt                     404156 B    8CB883650D3665ECC6FB7F812F805EAEE95B3DA2799AC7B01BC9545A392A4B04
+  getprop.txt                     102865 B    CAF7256FC508AB0B880266736668BEDE068A569BC0F0A230B7331CA705E2D109
+  dumpsys-package-camera.txt       21216 B    2805E610CF92E9D23B0D2D76B35B3C74032BC7369CF014E60EF5BF053E6375CF
+  expected-cams-v187.txt            2378 B    052661429BD42DB38389C5D617E71E50E3382373DFF2AA17717160F988C91089
+  expected-cams-v188.txt            2994 B    F75F2B683C65F8127A10FA8B3437F3B9691373B5C2112FFB20E4ECFA26A89ED5
+  expected-nightkeys-v187.txt       4362 B    42725631065859E34586F1585BEDF1449E66D0B8FE2E12F8EBE6C04A3BB0FDBA
+  expected-nightkeys-v188.txt       4362 B    42725631065859E34586F1585BEDF1449E66D0B8FE2E12F8EBE6C04A3BB0FDBA
+  expected-roles.txt                 134 B    0CBD1886C80D38EA3BD112EDEC5A05FDA55CD2CA6099C70C5445FB38C321CC54
+
+金样含义
+  expected-cams-v187.txt        v1.8.7 真机 xcamctl cams 的完整 stdout，37 行。
+  expected-cams-v188.txt        v1.8.8 候选真机 xcamctl cams 的完整 stdout，42 行；
+                                相对 v187 仅新增 5 行以 7 个空格加“└ Camera2:”开头的诊断。
+  expected-nightkeys-v187.txt   v1.8.7 真机 xcam-night keys 的完整 stdout，111 行。
+  expected-nightkeys-v188.txt   v1.8.8 候选同一命令的完整 stdout；两版逐字节相同。
+  expected-roles.txt            真机 dumpsys 的 5 颗摄像头经 xc_cam_role_map 得到的
+                                已确认角色映射；它是模块计算的回归契约，不是真机屏幕抓取。
+
+脱敏处理（不改动测试依赖的数据）
+  getprop.txt 原始快照 105714 B、2473 行。以下 24 个键的值在原位替换为 [redacted]，
+  键名和行格式保留，其余属性未改：
+    ro.serialno、ro.boot.serialno、ro.boot.chipid、ro.boot.cpuid、
+    ro.boot.vbmeta.digest、ro.boot.vbmeta.public_key_digest、
+    ro.ril.miui.imei0、ro.ril.miui.imei1、
+    ro.ril.oem.imei、ro.ril.oem.imei1、ro.ril.oem.imei2、ro.ril.oem.meid、
+    ro.ril.oem.btmac、ro.ril.oem.wifimac、
+    ro.vendor.oem.imei、ro.vendor.oem.imei1、ro.vendor.oem.imei2、ro.vendor.oem.meid、
+    persist.adb.wifi.guid、persist.netd.stable_secret、
+    gsm.sim.preiccid_0、gsm.sim.preiccid_1、
+    persist.vendor.radio.cfu.iccid.0、persist.vendor.radio.cfu.iccid.1。
+  dumpsys-package-camera.txt 原始 25028 B、426 行：
+    - 第 240 行包签名摘要替换为 signatures=[redacted]；
+    - 删除 Queries: 到 Dexopt state: 之前整段（会暴露本机可查询/已安装应用），
+      原位保留一行 [redacted: installed-package query results omitted]；
+    - 保留 versionCode=510013600、versionName=5.1.001360.0 等版本字段。
+  getprop.txt 与签名/查询段脱敏后的 dumpsys-package-camera.txt 统一为 LF；
+  dumpsys.txt 保留原始 404156 B / 8860 个 CRLF，内容未改，关键字扫描未见序列号、IMEI、MAC 等字段。
+  .gitattributes 对本目录使用 binary，禁止 Git 规范化换行；门禁按原始字节 SHA-256 校验。
+  脱敏后已重跑 cams 与 nightkeys，金样仍逐字节一致。原始未脱敏捕获留在 tmp/，不入库。
+
+覆盖边界
+  只覆盖 xaga 上 v1.8.7/v1.8.8 的只读命令。没有 dada、没有可验证卷帘真值的 polaris，
+  qcom-3a-dump 落盘/恢复也未覆盖。这里的耗时是主机 Git Bash 微基准，只用于发现
+  批量读取相对逐字段读取的性能退化；真机绝对耗时以 DEVICE-xaga-20261224.md 为准。
+  真机整包端到端当时未观察到提速，不能用主机模拟或核心函数倍数冒充整包收益。
+
+如何运行
+  sh test/xaga-real.sh                 # 金样、权限诊断、去重/角色、主机微基准
+  XAGA_BENCH_ROUNDS=1 sh test/xaga-real.sh   # 快速一轮
+
+如何更新
+  重新在真机抓取并脱敏后替换对应文件，核对字节数/行数/哈希，再更新本说明。
+  不要用被测版本自己生成 expected-* 再宣称通过。
