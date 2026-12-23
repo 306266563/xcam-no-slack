@@ -152,10 +152,9 @@ html[data-theme="light"] .seg .seg-ink{background:var(--card);box-shadow:0 1px 3
 .seg.mini button{min-height:44px;font-size:12px;padding:7px 2px;border-radius:12px}
 html[data-ink-ready="0"] .seg .seg-ink{opacity:0}
 
-/* 分页动画 */
+/* 分页：整页不做淡入/位移，避免合成层半透明时和底栏活动块叠出重影。 */
 .page{display:none}
-.page.on{display:block;animation:pageIn .34s var(--ease) both}
-@keyframes pageIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.page.on{display:block}
 
 /* ── 首页 ───────────────────────────────────────── */
 .hero{position:relative;isolation:isolate;overflow:hidden;min-height:238px;margin:0 0 12px;padding:22px 22px;border:0;border-radius:34px;
@@ -444,7 +443,6 @@ html[data-tabbar="float"] .tabbar button[aria-selected="true"]{color:#17243c}
 html[data-theme="dark"] .tabbar button[aria-selected="true"]{color:#f5f7fb}
 @media (prefers-color-scheme:dark){html[data-theme="auto"] .tabbar button[aria-selected="true"]{color:#f5f7fb}}
 .tabbar button:not([aria-selected="true"]){opacity:.58}
-.tabbar button:active{opacity:.62;transform:scale(.95)}
 .tabbar button[data-hot="1"]{opacity:.82}
 .tabbar .tab-ink{position:absolute;top:6px;bottom:6px;left:0;width:0;border-radius:27px;pointer-events:none;z-index:0;will-change:left,width,transform;
   background:linear-gradient(180deg,rgba(52,130,255,.16),rgba(52,130,255,.09));
@@ -881,6 +879,16 @@ html[data-tabbar="float"] .tabbar .tab-ink::before,html[data-tabbar="float"] .ta
 html[data-tabbar="float"] .tabbar .tab-ink.dragging{background:linear-gradient(135deg,#3ca2ff,#0b73f4)!important;box-shadow:0 7px 17px rgba(10,105,232,.34),inset 0 1px 0 rgba(255,255,255,.26)!important}
 html[data-tabbar="docked"] .tabbar{border-radius:24px 24px 0 0;background:var(--card);box-shadow:0 -8px 26px rgba(16,32,64,.09),inset 0 1px 0 var(--line)}
 html[data-tabbar="docked"] .tabbar button[aria-selected="true"]{color:var(--accent-ink)}
+/* 全宽态与悬浮态共用同一个水平中心：只让宽度、底部间距和圆角过渡，
+   不把 left 从 50% 跳到 0，否则过渡中的 translateX(-50%) 会把底栏甩到屏外。 */
+html[data-tabbar="docked"] .tabbar{
+  left:50%;right:auto;transform:translateX(-50%);width:100%;max-width:none;min-height:66px;
+  bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;
+  border:0;border-top:1px solid var(--line);background:var(--card);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  box-shadow:0 -8px 26px rgba(16,32,64,.09),inset 0 1px 0 var(--line);
+}
+.tabbar{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain}
 
 /* 其它卡片随新 token 收尾 */
 .seg{border-radius:17px;background:var(--card2)}
@@ -1883,11 +1891,17 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     var active = bar.querySelector('button[aria-selected="true"]');
     if (!ink || !active) return;
     var br = bar.getBoundingClientRect(), ar = active.getBoundingClientRect();
-    ink.style.left = (ar.left - br.left) + "px";
+    // 绝对定位的 left 从 padding box 起算，量到的外框 left 含 border。
+    ink.style.left = (ar.left - br.left - bar.clientLeft) + "px";
     ink.style.width = ar.width + "px";
     ink.style.opacity = "1";
   }
+  var currentTab = null;
   function showTab(name){
+    // pointerup 的收尾和原生 click 会先后到达；同页只允许进入一次，
+    // 否则触摸点按会把刚隐藏的旧页重新显示，并重复触活动块动画。
+    if (name === currentTab) return;
+    currentTab = name;
     Array.prototype.forEach.call(document.querySelectorAll(".page"), function(el){
       el.classList.toggle("on", el.id === "page-" + name);
     });
@@ -1901,7 +1915,14 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   (function(){
     var bar = $("tabbar"), ink = bar.querySelector(".tab-ink");
     if (!bar || !ink) return;
-    var drag = null;
+    var drag = null, suppressClick = false, suppressTimer = 0;
+    function now(){ return window.performance && performance.now ? performance.now() : Date.now(); }
+    function armClickGuard(){
+      suppressClick = true;
+      clearTimeout(suppressTimer);
+      // 部分 WebView 的合成 click 晚于 pointerup 的微任务；用时间窗兜住。
+      suppressTimer = setTimeout(function(){ suppressClick = false; }, 450);
+    }
     function tabAt(x){
       var best = null, bestD = 1e9;
       Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(b){
@@ -1917,7 +1938,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       var b = tabAt(x); if (!b) return;
       setGlare(x - br.left, br.width);
       var w = b.getBoundingClientRect().width;
-      ink.style.left = Math.max(2, Math.min(br.width - w - 2, x - br.left - w / 2)) + "px";
+      ink.style.left = Math.max(2, Math.min(bar.clientWidth - w - 2, x - br.left - bar.clientLeft - w / 2)) + "px";
       ink.style.width = w + "px";
       ink.classList.add("dragging");
       // 折射：手指横向速度 → 高光往反方向偏 + 边缘色散亮起来。
@@ -1946,8 +1967,11 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       ink.style.setProperty("--ink-ref", "0");
       Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
       drag = null;
-      if (target) showTab(target.getAttribute("data-tab")); else moveTabInk();
       if (wasDrag) {
+        var name = target && target.getAttribute("data-tab");
+        // 拖回当前页只让胶囊归位；拖到别的页才切页。同页 showTab 会被去重，
+        // 所以这里必须显式回中，不能沿用旧代码的无条件 showTab。
+        if (name && name !== currentTab) showTab(name); else moveTabInk();
         ink.classList.remove("bounce");
         void ink.offsetWidth;
         ink.classList.add("bounce");
@@ -1960,56 +1984,71 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       bar.style.setProperty("--gl-x", pct.toFixed(1) + "%");
       bar.style.setProperty("--gl-y", "18%");
     }
-    function begin(x){
+    function begin(x, id){
       var cur = bar.querySelector('button[aria-selected="true"]');
-      drag = { x0: x, lastX: undefined, v: 0, moved: false, hover: cur, cur: cur };
+      drag = { id: id, x0: x, lastX: undefined, v: 0, moved: false, hover: cur, cur: cur };
       var br = bar.getBoundingClientRect();
       setGlare(x - br.left, br.width);
     }
+    function cancelDrag(){
+      if (!drag) return;
+      drag = null;
+      ink.classList.remove("dragging");
+      bar.classList.remove("gl-drag");
+      ink.style.setProperty("--ink-lean", "0px");
+      ink.style.setProperty("--ink-ref", "0");
+      Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
+      moveTabInk();
+    }
     // 整个底栏都能起拖（胶囊很小，手指不好点），点按不拖仍走 button onclick 切页。
-    var suppressClick = false;
     bar.addEventListener("pointerdown", function(ev){
       if (ev.button !== undefined && ev.button !== 0) return;
-      begin(ev.clientX);
-      try { bar.setPointerCapture(ev.pointerId); } catch (e) {}
-      // 不 preventDefault：保留 click 语义，点按（未移动）照常触发 button.onclick 切页
+      if (drag) return;
+      begin(ev.clientX, ev.pointerId);
+      // 不捕获指针、不 preventDefault：否则 bar 会截走 button 的原生 click。
+      // move/up 已挂在 document 上，拖出底栏仍能跟手；点按照常触发 button.onclick。
     });
-    bar.addEventListener("pointermove", function(ev){
-      if (!drag) return;
+    // move/up 挂在 document：即使 setPointerCapture 在某版 WebView 上抛错或失效，
+    // 手指拖出底栏后仍能继续跟手并收到松手。
+    document.addEventListener("pointermove", function(ev){
+      if (!drag || ev.pointerId !== drag.id) return;
       if (!drag.moved && Math.abs(ev.clientX - drag.x0) > 6) {
         drag.moved = true;
-        ink.style.transition = "none";
+        // .dragging 已带 transition:none!important；不再写内联 transition，
+        // 否则内联值会一直压住活动块之后的 left/width 弹性动画。
         ink.classList.add("dragging");
         bar.classList.add("gl-drag");
       }
       if (drag.moved) { follow(ev.clientX); ev.preventDefault(); }
     });
-    function finish(ev){
-      var wasDrag = drag && drag.moved;
-      if (wasDrag) suppressClick = true;
+    function finish(ev, cancelled){
+      if (!drag || ev.pointerId !== drag.id) return;
+      var wasDrag = drag.moved;
+      if (cancelled) { cancelDrag(); return; }
+      if (wasDrag) {
+        armClickGuard();
+        if (ev.cancelable) ev.preventDefault();
+        ev.stopPropagation();
+      }
       end();
-      if (wasDrag) { ev.preventDefault(); ev.stopPropagation(); setTimeout(function(){ suppressClick = false; }, 0); }
     }
-    bar.addEventListener("pointerup", finish);
-      bar.addEventListener("pointercancel", function(ev){
-        // 取消（来电/手势接管）只收尾，不切页也不触发 bounce
-        if (!drag) return;
-        ink.classList.remove("dragging");
-        bar.classList.remove("gl-drag");
-        ink.style.setProperty("--ink-lean", "0px");
-        ink.style.setProperty("--ink-ref", "0");
-        Array.prototype.forEach.call(bar.querySelectorAll("button[data-tab]"), function(x){ x.removeAttribute("data-hot"); });
-        drag = null;
-        moveTabInk();
-      });
+    document.addEventListener("pointerup", function(ev){ finish(ev, false); });
+    document.addEventListener("pointercancel", function(ev){ finish(ev, true); });
+    bar.addEventListener("lostpointercapture", function(ev){
+      if (drag && ev.pointerId === drag.id) cancelDrag();
+    });
     bar.addEventListener("click", function(ev){
-      if (suppressClick) { ev.preventDefault(); ev.stopPropagation(); suppressClick = false; return; }
+      if (suppressClick) {
+        clearTimeout(suppressTimer); suppressClick = false;
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      }
     }, true);
     // 旧 WebView 没有 Pointer Events 时退回到 touch 事件
     if (!window.PointerEvent) {
       bar.addEventListener("touchstart", function(ev){
         var t = ev.touches && ev.touches[0]; if (!t) return;
-        begin(t.clientX);
+        if (!drag) begin(t.clientX, t.identifier);
       }, { passive: true });
       bar.addEventListener("touchmove", function(ev){
         if (!drag) return;
@@ -2019,10 +2058,10 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       }, { passive: false });
       bar.addEventListener("touchend", function(ev){
         var wasDrag = drag && drag.moved;
-        if (wasDrag) { suppressClick = true; ev.preventDefault(); setTimeout(function(){ suppressClick = false; }, 0); }
+        if (wasDrag) { armClickGuard(); if (ev.cancelable) ev.preventDefault(); }
         end();
-      });
-      bar.addEventListener("touchcancel", end);
+      }, { passive: false });
+      bar.addEventListener("touchcancel", cancelDrag);
     }
     ink.style.pointerEvents = "none";
     bar.style.touchAction = "none";
@@ -2174,46 +2213,52 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     if (e.shiftKey && (active === first || active === sheetPanel || !sheetPanel.contains(active))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (active === last || active === sheetPanel || !sheetPanel.contains(active))) { e.preventDefault(); first.focus(); }
   });
-  // 只从把手起拖：内部滚动区完全不参与判定；短距离轻甩和长距离拖动都可关闭，未过阈值弹回。
+  // 整个白色面板可下拉：把手和标题区随时可拖；正文只在滚到顶时接管向下手势，
+  // 其余情况让原生滚动先工作。触摸走非被动 Touch Events，鼠标/Pen 走 Pointer Events。
   (function(){
-    var grip = sheetPanel && sheetPanel.querySelector(".sheet-grip");
-    if (!grip) return;
-    var drag = null, settleTimer = 0;
+    if (!sheetPanel) return;
+    var body = $("sheetBody");
+    var drag = null, settleTimer = 0, clickGuardUntil = 0;
     function now(){ return window.performance && performance.now ? performance.now() : Date.now(); }
-    grip.addEventListener("pointerdown", function(ev){
-      if (ev.button !== undefined && ev.button !== 0) return;
-      if (!sheetOpen || sheetClosing || sheetReducedMotion() || sheetPanel.classList.contains("settling")) return;
-      drag = { id: ev.pointerId, y0: ev.clientY, dy: 0, samples: [{t: now(), y: 0}] };
-      sheetPanel.classList.add("dragging");
-      sheetPanel.classList.add("settled");
+    function findTouch(list, id){
+      if (!list) return null;
+      for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+      return null;
+    }
+    function interactive(target){
+      if (!target || !target.closest) return false;
+      return !!target.closest('button,a,input,select,textarea,label,[role="button"],[role="switch"],[contenteditable="true"]');
+    }
+    function makeCandidate(x, y, id, source, target, pointerId){
+      if (!sheetOpen || sheetClosing || sheetPanel.classList.contains("settling") || sheetPanel.classList.contains("dismissing")) return null;
+      if (!target || !sheetPanel.contains(target) || interactive(target)) return null;
+      var inBody = !!(body && body.contains(target));
+      if (inBody && body.scrollTop > 0) return null;
+      return { id: id, pointerId: pointerId, source: source, x0: x, y0: y, t0: now(), dy: 0, active: false, inBody: inBody, samples: [] };
+    }
+    function activate(d){
+      d.active = true;
+      // 从手指真正落下时起算；若从刚过 4px 门槛的那一帧才记 0，
+      // 合成触摸/繁忙主线程合并前几帧时会凭空吞掉速度。
+      d.samples = [{t: d.t0 || now(), y: 0}];
+      clearTimeout(settleTimer);
+      sheetPanel.classList.remove("settling");
+      sheetPanel.classList.add("dragging", "settled");
       sheetPanel.style.setProperty("--drag-y", "0px");
-      try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
-      ev.preventDefault();
-    });
-    grip.addEventListener("pointermove", function(ev){
-      if (!drag || ev.pointerId !== drag.id) return;
-      var dy = Math.max(0, ev.clientY - drag.y0), t = now();
-      drag.dy = dy;
-      drag.samples.push({t: t, y: dy});
-      while (drag.samples.length > 2 && t - drag.samples[1].t > 120) drag.samples.shift();
-      sheetPanel.style.setProperty("--drag-y", Math.round(dy) + "px");
-      if (dy > 0) ev.preventDefault();
-    });
-    function finishDrag(ev, cancelled){
-      if (!drag || ev.pointerId !== drag.id) return;
-      var d = drag; drag = null;
-      try { grip.releasePointerCapture(ev.pointerId); } catch (e) {}
-      if (!sheetOpen || sheetClosing) return;
-      var dismiss = false;
-      if (!cancelled) {
-        var t = now(), recent = d.samples[0];
-        for (var i = 0; i < d.samples.length; i++) {
-          if (t - d.samples[i].t <= 120) { recent = d.samples[i]; break; }
-        }
-        var speed = t - recent.t <= 120 ? (d.dy - recent.y) / Math.max(1, t - recent.t) : 0;
-        dismiss = d.dy >= 96 || (d.dy >= 24 && speed >= 0.55);
+    }
+    function follow(d, y, t){
+      d.dy = Math.max(0, y - d.y0);
+      d.samples.push({t: t, y: d.dy});
+      while (d.samples.length > 2 && t - d.samples[1].t > 240) d.samples.shift();
+      sheetPanel.style.setProperty("--drag-y", Math.round(d.dy) + "px");
+    }
+    function armClickGuard(){ clickGuardUntil = now() + 350; }
+    function springBack(){
+      if (sheetReducedMotion()) {
+        sheetPanel.classList.remove("dragging", "settled", "settling");
+        sheetPanel.style.removeProperty("--drag-y");
+        return;
       }
-      if (dismiss) { closeSheet(true); return; }
       sheetPanel.classList.remove("dragging");
       sheetPanel.classList.add("settling");
       clearTimeout(settleTimer);
@@ -2223,8 +2268,88 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
         sheetPanel.classList.remove("settling");
       }, 360);
     }
-    grip.addEventListener("pointerup", function(ev){ finishDrag(ev, false); });
-    grip.addEventListener("pointercancel", function(ev){ finishDrag(ev, true); });
+    function finishDrag(d, cancelled){
+      if (drag !== d) return;
+      drag = null;
+      if (d.source === "pointer") { try { sheetPanel.releasePointerCapture(d.pointerId); } catch (e) {} }
+      if (!d.active || !sheetOpen || sheetClosing) return;
+      var dismiss = false;
+      if (!cancelled) {
+        var t = now(), recent = d.samples[0] || {t: t, y: d.dy};
+        for (var i = 0; i < d.samples.length; i++) {
+          if (t - d.samples[i].t <= 240) { recent = d.samples[i]; break; }
+        }
+        var dt = t - recent.t;
+        // 240ms 窗口覆盖 Android 在负载下把数次 touchmove 合并派发的情况。
+        var speed = dt > 0 && dt <= 240 ? (d.dy - recent.y) / dt : 0;
+        dismiss = d.dy >= 96 || (d.dy >= 24 && speed >= 0.40);
+      }
+      if (dismiss) { armClickGuard(); closeSheet(true); return; }
+      springBack();
+    }
+    sheetPanel.addEventListener("touchstart", function(ev){
+      if (drag) return;
+      var t = ev.changedTouches && ev.changedTouches[0]; if (!t) return;
+      var d = makeCandidate(t.clientX, t.clientY, t.identifier, "touch", ev.target, null);
+      if (d) drag = d;
+    }, { passive: true });
+    sheetPanel.addEventListener("touchmove", function(ev){
+      var d = drag; if (!d || d.source !== "touch") return;
+      var t = findTouch(ev.touches, d.id); if (!t) return;
+      if (!d.active) {
+        var dx = t.clientX - d.x0, dy = t.clientY - d.y0;
+        if (dy > 4 && dy > Math.abs(dx) * 1.05) {
+          if (d.inBody && body.scrollTop > 0) { drag = null; return; }
+          activate(d);
+        } else if (dy < -6 || Math.abs(dx) > 7) {
+          // 向上是滚正文，横向是误触；本次手势不再抢。
+          drag = null; return;
+        } else return;
+      }
+      follow(d, t.clientY, now());
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+    sheetPanel.addEventListener("touchend", function(ev){
+      var d = drag; if (!d || d.source !== "touch" || !findTouch(ev.changedTouches, d.id)) return;
+      if (d.active) {
+        armClickGuard();
+        if (ev.cancelable) ev.preventDefault();
+      }
+      finishDrag(d, false);
+    }, { passive: false });
+    sheetPanel.addEventListener("touchcancel", function(ev){
+      var d = drag; if (!d || d.source !== "touch" || !findTouch(ev.changedTouches, d.id)) return;
+      finishDrag(d, true);
+    });
+    sheetPanel.addEventListener("pointerdown", function(ev){
+      if (ev.pointerType === "touch" || drag) return;
+      if (ev.button !== undefined && ev.button !== 0) return;
+      var d = makeCandidate(ev.clientX, ev.clientY, ev.pointerId, "pointer", ev.target, ev.pointerId);
+      if (!d) return;
+      drag = d; activate(d);
+      try { sheetPanel.setPointerCapture(ev.pointerId); } catch (e) {}
+      if (ev.cancelable) ev.preventDefault();
+    });
+    sheetPanel.addEventListener("pointermove", function(ev){
+      if (!drag || drag.source !== "pointer" || ev.pointerId !== drag.id) return;
+      follow(drag, ev.clientY, now());
+      if (ev.cancelable) ev.preventDefault();
+    });
+    sheetPanel.addEventListener("pointerup", function(ev){
+      if (!drag || drag.source !== "pointer" || ev.pointerId !== drag.id) return;
+      finishDrag(drag, false);
+    });
+    sheetPanel.addEventListener("pointercancel", function(ev){
+      if (!drag || drag.source !== "pointer" || ev.pointerId !== drag.id) return;
+      finishDrag(drag, true);
+    });
+    sheetPanel.addEventListener("click", function(ev){
+      if (now() < clickGuardUntil) {
+        clickGuardUntil = 0;
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      }
+    }, true);
   })();
 
   Array.prototype.forEach.call($("riskseg").querySelectorAll("button"), function(b){
