@@ -489,6 +489,12 @@ html[data-tabbar="docked"] .tabbar button[aria-selected="true"]{color:var(--acce
 .task-pill{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;padding:10px 16px;border-radius:999px;background:rgba(24,27,34,.94);color:#fff;font-size:12.5px;line-height:1.35;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .task-pill .task-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-pill .task-time{font-variant-numeric:tabular-nums;opacity:.75;white-space:nowrap}
+.task-clock{display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:-.12em;white-space:nowrap}
+.task-wheel{display:inline-block;width:.62em;height:1em;overflow:hidden;text-align:center;vertical-align:top}
+.task-wheel-track{display:block;width:100%;will-change:transform;animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite}
+.task-glyph{display:block;width:100%;height:1em;line-height:1em}
+@keyframes task-roll{from{transform:translateY(0)}to{transform:translateY(-10em)}}
+.task-time{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .task-pill .spinner{flex:none;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .8s linear infinite}
 body.loading{opacity:1}
 html[data-busy="1"] .tabbar{cursor:progress}
@@ -566,6 +572,8 @@ html[data-compact="on"] .sheet-title{font-size:21px}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* 计时数字是状态信息，不是装饰动效：减弱动效时仍按秒走字。 */
+  .task-clock .task-wheel-track{animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite!important}
 }
 
 </style>
@@ -932,6 +940,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .task-clock .task-wheel-track{animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite!important}
 }
 </style>
 </head>
@@ -1417,31 +1426,88 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   // taskEnd 只移除自己，两个任务并存时各自显示任务名与从各自开始时间算出的耗时。
   var tasks = {};
   var taskTimer = null;
+  var taskSeq = 0;
+  var taskShape = "";
   var TASK_BASE_BOTTOM = 110;
   function taskSeconds(task){ return Math.max(0, Math.floor((Date.now() - task.started) / 1000)); }
+  // 四位计时数字由各数位自己的 CSS 时钟推进：个位每 1s、十位每 10s 滚一格。
+  // 固定四位宽（不足补 0），只动画 transform，主线程被同步桥占住时合成器仍继续走字。
+  var TASK_WHEELS = [
+    { dur: "10000s", glyphs: "0123456789" },
+    { dur: "1000s",  glyphs: "0123456789" },
+    { dur: "100s",   glyphs: "0123456789" },
+    { dur: "10s",    glyphs: "0123456789" }
+  ];
+  function taskClockHtml(){
+    var html = "";
+    for (var w = 0; w < TASK_WHEELS.length; w++) {
+      var glyphs = "", spec = TASK_WHEELS[w];
+      for (var g = 0; g < TASK_WHEELS[w].glyphs.length; g++) {
+        glyphs += '<span class="task-glyph">' + TASK_WHEELS[w].glyphs.charAt(g) + '</span>';
+      }
+      html += '<span class="task-wheel" style="--task-dur:' + spec.dur +
+        '"><span class="task-wheel-track">' + glyphs + '</span></span>';
+    }
+    return '<span class="task-clock" aria-hidden="true">' + html + '</span>';
+  }
+  function syncTaskClock(task, now){
+    if (!task || !task.el || !task.el.querySelectorAll) return;
+    var ms = Math.max(0, (now || Date.now()) - task.started);
+    var tracks = task.el.querySelectorAll(".task-wheel-track");
+    for (var i = 0; i < tracks.length; i++) {
+      try {
+        var animations = tracks[i].getAnimations ? tracks[i].getAnimations() : [];
+        if (animations.length) animations[0].currentTime = ms;
+      } catch (e) {}
+    }
+  }
   function renderTasks(){
     var box = $("tasks"), ids = Object.keys(tasks), i;
     if (!ids.length) {
       box.innerHTML = "";
       box.hidden = true;
+      taskShape = "";
       $("toast").style.bottom = "";
       return;
     }
-    var html = "";
+    var sig = "";
     for (i = 0; i < ids.length; i++) {
-      var id = ids[i], task = tasks[id];
-      html += '<div class="task-pill" data-task="' + esc(id) + '">' +
-        '<span class="spinner" aria-hidden="true"></span>' +
-        '<span class="task-label">' + esc(task.label) + '</span>' +
-        '<span class="task-time">已用 ' + taskSeconds(task) + 's</span></div>';
+      var each = tasks[ids[i]];
+      sig += each.token + "|" + each.label + "\n";
     }
-    box.innerHTML = html;
+    if (sig !== taskShape) {
+      var html = "";
+      for (i = 0; i < ids.length; i++) {
+        var id = ids[i], task = tasks[id];
+        html += '<div class="task-pill" data-task="' + esc(id) + '">' +
+          '<span class="spinner" aria-hidden="true"></span>' +
+          '<span class="task-label">' + esc(task.label) + '</span>' +
+          taskClockHtml() +
+          '<span class="task-time">已用 ' + taskSeconds(task) + 's</span></div>';
+      }
+      box.innerHTML = html;
+      taskShape = sig;
+      for (i = 0; i < ids.length; i++) {
+        var nowTask = tasks[ids[i]], pill = box.children[i];
+        nowTask.el = pill;
+        nowTask.spoken = pill.querySelector(".task-time");
+      }
+      void box.offsetWidth;
+    }
+    // 每个 JS 心跳只更新无障碍文本并校准时钟相位，不重建正在走字的数字。
+    var now = Date.now();
+    for (i = 0; i < ids.length; i++) {
+      var liveTask = tasks[ids[i]];
+      var sec = Math.max(0, Math.floor((now - liveTask.started) / 1000));
+      if (liveTask.spoken) liveTask.spoken.textContent = "已用 " + sec + "s";
+      syncTaskClock(liveTask, now);
+    }
     box.hidden = false;
     // 同时弹出普通 toast 时把它放到所有任务胶囊上方，二者都是 pointer-events:none。
     $("toast").style.bottom = (TASK_BASE_BOTTOM + box.offsetHeight + 12) + "px";
   }
   function taskStart(id, label, started){
-    tasks[id] = { label: label, started: started || Date.now() };
+    tasks[id] = { label: label, started: started || Date.now(), token: ++taskSeq };
     if (!taskTimer) taskTimer = setInterval(renderTasks, 1000);
     renderTasks();
   }
@@ -1454,6 +1520,9 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     }
     renderTasks();
   }
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && Object.keys(tasks).length) renderTasks();
+  });
   // 先让浏览器把“处理中”画出来，再把控制权交给执行桥。APatch 的同步 exec 会占住
   // WebView 主线程到 shell 结束；若点击后立刻调用，前面刚改的 DOM 要等结束才首次上屏。
   function afterPaint(fn){
@@ -1519,8 +1588,8 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       if (!inp) return;
       var tr = inp.parentNode.parentNode.parentNode.querySelector(".step-track");
       if (!tr) return;
-      var raw = (inp.value || "").trim(), v = parseInt(raw, 10);
-      if (isNaN(v)) v = 0;
+      var v = nightDisplayValue(inp, id === "nt-m" ? 2 : 3);
+      v = Math.max(Number(inp.min), Math.min(Number(inp.max), v));
       Array.prototype.forEach.call(tr.children, function(el, i){
         el.classList.toggle("lit", i < v);
         el.classList.toggle("current", i === v - 1);
@@ -1533,8 +1602,29 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     Array.prototype.forEach.call($("nt-scope").querySelectorAll("button"), function(b){
       if (b.getAttribute("aria-pressed") === "true") scope = b.getAttribute("data-scope") === "all" ? "全部" : b.getAttribute("data-scope");
     });
-    var m = ($("nt-m").value || "").trim() || "—", y = ($("nt-y").value || "").trim() || "—";
+    var m = nightDisplayValue($("nt-m"), 2), y = nightDisplayValue($("nt-y"), 3);
     if ($("nightSummary")) $("nightSummary").textContent = "多帧 " + m + " 帧 · 降噪 " + y + " · " + scope;
+  }
+  function nightInteger(value){
+    var raw = String(value == null ? "" : value).trim();
+    if (!raw) return null;
+    var n = Number(raw);
+    return isFinite(n) && Math.floor(n) === n ? n : null;
+  }
+  function nightDisplayValue(inp, fallback){
+    var shown = nightInteger(inp && inp.value);
+    if (shown !== null) return shown;
+    return inp && typeof inp._nightValue === "number" ? inp._nightValue : fallback;
+  }
+  function setNightInput(id, value, fallback){
+    var inp = $(id);
+    if (!inp) return;
+    var n = nightInteger(value);
+    if (n === null) n = fallback;
+    var lo = Number(inp.min), hi = Number(inp.max);
+    n = Math.max(lo, Math.min(hi, n));
+    inp.value = String(n);
+    inp._nightValue = n;
   }
   function syncAppearanceSummaries(){
     var tv = html.getAttribute("data-theme") || "auto";
@@ -1586,8 +1676,8 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     $("tileRun").textContent = onNow ? "运行中" : "已停用";
 
     if (!ntScopeDirty) {
-      if ($("nt-m") && document.activeElement !== $("nt-m")) $("nt-m").value = state.nm || 2;
-      if ($("nt-y") && document.activeElement !== $("nt-y")) $("nt-y").value = state.nr || 3;
+      if ($("nt-m") && document.activeElement !== $("nt-m")) setNightInput("nt-m", state.nm, 2);
+      if ($("nt-y") && document.activeElement !== $("nt-y")) setNightInput("nt-y", state.nr, 3);
     }
     var shownScope = ntScopeDirty ? ntScope : (state.ns || "all");
     ntScope = shownScope;
@@ -2558,10 +2648,17 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       var inp = $(b.getAttribute("data-step"));
       if (!inp) return;
       var min = parseInt(inp.min, 10), max = parseInt(inp.max, 10);
-      var cur = parseInt(inp.value, 10);
-      if (isNaN(cur)) cur = Math.round((min + max) / 2);
+      // 步进只认“最后一次可信的整数值”，不按 DOM 当前文本猜中点。
+      // 某些 WebView 在控件刚绘制/刷新后会让 number 输入的 value 短暂读成空串；
+      // 旧逻辑用 (min+max)/2 兜底：1..4 与 0..5 的中点都四舍五入成 3，+1 就双双变成 4。
+      var shown = nightInteger(inp.value);
+      if (shown !== null) inp._nightValue = shown;
+      var cur = typeof inp._nightValue === "number"
+        ? inp._nightValue
+        : (shown !== null ? shown : (inp.id === "nt-m" ? 2 : 3));
       var next = Math.max(min, Math.min(max, cur + parseInt(b.getAttribute("data-dir"), 10)));
       inp.value = next;
+      inp._nightValue = next;
       ntScopeDirty = true;
       syncNightMeta();
     };
@@ -2569,17 +2666,21 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   ["nt-m", "nt-y"].forEach(function(id){
     var inp = $(id);
     if (!inp) return;
-    function editedNight(){ ntScopeDirty = true; syncNightMeta(); }
+    function editedNight(){
+      var v = nightInteger(inp.value);
+      if (v !== null) inp._nightValue = v;
+      ntScopeDirty = true;
+      syncNightMeta();
+    }
     inp.addEventListener("input", editedNight);
     inp.addEventListener("change", editedNight);
   });
   $("nt-apply").onclick = function(){
-    var m = parseInt($("nt-m").value, 10), y = parseInt($("nt-y").value, 10);
-    if (isNaN(m)) m = parseInt(state.nm, 10) || 2;
-    if (isNaN(y)) y = parseInt(state.nr, 10) || 3;
+    var m = nightDisplayValue($("nt-m"), parseInt(state.nm, 10) || 2);
+    var y = nightDisplayValue($("nt-y"), parseInt(state.nr, 10) || 3);
     m = Math.max(1, Math.min(4, m));
     y = Math.max(0, Math.min(5, y));
-    $("nt-m").value = m; $("nt-y").value = y;
+    setNightInput("nt-m", m, 2); setNightInput("nt-y", y, 3);
     syncNightMeta();
     ntScopeDirty = false;
     ensureEnabled(function(ok1){
