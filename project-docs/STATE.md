@@ -2,9 +2,22 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-23，v1.8.2 已出包并发布为 Latest。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，真机仍待复测。
+> 最近一次收尾：2026-12-23，v1.8.3 已出包并发布为 Latest。29 道门禁全过，出包自检 134 项通过；主机与包级验证完成，真机仍待复测。
 
-## [1.8.2] - 2026-12-23（当前）
+## [1.8.3] - 2026-12-23（当前）
+
+### HyperOS × Leica 影廊视觉、死代码清理与发版
+
+- **WebUI**：采用独立 HyperOS × Leica 影廊主题，含亮雾底、高光蓝 Hero、蓝 / 橙 / 绿读数块与磨砂胶囊底栏。暗色保留暗表面、白标题和红色入口。首页暖金 Leica 影廊入口；M9 为暖金机身、红标和 Leica 红按钮，M3 为灰阶机身、石墨按钮与独立红标，文案及两种影调身份按 `PRD-ui-hyperos-leica-v3.md` 落地。
+- **清理范围**：移除无调用的 `xc_android_version()`；WebUI 实际开关为 `swPending`、`swPaint`、`clearPendingSw`，旧 `pendingSw()`、`setSw()`、`clearSw()` 已删除。`test/test-lut.sh` 为已有六个辅助函数新增四段三态与 `/sdcard` 路径规范化断言。`PRD-v1.8.3-cleanup.md` §三的批量注释及文档压缩未执行，仍待批准，本版不宣称完成。
+- **验证**：最终主机夹具与无头验证汇总见 `ACCEPTANCE-ui-hyperos-leica-v3.md`：计算样式 17、交互 59、业务回归 142、对比度 92、LUT 34 项通过；两档宽度共 30 张截图完成几何、裁切与触控尺寸审计。视觉后端本轮不可用，审美与真机流畅度未目视签收。首轮全量门禁的更新链路失败于 `changelog.md` 新条目超出 68 列显示宽度；按手机可读宽度折行后，更新链路 22 项通过，第二轮 `build.ps1` exit 0、29 道门禁全过、总耗时 633.3 秒。
+- **构建与自检**：`verify-zip.ps1` 通过 134、失败 0，130 个文件；包内 `xcam-lut` 60288 B AArch64 ELF，SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0` 与源码树一致。真机本轮未重新安装验收。
+- **产物**：`dist/xcam_no_slack-v1.8.3.zip`，1228484 B，SHA256 `90f5a5d8d1785bbf971b43873753bbe494df003f4f358b4527fd4a6228f88675`。新版本独立副本与说明已放桌面 `xcam_no_slack-v1.8.3.zip`、`release-notes-v1.8.3.md`，未覆盖旧包。
+- **发布**：发布提交与 `v1.8.3` 标签均为 `2030cf9d01a4d76dbed304f12dec1ba9468fdc1e`，`master` 与标签已推送到 `origin`。GitHub Release `https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.3` 非草稿、非预发布，并已由 GitHub API 确认是 Latest。附件 `xcam_no_slack-v1.8.3.zip` 状态 uploaded、1228484 B，远端 digest `sha256:90f5a5d8d1785bbf971b43873753bbe494df003f4f358b4527fd4a6228f88675`；重新下载与桌面副本的尺寸和 SHA256 均一致。远端 raw `update.json` 已实测为 `v1.8.3` / `11803`，`zipUrl` 指向本标签附件，raw `changelog.md` 首条已含 v1.8.3 主题与验证说明。
+
+---
+
+## [1.8.2] - 2026-12-23
 
 ### 耗时操作先上屏“处理中”、相机版本回退与门禁稳定
 
