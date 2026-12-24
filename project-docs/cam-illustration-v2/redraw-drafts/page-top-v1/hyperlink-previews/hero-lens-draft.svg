@@ -1,0 +1,55 @@
+<svg class="hero-art hero-lens-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" role="img" aria-label="蓝银相机镜头图标">
+  <defs>
+    <radialGradient id="hla-halo" cx="50%" cy="50%" r="50%"><stop stop-color="#A8EDFF" stop-opacity=".36"/><stop offset=".55" stop-color="#55C7FF" stop-opacity=".13"/><stop offset="1" stop-color="#55C7FF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hla-metal" x1="38" y1="29" x2="185" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#F9FDFF"/><stop offset=".17" stop-color="#9DE5FF"/><stop offset=".34" stop-color="#E8F9FF"/><stop offset=".52" stop-color="#3B8CE4"/><stop offset=".7" stop-color="#A6E8FF"/><stop offset=".87" stop-color="#2D67CB"/><stop offset="1" stop-color="#143F9D"/></linearGradient>
+    <linearGradient id="hla-rim" x1="44" y1="92" x2="104" y2="31" gradientUnits="userSpaceOnUse"><stop stop-color="#FFE7B4"/><stop offset="1" stop-color="#F5C778"/></linearGradient>
+    <radialGradient id="hla-blue" cx=".34" cy=".27" r=".95"><stop stop-color="#46B7FF"/><stop offset=".42" stop-color="#146BEA"/><stop offset=".78" stop-color="#0C3BA8"/><stop offset="1" stop-color="#051B62"/></radialGradient>
+    <radialGradient id="hla-glass" cx=".35" cy=".27" r=".83"><stop stop-color="#D7F8FF"/><stop offset=".07" stop-color="#73DFFF"/><stop offset=".24" stop-color="#188DFF"/><stop offset=".52" stop-color="#0A45CA"/><stop offset=".81" stop-color="#061F74"/><stop offset="1" stop-color="#020B35"/></radialGradient>
+    <linearGradient id="hla-blade" x1="54" y1="66" x2="155" y2="165" gradientUnits="userSpaceOnUse"><stop stop-color="#1752C2"/><stop offset=".5" stop-color="#092777"/><stop offset="1" stop-color="#031140"/></linearGradient>
+    <linearGradient id="hla-blade-even" x1="61" y1="63" x2="156" y2="144" gradientUnits="userSpaceOnUse"><stop stop-color="#1D62D9"/><stop offset=".55" stop-color="#0A2B83"/><stop offset="1" stop-color="#041746"/></linearGradient>
+    <radialGradient id="hla-core" cx=".38" cy=".31" r=".8"><stop stop-color="#4BCEFF"/><stop offset=".2" stop-color="#1268E9"/><stop offset=".58" stop-color="#072C91"/><stop offset="1" stop-color="#020A29"/></radialGradient>
+    <linearGradient id="hla-glint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF" stop-opacity=".94"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    <filter id="hla-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="hla-tiny" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".65"/></filter>
+  </defs>
+  <circle cx="110" cy="110" r="108" fill="url(#hla-halo)"/>
+  <circle cx="110" cy="110" r="103" fill="none" stroke="#D9F5FF" stroke-opacity=".22" stroke-width=".9"/>
+  <circle cx="110" cy="110" r="95" fill="none" stroke="#E8FAFF" stroke-opacity=".17" stroke-width=".75" stroke-dasharray="1.3 6.8" stroke-linecap="round"/>
+  <g>
+    <circle cx="110" cy="116" r="83" fill="#021A66" opacity=".34" filter="url(#hla-soft)"/>
+    <circle cx="110" cy="110" r="82" fill="#062578"/>
+    <circle cx="110" cy="110" r="79" fill="url(#hla-metal)"/>
+    <circle cx="110" cy="110" r="76.5" fill="none" stroke="#062A7D" stroke-opacity=".72" stroke-width="1.1"/>
+    <circle cx="110" cy="110" r="74.3" fill="none" stroke="#F2FBFF" stroke-opacity=".72" stroke-width=".7"/>
+    <circle cx="110" cy="110" r="72" fill="none" stroke="#062C88" stroke-opacity=".88" stroke-width="3.3"/>
+    <circle cx="110" cy="110" r="73.4" fill="none" stroke="#7BDCFF" stroke-opacity=".7" stroke-width="1" stroke-dasharray="1 4.65"/>
+    <circle cx="110" cy="110" r="68.5" fill="url(#hla-blue)" stroke="#052477" stroke-width="1.3"/>
+    <circle cx="110" cy="110" r="63.2" fill="#041952" stroke="#03133F" stroke-width="2.2"/>
+    <circle cx="110" cy="110" r="58.2" fill="url(#hla-glass)"/>
+    <circle cx="110" cy="110" r="58.2" fill="none" stroke="#C9F4FF" stroke-opacity=".66" stroke-width="1.05"/>
+    <g>
+      <path d="M164.2 92.4 A57 57 0 0 1 164.2 127.6 Q142.3 108.9 140.5 111.1Z" fill="url(#hla-blade)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M164.2 127.6 A57 57 0 0 1 143.5 156.1 Q135.8 126.6 134 128.8Z" fill="url(#hla-blade-even)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M143.5 156.1 A57 57 0 0 1 110 167 Q120.2 137.1 118.4 139.3Z" fill="url(#hla-blade)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M110 167 A57 57 0 0 1 76.5 156.1 Q101.4 136.5 99.6 138.7Z" fill="url(#hla-blade-even)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M76.5 156.1 A57 57 0 0 1 55.8 127.6 Q86.5 124.9 84.7 127.1Z" fill="url(#hla-blade)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M55.8 127.6 A57 57 0 0 1 55.8 92.4 Q81.3 106.7 79.5 108.9Z" fill="url(#hla-blade-even)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M55.8 92.4 A57 57 0 0 1 76.5 63.9 Q87.8 89 86 91.2Z" fill="url(#hla-blade)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M76.5 63.9 A57 57 0 0 1 110 53 Q103.4 78.5 101.6 80.7Z" fill="url(#hla-blade-even)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M110 53 A57 57 0 0 1 143.5 63.9 Q122.2 79.1 120.4 81.3Z" fill="url(#hla-blade)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+      <path d="M143.5 63.9 A57 57 0 0 1 164.2 92.4 Q137.1 90.7 135.3 92.9Z" fill="url(#hla-blade-even)" stroke="#69CEFF" stroke-opacity=".32" stroke-width=".55"/>
+    </g>
+    <polygon points="135.9,101.6 135.9,118.4 126,132 110,137.2 94,132 84.1,118.4 84.1,101.6 94,88 110,82.8 126,88" fill="#020A2B" stroke="#63CEFF" stroke-opacity=".38" stroke-width=".72"/>
+    <circle cx="110" cy="110" r="24.8" fill="url(#hla-core)" stroke="#69D8FF" stroke-opacity=".54" stroke-width=".8"/>
+    <circle cx="110" cy="110" r="19.2" fill="none" stroke="#7EDEFF" stroke-opacity=".22" stroke-width=".7"/>
+    <ellipse cx="101.5" cy="99.5" rx="9.5" ry="5.3" transform="rotate(-31 101.5 99.5)" fill="#D9F9FF" opacity=".48" filter="url(#hla-tiny)"/>
+    <circle cx="102" cy="99" r="2.1" fill="#F3FDFF" opacity=".78"/>
+    <ellipse cx="88" cy="77" rx="23" ry="6.6" transform="rotate(-35 88 77)" fill="url(#hla-glint)" opacity=".74" filter="url(#hla-tiny)"/>
+    <path d="M54 79A69 69 0 0 1 94 42" fill="none" stroke="url(#hla-rim)" stroke-width="1.9" stroke-linecap="round" opacity=".93"/>
+    <path d="M159 167A69 69 0 0 1 116 177" fill="none" stroke="#92E4FF" stroke-width="1.4" stroke-linecap="round" opacity=".58"/>
+    <path d="M165 151A69 69 0 0 1 151 166" fill="none" stroke="#F7FDFF" stroke-width="1.15" stroke-linecap="round" opacity=".62"/>
+  </g>
+  <path d="M188 29l1.8 6.1 6.2 1.9-6.2 1.8-1.8 6.2-1.8-6.2-6.2-1.8 6.2-1.9Z" fill="#FFFFFF" opacity=".94"/>
+  <circle cx="198" cy="49" r="1.5" fill="#D3F5FF" opacity=".8"/>
+  <path d="M43 166l1.3 4.2 4.2 1.3-4.2 1.3-1.3 4.2-1.3-4.2-4.2-1.3 4.2-1.3Z" fill="#FFFFFF" opacity=".72"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg class="hyper-flower" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" role="img" aria-label="Xiaomi HyperOS">
+  <defs>
+    <linearGradient id="hf-blue" x1="12" y1="2.5" x2="12" y2="11.3" gradientUnits="userSpaceOnUse"><stop stop-color="#36A2FF"/><stop offset="1" stop-color="#0C5DEE"/></linearGradient>
+    <linearGradient id="hf-cyan" x1="12" y1="2.5" x2="12" y2="11.3" gradientUnits="userSpaceOnUse"><stop stop-color="#7FE8FF"/><stop offset="1" stop-color="#24A6FF"/></linearGradient>
+    <linearGradient id="hf-green" x1="12" y1="2.5" x2="12" y2="11.3" gradientUnits="userSpaceOnUse"><stop stop-color="#7CE9B4"/><stop offset="1" stop-color="#20BE78"/></linearGradient>
+    <linearGradient id="hf-amber" x1="12" y1="2.5" x2="12" y2="11.3" gradientUnits="userSpaceOnUse"><stop stop-color="#FFC35A"/><stop offset="1" stop-color="#FF851F"/></linearGradient>
+  </defs>
+  <path fill="url(#hf-blue)" d="M12 11.75C10.45 10.45 8.9 8.35 8.9 6.05 8.9 4.05 9.85 2.88 12 2.4c2.15.48 3.1 1.65 3.1 3.65 0 2.3-1.55 4.4-3.1 5.7Z"/>
+  <path fill="url(#hf-cyan)" transform="rotate(90 12 12)" d="M12 11.75C10.45 10.45 8.9 8.35 8.9 6.05 8.9 4.05 9.85 2.88 12 2.4c2.15.48 3.1 1.65 3.1 3.65 0 2.3-1.55 4.4-3.1 5.7Z"/>
+  <path fill="url(#hf-green)" transform="rotate(180 12 12)" d="M12 11.75C10.45 10.45 8.9 8.35 8.9 6.05 8.9 4.05 9.85 2.88 12 2.4c2.15.48 3.1 1.65 3.1 3.65 0 2.3-1.55 4.4-3.1 5.7Z"/>
+  <path fill="url(#hf-amber)" transform="rotate(270 12 12)" d="M12 11.75C10.45 10.45 8.9 8.35 8.9 6.05 8.9 4.05 9.85 2.88 12 2.4c2.15.48 3.1 1.65 3.1 3.65 0 2.3-1.55 4.4-3.1 5.7Z"/>
+</svg>

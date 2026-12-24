@@ -2589,6 +2589,66 @@ xc_sig_check() {
 # ---------------------------------------------------------------------------
 xc_prop_path() { printf '%s' "${MODDIR:-.}/run/applied_props.txt"; }
 
+# 一轮 apply 的期望属性清单。只记名单还不够：关机后内存里的值没了，
+# run/applied_props.txt 却仍留着上一轮的原值，所以必须在同一轮把“这轮不再
+# 需要、但上一轮改过”的键恢复并从账本里划掉，下次开机才不会复活。
+xc_desired_props_begin() {
+	XC_DESIRED_PROPS="${MODDIR:-.}/run/.desired_props.$$"
+	if : > "$XC_DESIRED_PROPS" 2>/dev/null; then
+		export XC_DESIRED_PROPS
+		return 0
+	fi
+	XC_DESIRED_PROPS=""
+	xc_warn "无法建立本轮属性清单，跳过属性撤销"
+	return 1
+}
+
+xc_desired_props_mark() {
+	[ -n "${XC_DESIRED_PROPS:-}" ] || return 0
+	printf '%s=%s\n' "$1" "$2" >> "$XC_DESIRED_PROPS" 2>/dev/null
+}
+
+# 与 applied_props.txt 对账：只有本轮仍被某个档位要求的键保留目标值。
+# 恢复失败的条目留在账本里，下次再试，不能报成功之后把它忘掉。
+xc_desired_props_reconcile() {
+	[ -n "${XC_DESIRED_PROPS:-}" ] || return 0
+	_xdp_ledger="$(xc_prop_path)"
+	_xdp_tmp="${_xdp_ledger}.tmp.$$"
+	_xdp_restored=0
+	_xdp_failed=""
+	if [ -f "$_xdp_ledger" ]; then
+		: > "$_xdp_tmp" || { rm -f "$XC_DESIRED_PROPS"; unset XC_DESIRED_PROPS; return 1; }
+		while IFS= read -r _xdp_line || [ -n "$_xdp_line" ]; do
+			[ -n "$_xdp_line" ] || continue
+			# 按 key 对账：账本记的是原值，期望清单记的是目标值，两者本来就不相等。
+			if grep -qF "${_xdp_line%%=*}=" "$XC_DESIRED_PROPS" 2>/dev/null; then
+				printf '%s\n' "$_xdp_line" >> "$_xdp_tmp"
+				continue
+			fi
+			_xdp_key="${_xdp_line%%=*}"
+			_xdp_val="${_xdp_line#*=}"
+			if [ -z "$_xdp_val" ]; then
+				resetprop --delete "$_xdp_key" </dev/null 2>/dev/null
+			else
+				resetprop -n "$_xdp_key" "$_xdp_val" </dev/null 2>/dev/null
+			fi
+			if [ "$(xc_gp "$_xdp_key" </dev/null 2>/dev/null)" = "$_xdp_val" ]; then
+				_xdp_restored=$((_xdp_restored + 1))
+			else
+				_xdp_failed="$_xdp_failed $_xdp_key"
+				printf '%s\n' "$_xdp_line" >> "$_xdp_tmp"
+			fi
+		done < "$_xdp_ledger"
+		mv -f "$_xdp_tmp" "$_xdp_ledger" 2>/dev/null || rm -f "$_xdp_tmp"
+	fi
+	rm -f "$XC_DESIRED_PROPS"
+	unset XC_DESIRED_PROPS
+	# 日志函数可能从 stdin 读内容，必须放在 while 之外，否则会吞掉账本后续行。
+	[ "$_xdp_restored" -gt 0 ] && xc_info "本轮已撤销不再需要的属性: $_xdp_restored 条"
+	[ -z "$_xdp_failed" ] || xc_warn "以下属性撤销失败，已保留账本:$_xdp_failed"
+	return 0
+}
+
 xc_setprop() {
 	# xc_setprop KEY VALUE   —— 幂等注入 + 记账
 	_key="$1"; _val="$2"
@@ -2614,6 +2674,7 @@ xc_setprop() {
 		fi
 	}
 	if [ "$(xc_gp "$_key" 2>/dev/null)" = "$_val" ]; then
+		xc_desired_props_mark "$_key" "$_val"
 		xc_debug "prop ok  $_key=$_val (was: ${_old:-<unset>})"
 		return 0
 	fi
@@ -2642,6 +2703,7 @@ xc_setprop_soft() {
 	_key="$1"; _val="$2"
 	_cur="$(xc_gp "$_key" 2>/dev/null)"
 	if [ "$_cur" = "$_val" ]; then
+		xc_desired_props_mark "$_key" "$_val"
 		xc_debug "prop same $_key=$_val（已是目标值，无需写入）"
 		return 0
 	fi

@@ -66,6 +66,10 @@ fi
 # 读不到再回落到 applied.conf 的 ACTIVE_PROFILE。
 _prof="$(cat "$MODDIR/run/state" 2>/dev/null)"
 [ -n "$_prof" ] || _prof="$(xc_conf ACTIVE_PROFILE '')"
+# 持久推荐跟随本机重新计算的 best，而不是记住上一次的档位名。
+if [ "$(xc_conf RECOMMEND_ON false)" = "true" ]; then
+	_prof="$(xc_best_profile)"
+fi
 # 从未应用过就只上安全档：早期阶段更不该自作主张挑激进档位。
 [ -n "$_prof" ] || _prof="safe-defaults"
 
@@ -86,12 +90,14 @@ XC_PROP_NO_FALLBACK=1
 export XC_PROP_NO_FALLBACK
 
 # 静默模式：这个阶段没有终端可看，stdout 的输出没人收，全部走日志文件。
+xc_desired_props_begin >/dev/null 2>&1
 xc_apply_profile "$_prof" >/dev/null 2>&1
 
 # ---- 增强档里开着的属性项也要跟上 ----
 # 增强档同样只有属性部分能在此时生效，其余交给 service.sh。
 # 函数内部已经按 ENABLE_<名字> 逐个判断，没开的不动。
 command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements >/dev/null 2>&1
+xc_desired_props_reconcile >/dev/null 2>&1
 
 unset XC_PROP_ONLY XC_PROP_NO_FALLBACK
 

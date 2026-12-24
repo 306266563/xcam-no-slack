@@ -1,0 +1,26 @@
+<svg class="hyper-flower" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+  <defs>
+    <radialGradient id="hf2-blue" cx="42%" cy="18%" r="92%">
+      <stop offset="0" stop-color="#63D5FF"/><stop offset=".48" stop-color="#168CFF"/><stop offset="1" stop-color="#0862DD"/>
+    </radialGradient>
+    <radialGradient id="hf2-cyan" cx="42%" cy="18%" r="92%">
+      <stop offset="0" stop-color="#8BEEFF"/><stop offset=".5" stop-color="#2AC9F5"/><stop offset="1" stop-color="#0C9CDE"/>
+    </radialGradient>
+    <radialGradient id="hf2-green" cx="42%" cy="18%" r="92%">
+      <stop offset="0" stop-color="#83F3B7"/><stop offset=".5" stop-color="#28D286"/><stop offset="1" stop-color="#0FA968"/>
+    </radialGradient>
+    <radialGradient id="hf2-orange" cx="42%" cy="18%" r="92%">
+      <stop offset="0" stop-color="#FFD16F"/><stop offset=".5" stop-color="#FF9D2B"/><stop offset="1" stop-color="#EE7110"/>
+    </radialGradient>
+    <radialGradient id="hf2-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".98"/>
+      <stop offset=".52" stop-color="#FFFFFF" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".12"/>
+    </radialGradient>
+  </defs>
+  <path d="M12 11.78C8.15 10.62 5.72 8.07 5.82 5.42 C5.9 2.8 8.34 1.16 12 1.16c3.66 0 6.1 1.64 6.18 4.26 C18.28 8.07 15.85 10.62 12 11.78Z" fill="url(#hf2-blue)"/>
+  <path d="M12 11.78C8.15 10.62 5.72 8.07 5.82 5.42 C5.9 2.8 8.34 1.16 12 1.16c3.66 0 6.1 1.64 6.18 4.26 C18.28 8.07 15.85 10.62 12 11.78Z" fill="url(#hf2-cyan)" transform="rotate(90 12 12)"/>
+  <path d="M12 11.78C8.15 10.62 5.72 8.07 5.82 5.42 C5.9 2.8 8.34 1.16 12 1.16c3.66 0 6.1 1.64 6.18 4.26 C18.28 8.07 15.85 10.62 12 11.78Z" fill="url(#hf2-green)" transform="rotate(180 12 12)"/>
+  <path d="M12 11.78C8.15 10.62 5.72 8.07 5.82 5.42 C5.9 2.8 8.34 1.16 12 1.16c3.66 0 6.1 1.64 6.18 4.26 C18.28 8.07 15.85 10.62 12 11.78Z" fill="url(#hf2-orange)" transform="rotate(270 12 12)"/>
+  <circle cx="12" cy="12" r="1.35" fill="url(#hf2-core)"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg class="top-retro-stamp stamp-lens" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.1" y="1.1" width="21.8" height="21.8" rx="7.2" fill="#271D33"/>
+  <rect x="2.85" y="2.85" width="18.3" height="18.3" rx="5.65" fill="#FF6B3D"/>
+  <circle cx="12" cy="12" r="6.85" fill="#FFF0D2"/>
+  <circle cx="12" cy="12" r="4.65" fill="#271D33"/>
+  <circle cx="12" cy="12" r="2.9" fill="#FF8B57"/>
+  <circle cx="12" cy="12" r="2.9" fill="none" stroke="#FFE292" stroke-width=".65"/>
+  <circle cx="10.3" cy="10.28" r="1.08" fill="#FFF9EC"/></svg>

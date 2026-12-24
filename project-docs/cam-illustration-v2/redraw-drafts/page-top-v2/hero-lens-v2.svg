@@ -1,0 +1,127 @@
+<svg class="hero-art hero-lens-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="188" height="188" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="hl2-halo" gradientUnits="userSpaceOnUse" cx="110" cy="108" r="104">
+      <stop offset="0" stop-color="#C7F6FF" stop-opacity=".42"/>
+      <stop offset=".46" stop-color="#72D9FF" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#2CA2FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hl2-rim" gradientUnits="userSpaceOnUse" x1="31" y1="24" x2="183" y2="194">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".98"/>
+      <stop offset=".14" stop-color="#DAF7FF" stop-opacity=".96"/>
+      <stop offset=".31" stop-color="#87DCFF" stop-opacity=".9"/>
+      <stop offset=".48" stop-color="#3DA6FF" stop-opacity=".8"/>
+      <stop offset=".65" stop-color="#227DEB" stop-opacity=".78"/>
+      <stop offset=".82" stop-color="#82DEFF" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".98"/>
+    </linearGradient>
+    <radialGradient id="hl2-glass" gradientUnits="userSpaceOnUse" cx="110" cy="110" r="69" fx="79" fy="65">
+      <stop offset="0" stop-color="#F5FEFF"/>
+      <stop offset=".07" stop-color="#BCF3FF"/>
+      <stop offset=".19" stop-color="#69D5FF"/>
+      <stop offset=".38" stop-color="#219CF8"/>
+      <stop offset=".58" stop-color="#0D73E7"/>
+      <stop offset=".78" stop-color="#0A4FC0"/>
+      <stop offset=".93" stop-color="#08399C"/>
+      <stop offset="1" stop-color="#062D83"/>
+    </radialGradient>
+    <linearGradient id="hl2-sheen" gradientUnits="userSpaceOnUse" x1="55" y1="72" x2="100" y2="51">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".04"/>
+      <stop offset=".45" stop-color="#FFFFFF" stop-opacity=".74"/>
+      <stop offset=".8" stop-color="#FFFFFF" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hl2-rimlight" gradientUnits="userSpaceOnUse" x1="39" y1="77" x2="143" y2="37">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".18"/>
+      <stop offset=".38" stop-color="#FFFFFF" stop-opacity=".94"/>
+      <stop offset=".78" stop-color="#D5F8FF" stop-opacity=".76"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="hl2-flute" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0" stop-color="#C9F7FF" stop-opacity=".025"/>
+      <stop offset=".55" stop-color="#D4FAFF" stop-opacity=".105"/>
+      <stop offset="1" stop-color="#F0FDFF" stop-opacity=".28"/>
+    </linearGradient>
+    <radialGradient id="hl2-core" gradientUnits="userSpaceOnUse" cx="110" cy="110" r="32" fx="100" fy="95">
+      <stop offset="0" stop-color="#AFF3FF"/>
+      <stop offset=".11" stop-color="#51CDFF"/>
+      <stop offset=".27" stop-color="#179AFB"/>
+      <stop offset=".48" stop-color="#0A68DF"/>
+      <stop offset=".7" stop-color="#0749B8"/>
+      <stop offset=".89" stop-color="#052D86"/>
+      <stop offset="1" stop-color="#031D62"/>
+    </radialGradient>
+    <radialGradient id="hl2-caustic" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#BFF6FF" stop-opacity=".32"/>
+      <stop offset=".55" stop-color="#67D8FF" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#37B9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="hl2-star" cx="50%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".52" stop-color="#F1FDFF"/>
+      <stop offset="1" stop-color="#A8EDFF"/>
+    </radialGradient>
+    <linearGradient id="hl2-bounce" gradientUnits="userSpaceOnUse" x1="134" y1="121" x2="115" y2="137">
+      <stop offset="0" stop-color="#C8F8FF" stop-opacity=".08"/>
+      <stop offset=".44" stop-color="#B9F5FF" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#76DCFF" stop-opacity=".08"/>
+    </linearGradient>
+    <filter id="hl2-blur1" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter>
+    <filter id="hl2-blur2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="hl2-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="8"/></filter>
+    <clipPath id="hl2-clip"><circle cx="110" cy="110" r="68.2"/></clipPath>
+  </defs>
+
+  <!-- soft atmosphere behind the glass -->
+  <circle cx="110" cy="108" r="102" fill="url(#hl2-halo)"/>
+  <circle cx="110" cy="110" r="92" fill="none" stroke="#FFFFFF" stroke-opacity=".2" stroke-width="1"/>
+  <circle cx="110" cy="110" r="84" fill="none" stroke="#E2FBFF" stroke-opacity=".3" stroke-width="1.1" stroke-dasharray=".8 7.1" stroke-linecap="round"/>
+
+  <!-- luminous floating glass body -->
+  <circle cx="112" cy="117" r="80" fill="#063FAE" opacity=".3" filter="url(#hl2-shadow)"/>
+  <circle cx="110" cy="110" r="75" fill="#9FE9FF" opacity=".22" filter="url(#hl2-blur2)"/>
+  <path d="M110 28A82 82 0 1 0 110 192A82 82 0 1 0 110 28ZM110 40A70 70 0 1 1 110 180A70 70 0 1 1 110 40Z" fill="url(#hl2-rim)" fill-rule="evenodd"/>
+  <circle cx="110" cy="110" r="70.2" fill="url(#hl2-glass)"/>
+  <circle cx="110" cy="110" r="68.4" fill="none" stroke="#CFF7FF" stroke-opacity=".42" stroke-width="1.25"/>
+
+  <!-- recessed optical elements -->
+  <ellipse cx="128" cy="137" rx="44" ry="26" transform="rotate(-24 128 137)" fill="url(#hl2-caustic)"/>
+  <circle cx="110" cy="110" r="62" fill="none" stroke="#C7F6FF" stroke-opacity=".24" stroke-width="1.2"/>
+  <circle cx="110" cy="110" r="56" fill="none" stroke="#D7F9FF" stroke-opacity=".14" stroke-width=".9"/>
+  <g>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(18 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(54 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(90 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(126 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(162 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(198 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(234 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(270 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(306 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+    <path d="M110 75.2C104.05 71.55 102.55 64.2 106.65 58.4 C107.9 56.65 109.03 54.55 110 52.8 C110.97 54.55 112.1 56.65 113.35 58.4 C117.45 64.2 115.95 71.55 110 75.2Z" transform="rotate(342 110 110)" fill="url(#hl2-flute)" stroke="#E9FCFF" stroke-opacity=".17" stroke-width=".65"/>
+  </g>
+
+  <!-- sapphire core and polished collars -->
+  <circle cx="110" cy="110" r="37" fill="#D7F9FF" opacity=".18"/>
+  <circle cx="110" cy="110" r="36.2" fill="none" stroke="#E4FCFF" stroke-opacity=".62" stroke-width="1.6"/>
+  <circle cx="110" cy="110" r="32.5" fill="url(#hl2-core)"/>
+  <circle cx="110" cy="110" r="31.8" fill="none" stroke="#DAF8FF" stroke-opacity=".38" stroke-width=".9"/>
+  <circle cx="110" cy="110" r="24" fill="none" stroke="#A9F1FF" stroke-opacity=".21" stroke-width=".9"/>
+  <circle cx="110" cy="110" r="17" fill="none" stroke="#8FE5FF" stroke-opacity=".16" stroke-width=".8"/>
+
+  <!-- light caught in the glass -->
+  <g clip-path="url(#hl2-clip)">
+    <ellipse cx="77" cy="63" rx="31" ry="11.5" transform="rotate(-30 77 63)" fill="url(#hl2-sheen)" filter="url(#hl2-blur1)"/>
+    <ellipse cx="76.8" cy="80.5" rx="10.5" ry="3.1" transform="rotate(-33 76.8 80.5)" fill="#FFFFFF" opacity=".36" filter="url(#hl2-blur1)"/>
+    <path d="M134.11 119.74A26 26 0 0 1 113.62 135.75" fill="none" stroke="url(#hl2-bounce)" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <path d="M174.25 153.34A77.5 77.5 0 0 1 149.92 176.43" fill="none" stroke="#DDFAFF" stroke-opacity=".44" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M39.20 78.48A77.5 77.5 0 0 1 141.52 39.20" fill="none" stroke="url(#hl2-rimlight)" stroke-width="2.35" stroke-linecap="round"/>
+  <ellipse cx="99.2" cy="95.4" rx="13" ry="5.2" transform="rotate(-34 99.2 95.4)" fill="#FFFFFF" opacity=".82"/>
+  <ellipse cx="92.3" cy="89.3" rx="4.2" ry="1.8" transform="rotate(-34 92.3 89.3)" fill="#FFFFFF" opacity=".68"/>
+
+  <!-- one quiet glint; no gold, no hard sparkle -->
+  <path d="M171 22C172.5 32.1 175.2 34.9 185 36.8C175.2 38.7 172.5 41.9 171 52C169.5 41.9 166.8 38.7 157 36.8C166.8 34.9 169.5 32.1 171 22Z" fill="#FFFFFF" opacity=".62" filter="url(#hl2-blur2)"/>
+  <path d="M171 25.6C172.2 33.2 174.5 35.4 182 36.8C174.5 38.2 172.2 40.7 171 48.4C169.8 40.7 167.5 38.2 160 36.8C167.5 35.4 169.8 33.2 171 25.6Z" fill="url(#hl2-star)" opacity=".96"/>
+  <circle cx="43" cy="160" r="5.2" fill="#C5F6FF" opacity=".18" filter="url(#hl2-blur1)"/>
+  <circle cx="43" cy="160" r="2.2" fill="#E7FCFF" opacity=".86"/>
+</svg>

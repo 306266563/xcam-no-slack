@@ -89,15 +89,20 @@ if [ "$(xc_conf ENABLE_AUTO_CHECK true)" = "true" ]; then
 	if [ -z "$_prof" ]; then
 		_prof="$(xc_conf ACTIVE_PROFILE '')"
 	fi
-	if [ -z "$_prof" ]; then
-		# 从未应用过：保守起见只应用安全 profile，等用户显式 xcamctl auto
-		_prof="safe-defaults"
-		xc_info "未找到已应用的 profile，回退到 $_prof"
-	fi
+		if [ -z "$_prof" ]; then
+			# 从未应用过：保守起见只应用安全 profile，等用户显式 xcamctl auto
+			_prof="safe-defaults"
+			xc_info "未找到已应用的 profile，回退到 $_prof"
+		fi
+		if [ "$(xc_conf RECOMMEND_ON false)" = "true" ]; then
+			_prof="$(xc_best_profile)"
+		fi
 
-	xc_apply_profile "$_prof"
-	# 基础档之后叠加用户打开的可选增强档（默认全关，见 config/xcam.conf）
-	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
+		xc_desired_props_begin
+		xc_apply_profile "$_prof"
+		# 基础档之后叠加用户打开的可选增强档（默认全关，见 config/xcam.conf）
+		command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
+		xc_desired_props_reconcile
 
 	# 只读分区：用 magic mount 叠加层改配置文件。现代 Android（含 HyperOS）的 /vendor 常是 EROFS，
 	# 直接覆盖会失败；正确做法是把改好的文件放进模块 system/vendor/ 下由 Magisk 开机叠加挂载，

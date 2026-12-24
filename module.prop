@@ -1,7 +1,7 @@
 id=xcam_no_slack
 name=相机不摆烂
-version=v1.8.8
-versionCode=11808
+version=v1.8.9
+versionCode=11809
 author=SakuraTears
 description=Let the Xiaomi camera great again!
 updateJson=https://raw.githubusercontent.com/306266563/xcam-no-slack/master/update.json

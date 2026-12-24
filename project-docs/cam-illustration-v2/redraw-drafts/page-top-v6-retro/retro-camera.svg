@@ -1,0 +1,59 @@
+<svg class="hero-art hero-lens-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="188" height="188" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="rc6-body-clip"><rect x="30" y="60" width="160" height="116" rx="32"/></clipPath>
+    <pattern id="rc6-dots" width="7.6" height="7.6" patternUnits="userSpaceOnUse" patternTransform="rotate(21)">
+      <circle cx="2" cy="2" r="1.35" fill="#EF673D" opacity=".25"/>
+    </pattern>
+    <radialGradient id="rc6-optic" cx="36%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#51426E"/>
+      <stop offset=".42" stop-color="#2B2342"/>
+      <stop offset="1" stop-color="#171326"/>
+    </radialGradient>
+    <radialGradient id="rc6-core" cx="44%" cy="40%" r="68%">
+      <stop offset="0" stop-color="#7356A2"/>
+      <stop offset=".55" stop-color="#463663"/>
+      <stop offset="1" stop-color="#231B36"/>
+    </radialGradient>
+  </defs>
+  <!-- one bold sparkle, like a real flash catching the corner of the frame -->
+  <path d="M184 31 C186.2 41.2 189.8 44.8 200 47 C189.8 49.2 186.2 52.8 184 63 C181.8 52.8 178.2 49.2 168 47 C178.2 44.8 181.8 41.2 184 31 Z" fill="#FFE691"/>
+  <circle cx="201" cy="64" r="2.7" fill="#FFF3CD"/>
+  <ellipse cx="110" cy="190" rx="65" ry="9" fill="#062970" opacity=".20"/>
+  <g transform="rotate(-7 110 112)">
+    <!-- shutter button and mode dial peek over the top deck -->
+    <rect x="61" y="46" width="32" height="19" rx="9.5" fill="#FFD45C" stroke="#271D33" stroke-width="5.3"/>
+    <rect x="149" y="51" width="20" height="14" rx="7" fill="#FFD45C" stroke="#271D33" stroke-width="5.3"/>
+    <!-- ink shadow + warm cream body -->
+    <rect x="34" y="69" width="160" height="114" rx="32" fill="#082568" opacity=".28"/>
+    <rect x="30" y="60" width="160" height="116" rx="32" fill="#FFF0D2"/>
+    <g clip-path="url(#rc6-body-clip)">
+      <rect x="30" y="60" width="160" height="35" fill="#FF6B3D"/>
+      <path d="M43 79 C64 70 96 69 128 71" fill="none" stroke="#FFAA88" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+      <path d="M29 95 H191" stroke="#271D33" stroke-width="4.2"/>
+      <rect x="30" y="95" width="160" height="82" fill="url(#rc6-dots)"/>
+      <!-- a little soft shade tucked into the lower right of the body -->
+      <path d="M190 148 C183 163 169 176 148 176 H164 C177 176 186 167 190 158 Z" fill="#F7C992" opacity=".74"/>
+    </g>
+    <rect x="30" y="60" width="160" height="116" rx="32" fill="none" stroke="#271D33" stroke-width="5.6"/>
+    <!-- little vertical grip accent on the left -->
+    <rect x="44" y="116" width="11" height="40" rx="5.5" fill="#FF6B3D" stroke="#271D33" stroke-width="3.8"/>
+    <!-- tiny warm flash window + sensor on the top deck -->
+    <rect x="148" y="69.5" width="21" height="13" rx="5.4" fill="#FFF4D8" stroke="#271D33" stroke-width="3.8"/>
+    <rect x="151.4" y="72.5" width="7.2" height="2.2" rx="1.1" fill="#FFD45C"/>
+    <circle cx="177.5" cy="76.2" r="2.7" fill="#271D33"/>
+    <!-- the lens: concentric flat rings, a friendly big catchlight -->
+    <circle cx="106" cy="125" r="39.5" fill="#271D33"/>
+    <circle cx="106" cy="125" r="34.2" fill="#FFE292"/>
+    <circle cx="106" cy="125" r="31" fill="#271D33"/>
+    <circle cx="106" cy="125" r="28.2" fill="url(#rc6-optic)"/>
+    <circle cx="106" cy="125" r="19" fill="none" stroke="#79618F" stroke-opacity=".72" stroke-width="1.7"/>
+    <circle cx="106" cy="125" r="13" fill="url(#rc6-core)" stroke="#A785D1" stroke-opacity=".62" stroke-width="1.15"/>
+    <circle cx="113" cy="131.8" r="3.1" fill="#FF996B" opacity=".75"/>
+    <path d="M87 117 C89 106 98 100 111 100 C104 106 99 114 98 124 C96 132 86 130 87 117 Z" fill="#FFF9EC"/>
+    <circle cx="121" cy="110" r="2.55" fill="#FFF9EC" opacity=".94"/>
+    <!-- embossed x on the lower-right deck -->
+    <g stroke="#E65B37" stroke-width="4.2" stroke-linecap="round">
+      <path d="M162 140 L173 151"/><path d="M173 140 L162 151"/>
+    </g>
+  </g>
+</svg>

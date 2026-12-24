@@ -1,0 +1,298 @@
+[
+ {
+  "width": 564,
+  "badgeTag": "svg",
+  "badgeClass": "hyper-flower",
+  "badge": [
+   29,
+   27.1,
+   14,
+   14
+  ],
+  "badgeShapes": {
+   "rects": 2,
+   "circles": 5
+  },
+  "oldLens": false,
+  "oldFlowerI": false,
+  "artTag": "svg",
+  "artClass": "hero-art hero-lens-svg",
+  "art": [
+   352,
+   174.6,
+   188,
+   188
+  ],
+  "svgShapes": {
+   "paths": 7,
+   "circles": 11,
+   "rects": 11,
+   "gradients": 2
+  },
+  "artOverflow": "visible",
+  "hero": [
+   24,
+   143.1,
+   516,
+   236
+  ],
+  "heroCopy": [
+   46,
+   167.1,
+   220,
+   123.2
+  ],
+  "title": [
+   46,
+   215.1,
+   220,
+   45.2
+  ],
+  "sub": [
+   46,
+   270.3,
+   184,
+   20
+  ],
+  "pageTitle": [
+   29,
+   55.3,
+   506,
+   43.7
+  ],
+  "kicker": [
+   29,
+   23,
+   506,
+   22.3
+  ],
+  "heroTitle": "相机不摆烂",
+  "kickerText": "Xiaomi HyperOSxcam 本机",
+  "tabs": 3,
+  "artInsideHero": true,
+  "artOverlapsHeroCopyBox": false,
+  "errors": []
+ },
+ {
+  "width": 375,
+  "badgeTag": "svg",
+  "badgeClass": "hyper-flower",
+  "badge": [
+   21,
+   27.1,
+   14,
+   14
+  ],
+  "badgeShapes": {
+   "rects": 2,
+   "circles": 5
+  },
+  "oldLens": false,
+  "oldFlowerI": false,
+  "artTag": "svg",
+  "artClass": "hero-art hero-lens-svg",
+  "art": [
+   171,
+   168.9,
+   188,
+   188
+  ],
+  "svgShapes": {
+   "paths": 7,
+   "circles": 11,
+   "rects": 11,
+   "gradients": 2
+  },
+  "artOverflow": "visible",
+  "hero": [
+   16,
+   137.4,
+   343,
+   236
+  ],
+  "heroCopy": [
+   38,
+   161.4,
+   206.3,
+   120.4
+  ],
+  "title": [
+   38,
+   209.4,
+   206.3,
+   42.4
+  ],
+  "sub": [
+   38,
+   261.8,
+   184,
+   20
+  ],
+  "pageTitle": [
+   21,
+   55.3,
+   333,
+   37.9
+  ],
+  "kicker": [
+   21,
+   23,
+   333,
+   22.3
+  ],
+  "heroTitle": "相机不摆烂",
+  "kickerText": "Xiaomi HyperOSxcam 本机",
+  "tabs": 3,
+  "artInsideHero": true,
+  "artOverlapsHeroCopyBox": true,
+  "errors": []
+ },
+ {
+  "width": 360,
+  "badgeTag": "svg",
+  "badgeClass": "hyper-flower",
+  "badge": [
+   21,
+   27.1,
+   14,
+   14
+  ],
+  "badgeShapes": {
+   "rects": 2,
+   "circles": 5
+  },
+  "oldLens": false,
+  "oldFlowerI": false,
+  "artTag": "svg",
+  "artClass": "hero-art hero-lens-svg",
+  "art": [
+   180,
+   172.4,
+   164,
+   164
+  ],
+  "svgShapes": {
+   "paths": 7,
+   "circles": 11,
+   "rects": 11,
+   "gradients": 2
+  },
+  "artOverflow": "visible",
+  "hero": [
+   16,
+   135.9,
+   328,
+   224
+  ],
+  "heroCopy": [
+   36,
+   157.9,
+   190,
+   117.5
+  ],
+  "title": [
+   36,
+   205.9,
+   190,
+   39.5
+  ],
+  "sub": [
+   36,
+   255.4,
+   184,
+   20
+  ],
+  "pageTitle": [
+   21,
+   55.3,
+   318,
+   36.4
+  ],
+  "kicker": [
+   21,
+   23,
+   318,
+   22.3
+  ],
+  "heroTitle": "相机不摆烂",
+  "kickerText": "Xiaomi HyperOSxcam 本机",
+  "tabs": 3,
+  "artInsideHero": true,
+  "artOverlapsHeroCopyBox": true,
+  "errors": []
+ },
+ {
+  "width": 320,
+  "badgeTag": "svg",
+  "badgeClass": "hyper-flower",
+  "badge": [
+   17,
+   27.1,
+   14,
+   14
+  ],
+  "badgeShapes": {
+   "rects": 2,
+   "circles": 5
+  },
+  "oldLens": false,
+  "oldFlowerI": false,
+  "artTag": "svg",
+  "artClass": "hero-art hero-lens-svg",
+  "art": [
+   144,
+   171.6,
+   164,
+   164
+  ],
+  "svgShapes": {
+   "paths": 7,
+   "circles": 11,
+   "rects": 11,
+   "gradients": 2
+  },
+  "artOverflow": "visible",
+  "hero": [
+   12,
+   135.1,
+   296,
+   224
+  ],
+  "heroCopy": [
+   32,
+   157.1,
+   186.9,
+   117.5
+  ],
+  "title": [
+   32,
+   205.1,
+   186.9,
+   39.5
+  ],
+  "sub": [
+   32,
+   254.6,
+   184,
+   20
+  ],
+  "pageTitle": [
+   17,
+   55.3,
+   286,
+   35.6
+  ],
+  "kicker": [
+   17,
+   23,
+   286,
+   22.3
+  ],
+  "heroTitle": "相机不摆烂",
+  "kickerText": "Xiaomi HyperOSxcam 本机",
+  "tabs": 3,
+  "artInsideHero": true,
+  "artOverlapsHeroCopyBox": true,
+  "errors": []
+ }
+]

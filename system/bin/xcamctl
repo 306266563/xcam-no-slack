@@ -243,7 +243,10 @@ xc_cmd_profiles() {
 xc_cmd_auto() {
 	_best="$(xc_best_profile)"
 	xc_info "自动选择: $_best"
+	xc_conf_set RECOMMEND_ON true
+	xc_desired_props_begin
 	xc_apply_profile "$_best"
+	xc_desired_props_reconcile
 }
 
 # sig —— 设备/相机版本指纹。核心价值是变化告警：相机 App 或 HAL 一变，之前验证过的调参结论作废。
@@ -421,16 +424,40 @@ xc_cmd_apply() {
 	# thermal 记账在每次 apply 开头清空：perf-thermal 与 video-stable 都会
 	# 抬同一个 set_point，靠这份账保证只按最大的那档生效，不叠加。
 	command -v xc_thermal_reset >/dev/null 2>&1 && xc_thermal_reset
+	xc_desired_props_begin
 	xc_apply_profile "$_p"
 	# 叠加用户打开的可选增强档
 	command -v xc_apply_enhancements >/dev/null 2>&1 && xc_apply_enhancements
+	xc_desired_props_reconcile
 	# thermal 记账统一落盘：同一文件只按最大的抬高量改一次，不叠加
 	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	# 两个 thermal 档都开着时说明白最终按哪档算，省得用户看着温度猜
 	command -v xc_thermal_summary >/dev/null 2>&1 && xc_thermal_summary
 }
 
-xc_cmd_rollback() { xc_rollback; }
+# 推荐档自己启用的增强键，单独记一笔，关闭推荐时只收回自己开的那一个。
+XC_RECOMMEND_KEY_FILE="${MODDIR:-.}/run/recommend.key"
+
+# 回滚不是把旧开关留在配置里等下次开机：还原实物之后把选择也清掉，
+# 写 Magisk disable 标记，直到用户再次明确 enable。enable 后只从安全档开始。
+xc_clear_persisted_selection() {
+	for _cps_key in \
+		ENABLE_FAST_CAMERA ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_THREAD \
+		ENABLE_PERF_CAMERA ENABLE_PERF_THERMAL ENABLE_VIDEO_STABLE \
+		ENABLE_MTK_LIVEVIEW ENABLE_LEICA_THEME ENABLE_LEICA_M9 \
+		ENABLE_LEICA_M3 RECOMMEND_ON ENABLE
+	do
+		xc_conf_set "$_cps_key" false
+	done
+	xc_conf_set ACTIVE_PROFILE safe-defaults
+	rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null
+}
+
+xc_cmd_rollback() {
+	xc_rollback
+	xc_clear_persisted_selection
+	touch "$MODDIR/disable" 2>/dev/null
+}
 
 # 叠加层根目录（Magisk 会把 system/vendor 下的结构叠加到真实 /vendor）
 xc_overlay_root() { printf '%s' "$MODDIR/system/vendor"; }
@@ -736,9 +763,9 @@ xc_cmd_enable() {
 }
 
 xc_cmd_disable() {
-	xc_conf_set ENABLE false
-	touch "$MODDIR/disable"
 	xc_rollback
+	xc_clear_persisted_selection
+	touch "$MODDIR/disable"
 	xc_info "已停用并回滚"
 }
 
@@ -2487,6 +2514,7 @@ xc_webui_conf_load() {
 	_wcl_ENABLE_PROPS="" _wcl_ENABLE_XML="" _wcl_ENABLE_LIB=""
 	_wcl_ENABLE_AUTO_CHECK="" _wcl_ENABLE_VERSION_WATCH="" _wcl_ENABLE_FUSE=""
 	_wcl_ENABLE_EVIDENCE_TIER="" _wcl_DEBUG=""
+	_wcl_RECOMMEND_ON=""
 	_wcl_NIGHT_MERGENUMBER="" _wcl_NIGHT_NR_LEVEL="" _wcl_NIGHT_SCOPE=""
 	for _wcl_file in "$XC_CONF_DEFAULT" "$XC_CONF_APPLIED"; do
 		[ -r "$_wcl_file" ] || continue
@@ -2516,6 +2544,7 @@ xc_webui_conf_load() {
 				ENABLE_FUSE) _wcl_ENABLE_FUSE="$_wcl_val" ;;
 				ENABLE_EVIDENCE_TIER) _wcl_ENABLE_EVIDENCE_TIER="$_wcl_val" ;;
 				DEBUG) _wcl_DEBUG="$_wcl_val" ;;
+				RECOMMEND_ON) _wcl_RECOMMEND_ON="$_wcl_val" ;;
 				NIGHT_MERGENUMBER) _wcl_NIGHT_MERGENUMBER="$_wcl_val" ;;
 				NIGHT_NR_LEVEL) _wcl_NIGHT_NR_LEVEL="$_wcl_val" ;;
 				NIGHT_SCOPE) _wcl_NIGHT_SCOPE="$_wcl_val" ;;
@@ -2550,6 +2579,7 @@ xc_webui_conf_get() {
 		ENABLE_FUSE) _wcgv="$_wcl_ENABLE_FUSE" ;;
 		ENABLE_EVIDENCE_TIER) _wcgv="$_wcl_ENABLE_EVIDENCE_TIER" ;;
 		DEBUG) _wcgv="$_wcl_DEBUG" ;;
+		RECOMMEND_ON) _wcgv="$_wcl_RECOMMEND_ON" ;;
 		NIGHT_MERGENUMBER) _wcgv="$_wcl_NIGHT_MERGENUMBER" ;;
 		NIGHT_NR_LEVEL) _wcgv="$_wcl_NIGHT_NR_LEVEL" ;;
 		NIGHT_SCOPE) _wcgv="$_wcl_NIGHT_SCOPE" ;;
@@ -2764,6 +2794,8 @@ xc_webui_state_render() {
 	[ -n "$_cur" ] || _cur="$_best"
 	xc_webui_kv "profile" "$_cur"
 	xc_webui_kv "best" "$_best"
+	xc_webui_conf_get RECOMMEND_ON false
+	xc_webui_kv "recommend" "$_wcgv"
 	# 选项开关：增强档在前，其余选项在后。总开关不在列表里 —— 页面用「启用 / 停用」按钮。
 	# 第三段是给人看的生效时机：立即生效 = apply 后马上变；重启后生效 = 只在开机流程读。
 	for _pair in \
@@ -2774,7 +2806,7 @@ xc_webui_state_render() {
 		"ENABLE_PERF_THERMAL:抬高降频阈值:立即生效" \
 		"ENABLE_VIDEO_STABLE:录像稳定:立即生效" \
 		"ENABLE_MTK_LIVEVIEW:取景叠加参数:立即生效" \
-		"ENABLE_LEICA_THEME:徕卡主题（水印+专属入口）:重启相机后生效" \
+        "ENABLE_LEICA_THEME:写入徕卡主题环境（是否出水印取决于本机相机）:重启相机后生效" \
 		"ENABLE_LEICA_M9:徕卡 M9（传奇一瞬）:重启相机后生效" \
 		"ENABLE_LEICA_M3:徕卡 M3（传奇一瞬）:重启相机后生效" \
 		"ENABLE_PROPS:属性注入:立即生效" \
@@ -3177,6 +3209,7 @@ xc_cmd_webui() {
 				*/*|*..*) printf '@XERR\t非法档位名\n'; return 1 ;;
 			esac
 			# 后台 apply：档位存在性上面已校验；先记下当前档位，再异步跑完整 apply
+			xc_conf_set RECOMMEND_ON false
 			xc_webui_bg_apply "$_p"
 			printf '@XOK\tprofile\t%s\n' "$_p"
 			;;
@@ -3192,15 +3225,22 @@ xc_cmd_webui() {
 					_ek="ENABLE_$(printf '%s' "$_best" | tr 'a-z-' 'A-Z_')"
 					case "$_ek" in
 						ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW)
-							xc_conf_set "$_ek" true ;;
+							xc_conf_set "$_ek" true
+							printf '%s' "$_ek" > "$XC_RECOMMEND_KEY_FILE" 2>/dev/null ;;
+						*) rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null ;;
 					esac
+					xc_conf_set RECOMMEND_ON true
 					xc_webui_bg_apply "$_best"
 					printf '@XOK\trecommend\t%s\n' "$(xc_webui_val "$_best")"
 					;;
 				off|false|0)
-					for _k in ENABLE_FAST_CAMERA ENABLE_NIGHT_MULTIFRAME ENABLE_PERF_THREAD ENABLE_PERF_CAMERA ENABLE_PERF_THERMAL ENABLE_VIDEO_STABLE ENABLE_MTK_LIVEVIEW; do
-						xc_conf_set "$_k" false
-					done
+					_rk="$(cat "$XC_RECOMMEND_KEY_FILE" 2>/dev/null)"
+					case "$_rk" in
+						ENABLE_FAST_CAMERA|ENABLE_NIGHT_MULTIFRAME|ENABLE_PERF_THREAD|ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW)
+							xc_conf_set "$_rk" false ;;
+					esac
+					rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null
+					xc_conf_set RECOMMEND_ON false
 					printf 'safe-defaults' > "$XC_MODSTATE" 2>/dev/null
 					xc_webui_bg_apply
 					printf '@XOK\trecommend\toff\n'
