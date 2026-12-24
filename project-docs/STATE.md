@@ -16,7 +16,7 @@
 - **GitHub Release**：`https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.9`，名称「相机不摆烂 v1.8.9」，`isDraft=false`、`isPrerelease=false`，`releases/latest` 返回 `v1.8.9`。附件 `xcam_no_slack-v1.8.9.zip` 状态 `uploaded`、1290056 B、digest `sha256:650c38361faab035910d9f494e10e8abf70a7999a80d6047bd4e24c8a5c10cf1`。经本机代理 `http://127.0.0.1:7897`（`curl --http1.1`）从 Release 重新下载到 `tmp/release-verify-v189/asset/`，尺寸与 SHA256 与本地及桌面副本一致。Release 正文与 `changelogs/v1.8.9.md` 归一化行尾与尾空白后同文。
 - **更新链路实测**：经代理抓取远端 raw，`update.json`、`changelogs/v1.8.9.md`、`changelog.md` 三者 SHA256 均与本地逐字节相同（见上）；`check-update-json.ps1` 24 项通过。
 - **交付与边界**：桌面新增 `xcam_no_slack-v1.8.9.zip` 与 `release-notes-v1.8.9.md`。主机模拟通过不等于真机：无 adb 设备，重启持久化与水印可见结果、`ENABLE_LEICA_THEME` 实际出水印仍挂起；只声明开关写入的是徕卡主题环境属性。
-
+- **发布后补丁（update.json 类型）**：用户反馈 APatch 已检测到 v1.8.9、KernelSU 挂同一代理仍未显示。核对 KernelSU v3.3.2 源码：`ModuleRepositoryImpl.checkUpdate()` 用 `updateJson.optInt("versionCode", 0)`（Android org.json 对字符串可转数字），请求超时 5 秒，失败结果 60 秒内复用（`UPDATE_RETRY_INTERVAL_MILLIS = 60_000L`），`module_check_update` 偏好控制是否检查；registry 对不在索引且 zipUrl 在 github.com 的模块返回 `Legacy` 不拦。为规范兼容，把 `update.json` 的 `versionCode` 从字符串改为数字 `11809`，`tools/release.ps1` 写 `[int]$VersionCode`，`test/check-update-json.ps1` 新增「versionCode 是 JSON 数字」断言（字符串负例 FAIL、数字正例 25 项通过）。只改 master 的 update.json 与工具/门禁，不动 tag、Release 附件与已发 zip。
 ## [1.8.8] - 2026-12-24（已发布）
 
 ### 正式发布：v1.8.8

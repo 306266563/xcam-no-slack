@@ -82,7 +82,7 @@ Write-Host ""
 # ---- 2. 更新 update.json ---------------------------------------------------
 $update = [ordered]@{
 	version     = $Version
-	versionCode = $VersionCode
+	versionCode = [int]$VersionCode
 	zipUrl      = $ZipUrl
 	changelog   = $ChangelogUrl
 }

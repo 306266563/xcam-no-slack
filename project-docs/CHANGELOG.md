@@ -14,6 +14,7 @@
 - **后端**：推荐档改为独立持久标记 `run/recommend.key` 与 `RECOMMEND_ON`，`post-fs-data.sh`、`service.sh` 按期望态重放；关闭单个增强开关立即撤销它写入的属性（账本不可信时等重启恢复）；`rollback`/停用清空推荐与增强开关并写 `disable`，重新启用从 `safe-defaults` 起步；关闭推荐只收回自己启用的增强项，保留用户自选徕卡/性能项。
 - **前端**：推荐开关读 `state.recommend` 而非 `profile === best`；徕卡标记与 M9/M3 卡片换内嵌矢量插画（`m9b-`/`m3b-` 前缀）；首页主插画换 v6 复古波普小相机，顶栏换 A 镜头章；`ENABLE_LEICA_THEME` 文案改为「写入徕卡主题环境（是否出水印取决于本机相机）」。
 - **测试与发布**：第 35 道门禁「属性持久化」主机模拟 39 项通过；完整门禁 35/35（704.4 秒）；verify-zip 134 通过 / 0 失败；包 `xcam_no_slack-v1.8.9.zip` 1290056 B，SHA256 `650c38361faab035910d9f494e10e8abf70a7999a80d6047bd4e24c8a5c10cf1`；提交 `c6c24668a825d34207d462f09e7ce2138883ace0`，标签 `v1.8.9`，Release 已上线并标为 Latest。详见 `project-docs/STATE.md`。
+- **发布后补丁**：`update.json` 的 `versionCode` 由字符串改为 JSON 数字（`11809`），`tools/release.ps1` 输出整数，`test/check-update-json.ps1` 增加数字类型断言；只改 master 更新清单，不动已发 zip 与 tag。KSU 侧检查机制见 `STATE.md`。
 
 ## [1.8.8] - 2026-12-24
 

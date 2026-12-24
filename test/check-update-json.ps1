@@ -81,6 +81,11 @@ foreach ($f in $fields) {
 }
 if (-not $j.zipUrl) { Fail "zipUrl 为空"; exit 1 }
 
+# versionCode 必须是 JSON 数字：规范是整数，写成字符串在严格解析器里会整份失败或被当成 0。
+$jsonRaw = Get-Content $jsonPath -Raw -Encoding UTF8
+if ($jsonRaw -match '"versionCode"\s*:\s*\d+') { Ok "versionCode 是 JSON 数字" }
+else { Fail "versionCode 必须是 JSON 数字（不能带引号）：$($j.versionCode)" }
+
 # ---- 2. 与 module.prop 一致 ----------------------------------------------
 if ("$($j.version)" -eq $pVer) { Ok "version 与 module.prop 一致 ($pVer)" }
 else { Fail "version 不一致：update.json=$($j.version) / module.prop=$pVer（改了版本忘了同步 JSON）" }
