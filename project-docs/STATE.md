@@ -2,7 +2,20 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-24，v1.8.8 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.8` 均为 `9dfccbba345c9a27ab86aac67b120217e1f024a7`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致。发布后按用户反馈把更新弹窗改为只读当前版本的单版快照 `changelogs/v1.8.8.md`，另更新门禁与发版脚本，不改版本、安装包、标签或 Release 资产。xaga 功能通过、批量读取函数真机提速；整包端到端收益仍未证实。dada 无真机沿用旧记录，polaris 卷帘实值与 `qcom-3a-dump` 落盘/恢复仍待对应设备。
+> 最近一次收尾：2026-12-24，v1.8.9 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.9` 均为 `c6c24668a825d34207d462f09e7ce2138883ace0`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致。整包含开关持久化与对称撤销、水印开关文案核对、影廊徕卡标记与 M9/M3 矢量插画返工、首页 v6 复古波普小相机与顶栏 A 镜头章。完整门禁 35/35、verify-zip 134/0；无 adb 设备，真机重启持久化与出水印结果仍未验证。
+
+## [1.8.9] - 2026-12-24（已发布）
+
+### 正式发布：v1.8.9
+
+- **授权与范围**：用户「全部提交，全部发」，整包发 v1.8.9：开关持久化对称撤销（`xcamctl`、`xcam_common.sh`、`post-fs-data.sh`、`service.sh`）、水印开关文案核对、影廊徕卡标记与 M9/M3 内嵌矢量插画、首页 v6 复古波普小相机与顶栏 A 镜头章（用户回「1」从四选一里选定）。PRD `project-docs/PRD-v1.8.9-persist-leica-ui.md` 标题与文末「八、执行记录」已回填。
+- **版本与元数据**：`module.prop` → version=v1.8.9 / versionCode=11809；新建单版日志 `changelogs/v1.8.9.md`（21 行、735 B，SHA256 `efb889b0695fbfc919f324218c477e531edc20fba21bfdf58c2b6b037b284c1f`）；根 `changelog.md` 顶部加同一节（8452 B，SHA256 `f483127f7b246003eaa7ec0237483b9a381d13aa9f8e102f6e335ca5abbfa68e`）；`update.json` 改为 v1.8.9 / 11809，指向本版 Release 附件与单版日志（264 B，SHA256 `39968091c544bd01865b8e07800701881375a9642e2f49078f8de18cdb34342b`）。
+- **新门禁「属性持久化」**：`test/test-property-lifecycle.sh` 登记为第 35 道门（`test/run-gates.ps1` 注释与 checkPaths 同步）。主机模拟 39 项通过：单项增强关闭撤销、推荐跟随、回滚后重启不复活、手动启用从安全档起步、关闭推荐保留自选徕卡。
+- **正式门禁与打包**：`tools/release.ps1 -Force` 内置 build，完整门禁 **35/35 全部通过，总耗时 704.4 秒**（并发 4；新门 134615 ms，更新链路 15527 ms）；`verify-zip.ps1` **134 通过 / 0 失败**，包内 **134** 个文件。产物 `dist/xcam_no_slack-v1.8.9.zip`，**1290056 B**，SHA256 `650c38361faab035910d9f494e10e8abf70a7999a80d6047bd4e24c8a5c10cf1`。旧 v1.8.8 包（1239319 B）备份在 `tmp/release-backup/xcam_no_slack-v1.8.8.zip`。包内新增 `webroot/assets/leica-mark.svg`（11103 B）。
+- **提交与推送**：正式提交 `c6c24668a825d34207d462f09e7ce2138883ace0`（`release: v1.8.9 开关持久化、水印开关文案与影廊视觉返工`），tree `9b1410c80bbbbda7bb44e241d872a8e6210d0c23`，53 files changed，17197 insertions(+)，162 deletions(-)；`tmp/` 未入库。轻量标签 `v1.8.9` 同提交；`git ls-remote origin refs/heads/master refs/tags/v1.8.9` 实测两者均为 `c6c24668a825d34207d462f09e7ce2138883ace0`。
+- **GitHub Release**：`https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.9`，名称「相机不摆烂 v1.8.9」，`isDraft=false`、`isPrerelease=false`，`releases/latest` 返回 `v1.8.9`。附件 `xcam_no_slack-v1.8.9.zip` 状态 `uploaded`、1290056 B、digest `sha256:650c38361faab035910d9f494e10e8abf70a7999a80d6047bd4e24c8a5c10cf1`。经本机代理 `http://127.0.0.1:7897`（`curl --http1.1`）从 Release 重新下载到 `tmp/release-verify-v189/asset/`，尺寸与 SHA256 与本地及桌面副本一致。Release 正文与 `changelogs/v1.8.9.md` 归一化行尾与尾空白后同文。
+- **更新链路实测**：经代理抓取远端 raw，`update.json`、`changelogs/v1.8.9.md`、`changelog.md` 三者 SHA256 均与本地逐字节相同（见上）；`check-update-json.ps1` 24 项通过。
+- **交付与边界**：桌面新增 `xcam_no_slack-v1.8.9.zip` 与 `release-notes-v1.8.9.md`。主机模拟通过不等于真机：无 adb 设备，重启持久化与水印可见结果、`ENABLE_LEICA_THEME` 实际出水印仍挂起；只声明开关写入的是徕卡主题环境属性。
 
 ## [1.8.8] - 2026-12-24（已发布）
 
