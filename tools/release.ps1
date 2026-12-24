@@ -9,7 +9,7 @@
 #    6. git push 带 update.json 的提交
 #
 #  参数：
-#    -Changelog "文本"   GitHub Release 的更新说明（管理器始终读取仓库 changelog.md）
+#    -Changelog "文本"   GitHub Release 的更新说明（管理器读取 changelogs/vX.Y.Z.md，只含当前版本）
 #    -Message "文本"     git commit 信息（默认 "发布 vX.Y.Z"）
 #    -DryRun             只打印将执行的命令，不动任何东西
 #    -Force              跳过交互确认
@@ -61,10 +61,17 @@ $RawBase = "https://raw.githubusercontent.com/$OwnerRepo/master"
 $UpdateJsonPath = Join-Path $Root 'update.json'
 
 if (-not $Message) { $Message = "发布 $Version" }
-$ChangelogUrl = "$RawBase/changelog.md"
-# update.json 的 changelog 必须是 URL：管理器会直接 GET 它；内联文本会被静默吞掉。
+# 管理器会直接 GET 整个 changelog 文本并原样展示，不按已装版本筛选；
+# 因此更新清单指向单版本快照，完整历史留在仓库根的 changelog.md。
+$ChangelogRel = "changelogs/$Tag.md"
+$ChangelogPath = Join-Path $Root $ChangelogRel
+$ChangelogUrl = "$RawBase/$ChangelogRel"
+# update.json 的 changelog 必须是 URL：内联文本会被管理器静默吞掉。
 # -Changelog 只作为 GitHub Release 页面的说明，不能写进更新清单。
 if (-not $Changelog) { $Changelog = "更新说明：$ChangelogUrl" }
+if (-not (Test-Path $ChangelogPath)) {
+	throw "找不到 $ChangelogRel；请先写好只含 $Version 一节的更新说明（完整历史仍留 changelog.md）"
+}
 
 Write-Host "== 发布 $Version（versionCode $VersionCode）==" -ForegroundColor Cyan
 Write-Host "  仓库: $OwnerRepo"

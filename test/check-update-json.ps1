@@ -16,7 +16,8 @@
 #    4. module.prop 的 updateJson 指向本仓库 master 的 update.json（防写错账号/分支）
 #    5. versionCode 是纯数字、且能按 1xx00 规则推出
 #    6. changelog 是一个 URL，而不是内联文本；该 URL 指向的文件在本仓库里存在，
-#       且文件内容能被人读懂：有换行、每行不太宽、首行不空
+#       且文件内容能被人读懂：有换行、每行不太宽、首行不空；
+#       并且只含当前版本一节，不得把累计历史整份喂给更新弹窗
 #
 #  为什么 6 要按 URL 查
 #  管理器的更新弹窗是这么取更新日志的（KernelSU ModuleViewModel.buildUpdateConfirmDialogState）：
@@ -30,6 +31,11 @@
 #  为什么还要查宽度
 #  管理器把取回来的文本塞进弹窗 TextView，也不做自动换行美化，整段挤成一行就横向溢出。
 #  所以按显示宽度卡（CJK 算 2 列），而不是按字符数。
+#
+#  为什么还要求只有一节
+#  KernelSU / APatch 等管理器取回 changelog 后整段展示，不按已装版本筛选。
+#  指向累计 changelog.md 时，v1.8.8 的更新弹窗会一路列回 1.7.0。
+#  所以 update.json 必须指向 changelogs/<version>.md 这样的单版本快照。
 #
 #  用法：pwsh -NoProfile -File test/check-update-json.ps1 [root]
 $ErrorActionPreference = 'Stop'
@@ -177,7 +183,7 @@ if ($cl -match '^\s*https?://\S+\s*$') {
 	Ok "changelog 是 URL（管理器会拉取该地址作为更新日志）"
 } else {
 	if ($cl -match "\r|\n") {
-		Fail "changelog 是内联多行文本；管理器把它当 URL 请求会抛异常并被静默吞掉，弹窗里只剩「更新 / 正在下载…」。请改成指向 changelog.md 的 URL"
+		Fail "changelog 是内联多行文本；管理器把它当 URL 请求会抛异常并被静默吞掉，弹窗里只剩「更新 / 正在下载…」。请改成指向 changelogs/<version>.md 的 URL"
 	} else {
 		Fail "changelog 不是 http(s) URL：$cl（管理器只会拉取 URL，其它内容一律显示不出来）"
 	}
@@ -206,6 +212,15 @@ if ($clFile) {
 		}
 		if ($wide.Count -eq 0) { Ok "更新日志每行都不超过 $maxLineW 列" }
 		else { Fail "更新日志有超宽行（$($wide -join '、')），手机上会横向溢出" }
+		$versionHeads = @($clLines | Where-Object { $_ -match '^##\s' })
+		if ($versionHeads.Count -eq 1) { Ok "更新日志只含当前版本一节" }
+		else { Fail "更新日志含 $($versionHeads.Count) 个二级标题；应只留当前版本一节（历史留在 changelog.md，update.json 指向 changelogs/$pVer.md）" }
+		$expectHead = '^##\s+\[' + [regex]::Escape($pVer.TrimStart('v')) + '\](\s|$)'
+		if ($versionHeads.Count -ge 1 -and $versionHeads[0] -match $expectHead) { Ok "更新日志标题与当前版本一致（$pVer）" }
+		else {
+			$shown = if ($versionHeads.Count -gt 0) { $versionHeads[0] } else { '(无)' }
+			Fail "更新日志首节不是当前版本 $pVer：$shown"
+		}
 		if (Test-Path (Join-Path $Root '.git')) {
 			try {
 				$rel = $clFile.Substring($Root.Length).TrimStart('\','/') -replace '\\','/'

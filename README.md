@@ -1,7 +1,7 @@
 # 相机不摆烂
 
 > 小米 / Redmi / POCO 相机调参模块 ｜ Magisk · KernelSU · APatch
-> 版本 v1.8.3 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
+> 版本 v1.8.8 ｜ 作者 SakuraTears ｜ 刷入即生效，全程离线
 
 ## 下载与安装
 
@@ -9,6 +9,7 @@
 
 模块自带 `update.json`，管理器里点模块卡片的「检查更新」即可看到新版并一键下载安装。
 更新源是 GitHub raw（`module.prop` 的 `updateJson`），缓存以分钟计；如果刚发布就点检查还是旧版本，等一会再点，或直接去 Releases 下 zip。
+更新弹窗只显示当前版本，内容来自 `changelogs/vX.Y.Z.md`；完整历史见下方的 CHANGELOG。
 
 源码与更新日志：[仓库主页](https://github.com/306266563/xcam-no-slack) ｜ [CHANGELOG](project-docs/CHANGELOG.md)
 

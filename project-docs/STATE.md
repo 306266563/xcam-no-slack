@@ -2,7 +2,7 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-24 凌晨，v1.8.8 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.8` 均为 `9dfccbba345c9a27ab86aac67b120217e1f024a7`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致，远端 raw `update.json` 已是 `v1.8.8` / `11808`。xaga 功能通过、批量读取函数真机提速；整包端到端收益仍未证实。dada 无真机沿用旧记录，polaris 卷帘实值与 `qcom-3a-dump` 落盘/恢复仍待对应设备。
+> 最近一次收尾：2026-12-24，v1.8.8 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.8` 均为 `9dfccbba345c9a27ab86aac67b120217e1f024a7`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致。发布后按用户反馈把更新弹窗改为只读当前版本的单版快照 `changelogs/v1.8.8.md`，另更新门禁与发版脚本，不改版本、安装包、标签或 Release 资产。xaga 功能通过、批量读取函数真机提速；整包端到端收益仍未证实。dada 无真机沿用旧记录，polaris 卷帘实值与 `qcom-3a-dump` 落盘/恢复仍待对应设备。
 
 ## [1.8.8] - 2026-12-24（已发布）
 
@@ -15,6 +15,7 @@
 - **更新链路实测**：远端 raw `update.json` 与本地逐字节相同（256 B，SHA256 `ca43cc0d4e5955cbd6d88f86ecc7bd78d0c744fc64c1f1ea040952648a147a07`）：`version=v1.8.8`、`versionCode=11808`，`zipUrl` 指向本版 Release 附件。远端 raw `changelog.md` 与本地逐字节相同（7716 B，SHA256 `c9e299b1f5fbd78f896ba15d22fd2531795ddf07d999775fde37f40bfa3bb3d5`），日期为 `[1.8.8] - 2026-12-24`。
 - **交付与边界**：桌面新增独立副本 `xcam_no_slack-v1.8.8.zip` 与 `release-notes-v1.8.8.md`，未覆盖旧版；旧 v1.8.7 桌面包仍为 1234553 B / SHA256 `d26aaded3e927d12ccb848b94c23b174e452d5bb7cb937b2527715a5007820b1`。对外只写批量字段读取减少重复进程启动，不宣称整包提速。无 dada，不产生新的量化数字；polaris、`qcom-3a-dump` 专属真机项仍挂起。
 - **发版脚本护栏**：正式发布后补 `tools/release.ps1`：`git tag $Tag` 非零立即抛错并停止后续推送/建 Release，避免本地同名标签被误当新版本推到远端。该改动不进包、不改已推标签或 Release。
+- **更新弹窗只显示当前版本**：用户实测 APatch 及另一管理器都把 `update.json.changelog` 返回正文整段展示，不按已装版本筛选；当时指向累计 `changelog.md`（169 行、7716 B、10 个版本标题，1.8.8 到 1.7.0）。新增单版快照 `changelogs/v1.8.8.md`（23 行，只含 `## [1.8.8] - 2026-12-24`），`update.json.changelog` 改指该文件 raw URL，版本与 zipUrl 均不动；根 `changelog.md` 继续保留完整历史。`tools/release.ps1` 改指向 `changelogs/<tag>.md` 并在快照缺失时停止；`test/check-update-json.ps1` 新增「恰有一个二级标题且标题对应当前版本」校验，负例累计日志与错版本均拦截。README 更新该说明并把版本头从 v1.8.3 修正为 v1.8.8。未改安装包、标签与 Release 附件。
 
 ### 本地 RC：批量字段读取、位置回退护栏与封版
 
