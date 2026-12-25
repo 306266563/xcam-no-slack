@@ -4,6 +4,13 @@
 
 > 最近一次收尾：2026-12-25，v1.8.10 正式发布。整包新增应用结果六类事实、逐条明细、只读预检与 WebUI 预检/最近应用/脱敏导出，并修复成片与应用风险计时的 0s 问题；同时带上 WebUI 打磨三批（捐赠弹层、操作记录、搜索、预览、夜景只读值等）。正式提交与轻量标签 `v1.8.10` 已推 `origin`，Update 元数据指向本版附件。发布前完整门禁 **39/39、915.3 秒**，发布构建再次全过并出包；无 adb 真机，实际相机写入、WebView 目视与 `/sdcard` 导出仍属未验边界。发布提交、附件校验见下方「发布回执」。
 
+### 发布回执（2026-12-25，已核远端）
+
+- **GitHub Release**：[相机不摆烂 v1.8.10](https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.10)，非 draft / 非 prerelease，`releases/latest` 实测指向 `v1.8.10`，发布时间 `2026-12-25T10:28:54Z`。发布提交与轻量标签 `v1.8.10` 均为 `7aba3a0fe82069315cc59e863175495f45eac581`；Release notes 为 `changelogs/v1.8.10.md` 单版全文并含圣诞尾句。
+- **发布构建**：`tools/release.ps1 -Force` 全流程成功；`build.ps1` 完整门禁 **39/39 全部通过，954.4 秒**；`verify-zip.ps1` **134 通过 / 0 失败**。产物 `dist/xcam_no_slack-v1.8.10.zip`，**1324518 B**，SHA256 `b28aabad13eb5924dd33cbdc39b87253ad600662d75e235763360b091902b895`。
+- **远端核对**：GitHub API 的 Latest 资产名、大小 1324518 B、digest 与本地一致；重新下载的 Release 附件实算 SHA256 与本地一致。`master` 的 `update.json` 实测为 `version=v1.8.10`、数值 `versionCode=11810`、`zipUrl` 指向本 tag 附件；远端 `changelogs/v1.8.10.md` 与本地规范化后逐字一致，末行 `最后，祝大家圣诞节快乐！Merry Chrismas!❄️`。发布后仅在 `master` 追加本回执文档提交，不改写 tag。
+- **未验边界**：无 adb 真机；实际相机属性/文件写回、重启持久化、相机出水印、WebView 目视与 `/sdcard` 导出均未做真机验收。
+
 ## 2026-12-25（v1.8.10 发布）
 
 ### 真话二期：只读预检、逐条明细、脱敏应用报告（PRD-plan-detail-truth2）
