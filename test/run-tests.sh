@@ -470,7 +470,17 @@ if grep -q '^parseTabKey=3$' "$fakedir/camxoverridesettings.txt"; then ok "Tab �
 if [ "$(cat "$MOD/run/state" 2>/dev/null)" = "parse-fix" ]; then ok "坏 tr 环境下状态仍记录最外层 profile"; else bad "坏 tr 环境下状态错误: $(cat "$MOD/run/state" 2>/dev/null)"; fi
 if printf '%s\n' "$_out" | grep -Fq '未知指令: bogus（原文:  bogus |x|y）'; then ok "未知指令告警带原始行文本"; else bad "未知指令告警缺原始行文本: $_out"; fi
 if printf '%s\n' "$_out" | grep -Fq '未知指令: （原文:'; then bad "仍出现空 kind 未知指令"; else ok "坏 tr 环境下空 kind 未知指令为 0"; fi
-if printf '%s\n' "$_out" | grep -Fq '已生效：3 条'; then ok "坏 tr 环境下三条有效指令全部记账"; else bad "坏 tr 环境生效计数不对: $(printf '%s\n' "$_out" | grep '已生效' | head -n 1)"; fi
+# 新口径按实际结果分类：三条新键是改值，不是笼统的“生效”；未知 bogus 是一条失败。
+if printf '%s\n' "$_out" | grep -Fq '改值 3 · 同值 0 · 拦截 0 · 缺项 0 · 失败 1 · 待合并 0'; then
+	ok "坏 tr 环境下三条新键计改值、未知指令计失败"
+else
+	bad "坏 tr 环境六类计数不对: $_out"
+fi
+if awk -F'|' '$1=="result"&&$2=="primary"&&$3=="parse-fix"&&$5==3&&$6==0&&$7==0&&$8==0&&$9==1&&$10==0{hit=1} END{exit !hit}' "$MOD/run/last_apply.tsv" 2>/dev/null; then
+	ok "完整应用写入 run/last_apply.tsv 主档真实六类计数"
+else
+	bad "run/last_apply.tsv 缺失或主档计数不对"
+fi
 
 # 徕卡效果边界提示：默认全关不输出；开了才说明 HAL 通道与文件层门控做到哪一层。
 xc_conf_set ENABLE_LEICA_THEME false

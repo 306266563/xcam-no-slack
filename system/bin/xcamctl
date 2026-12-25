@@ -48,6 +48,9 @@ cat <<'EOF'
     xcamctl sig                  设备/相机版本指纹，并与上次对比（变了会告警）
     xcamctl auto                  按本机 SoC 自动选择并应用最匹配的 profile
     xcamctl apply [profile]       应用指定 profile（省略则用上次的 / auto 结果）
+    xcamctl plan <profile>        只读预检：按当前门控、继承与增强档预计六类结果
+    xcamctl apply-report [--show|--export]
+                                   人读最近应用明细，或导出固定白名单脱敏报告到 /sdcard
     xcamctl rollback              从最近一次备份还原所有改动，并回滚属性
     xcamctl fuse reset            清除相机异常计数
     xcamctl evidence [档位] [等级] ["依据"]
@@ -145,13 +148,63 @@ xc_cmd_status() {
 	fi
 	_prof="$(cat "$XC_MODSTATE" 2>/dev/null)"
 	printf '当前profile: %s\n' "${_prof:-<未应用>}"
+	# 最近一轮完整 apply 的真实结果。旧版只留下日志，这里明确说没有结构化记录，不猜数字。
+	_xc_rep="$(xc_apply_report_path 2>/dev/null)"
+	_xc_rep_time=""; _xc_rep_stage=""
+	if [ -f "$_xc_rep" ]; then
+		while IFS='|' read -r _xc_rt _xc_ra _xc_rb _xc_rc _xc_rd _xc_re _xc_rf _xc_rg _xc_rh _xc_ri _xc_rj; do
+			if [ "$_xc_rt" = "run" ]; then _xc_rep_time="$_xc_ra"; _xc_rep_stage="$_xc_rb"; fi
+		done < "$_xc_rep"
+	fi
+	if [ -n "$_xc_rep_time" ]; then
+		printf '最近应用   : %s（阶段 %s）\n' "$_xc_rep_time" "${_xc_rep_stage:-runtime}"
+		_xc_pseen=0
+		while IFS='|' read -r _xc_rt _xc_ra _xc_rb _xc_rc _xc_rd _xc_re _xc_rf _xc_rg _xc_rh _xc_ri _xc_rj; do
+			if [ "$_xc_rt" = "result" ] && [ "$_xc_ra" = "primary" ]; then
+				_xc_pseen=1; _xc_pn="$_xc_rb"
+				_xc_pc="$_xc_rd"; _xc_ps="$_xc_re"; _xc_pb="$_xc_rf"; _xc_pm="$_xc_rg"; _xc_pf="$_xc_rh"; _xc_pp="$_xc_ri"
+			fi
+		done < "$_xc_rep"
+		if [ "$_xc_pseen" = "1" ]; then
+			printf '主档结果   : %s · 改值 %s · 同值 %s · 拦截 %s · 缺项 %s · 失败 %s · 待合并 %s\n' \
+				"$_xc_pn" "$_xc_pc" "$_xc_ps" "$_xc_pb" "$_xc_pm" "$_xc_pf" "$_xc_pp"
+		else
+			printf '主档结果   : 最近报告里没有主档记录\n'
+		fi
+	else
+		printf '最近应用   : 尚无结构化结果（旧版记录或还没完整应用过）\n'
+	fi
+	# 按当前开关逐个列增强档；开关开了但上次没跑不能显示成 0 生效就算完。
+	_xc_enh_n=0
+	for _xc_ep in $(xc_enhancement_pairs); do
+		_xc_ek="${_xc_ep%%:*}"; _xc_en="${_xc_ep#*:}"
+		[ "$(xc_conf "$_xc_ek" false)" = "true" ] || continue
+		_xc_enh_n=$((_xc_enh_n + 1))
+		[ "$_xc_enh_n" = "1" ] && printf '增强档     :\n'
+		_xc_eseen=0
+		if [ -f "$_xc_rep" ]; then
+			while IFS='|' read -r _xc_rt _xc_ra _xc_rb _xc_rc _xc_rd _xc_re _xc_rf _xc_rg _xc_rh _xc_ri _xc_rj; do
+				if [ "$_xc_rt" = "result" ] && [ "$_xc_ra" = "enhance" ] && [ "$_xc_rb" = "$_xc_en" ] && [ "$_xc_rc" = "$_xc_ek" ]; then
+					_xc_eseen=1
+					_xc_ec="$_xc_rd"; _xc_es="$_xc_re"; _xc_eb="$_xc_rf"; _xc_em="$_xc_rg"; _xc_ef="$_xc_rh"; _xc_epp="$_xc_ri"
+				fi
+			done < "$_xc_rep"
+		fi
+		if [ "$_xc_eseen" = "1" ]; then
+			printf '  - %-13s 改值 %s · 同值 %s · 拦截 %s · 缺项 %s · 失败 %s · 待合并 %s\n' \
+				"$_xc_en" "$_xc_ec" "$_xc_es" "$_xc_eb" "$_xc_em" "$_xc_ef" "$_xc_epp"
+		else
+			printf '  - %-13s 尚无记录（%s=true，但最近一次完整应用没有它；重新应用后再看）\n' "$_xc_en" "$_xc_ek"
+		fi
+	done
+	[ "$_xc_enh_n" = "0" ] && printf '增强档     : 0 个已启用\n'
 	# 先判存在再读：`wc -l < "$f"` 在文件不存在时重定向就失败，报错直接打在用户屏幕上。
 	_pp="$(xc_prop_path 2>/dev/null)"
 	if [ -f "$_pp" ]; then
 		_pn="$(wc -l < "$_pp" 2>/dev/null | tr -d ' ')"
-		printf '属性注入   : %s 项（可回滚）\n' "${_pn:-0}"
+		printf '属性账本   : %s 项（当前属性记录，可回滚；不等于本轮新增改值）\n' "${_pn:-0}"
 	else
-		printf '属性注入   : 0 项（还没应用过档位）\n'
+		printf '属性账本   : 0 项（还没应用过档位）\n'
 	fi
 	printf '熔断计数   : %s / %s\n' "$(cat "$(xc_fuse_file)" 2>/dev/null || printf 0)" "$(xc_conf FUSE_FAIL_LIMIT 3)"
 	printf '相机HAL    : %s\n' "$(xc_camera_health && printf '正常' || printf '异常')"
@@ -170,7 +223,8 @@ xc_cmd_status() {
 	# 冲突检测：只统计需要用户注意的（其他相机模块 / 被第三方改动的属性）
 	# 用 awk 按字段判类型：POSIX ERE 里 `\|` 是未定义行为，
 	# toybox grep 与 GNU grep 解释不同，实测会把 pkg 行也算进去。
-	_cfn="$(xc_detect_conflicts | awk -F'|' '$1=="module"||$1=="prop"{n++} END{print n+0}' 2>/dev/null)"
+	_conf_raw="$(xc_detect_conflicts 2>/dev/null)"
+	_cfn="$(printf '%s\n' "$_conf_raw" | awk -F'|' '$1=="module"||$1=="prop"{n++} END{print n+0}' 2>/dev/null)"
 	# 叠加层状态：只读分区机型上这是唯一能改配置文件的方式
 	_ovs="$(xc_overlay_state)"
 	case "$_ovs" in
@@ -179,7 +233,14 @@ xc_cmd_status() {
 		none)   printf '配置叠加层 : 无（若分区只读，用 xcamctl overlay build 生成）\n' ;;
 	esac
 	if [ "${_cfn:-0}" -gt 0 ]; then
-		printf '冲突检测   : ⚠ 发现 %s 处需注意（跑 xcamctl check 看详情）\n' "$_cfn"
+		printf '冲突检测   : ⚠ 发现 %s 处需注意（候选与判读如下；完整留证可跑 xcamctl diag）\n' "$_cfn"
+		printf '%s\n' "$_conf_raw" | while IFS='|' read -r _ct _co _cr; do
+			case "$_ct" in
+				module) printf '             · 模块 %s：%s\n' "$_co" "$(xc_conflict_reason_text "$_cr")" ;;
+				prop)   printf '             · 属性 %s：%s\n' "$_co" "$_cr" ;;
+			esac
+		done
+		printf '             （以上是启发式候选，不等于已证实争抢；同一键才叫确认冲突）\n'
 	else
 		printf '冲突检测   : ✅ 未发现争抢相机链的模块\n'
 	fi
@@ -247,6 +308,7 @@ xc_cmd_auto() {
 	xc_desired_props_begin
 	xc_apply_profile "$_best"
 	xc_desired_props_reconcile
+	command -v xc_detail_finish >/dev/null 2>&1 && xc_detail_finish
 }
 
 # sig —— 设备/相机版本指纹。核心价值是变化告警：相机 App 或 HAL 一变，之前验证过的调参结论作废。
@@ -433,6 +495,7 @@ xc_cmd_apply() {
 	command -v xc_thermal_commit >/dev/null 2>&1 && xc_thermal_commit
 	# 两个 thermal 档都开着时说明白最终按哪档算，省得用户看着温度猜
 	command -v xc_thermal_summary >/dev/null 2>&1 && xc_thermal_summary
+	command -v xc_detail_finish >/dev/null 2>&1 && xc_detail_finish
 }
 
 # 推荐档自己启用的增强键，单独记一笔，关闭推荐时只收回自己开的那一个。
@@ -1581,6 +1644,22 @@ xc_cmd_diag() {
 	{
 		printf 'XCam 诊断包\n生成时间: %s\n\n' "$(date 2>/dev/null)"
 		xc_cmd_status
+		printf '\n===== 冲突检测详情（全部候选，供人工核对）=====\n'
+		_conf_diag="$(xc_detect_conflicts 2>/dev/null)"
+		if [ -n "$_conf_diag" ]; then
+			printf '%s\n' "$_conf_diag" | while IFS='|' read -r _cd_type _cd_obj _cd_reason; do
+				case "$_cd_type" in
+					module) printf '  [需注意/模块候选] %s\n      信号：%s\n' "$_cd_obj" "$(xc_conflict_reason_text "$_cd_reason")" ;;
+					prop)   printf '  [需注意/属性当前值异常] %s\n      证据：%s\n' "$_cd_obj" "$_cd_reason" ;;
+					pkg)    printf '  [信息/已装相机应用] %s\n      说明：%s\n' "$_cd_obj" "$_cd_reason" ;;
+					*)      printf '  [%s] %s：%s\n' "$_cd_type" "$_cd_obj" "$_cd_reason" ;;
+				esac
+			done
+			printf '  判读：module 是启发式候选（路径/文本/描述关联），不等于已证实争抢；\n'
+			printf '        prop 行给出了当前值、记账原值与模块写入值，可直接按键名核对。\n'
+		else
+			printf '  没有检测到任何候选。\n'
+		fi
 		printf '\n===== 设备/相机版本指纹 =====\n'
 		xc_devsig | tr ';' '\n' | sed 's/^/  /'
 		printf '\n===== 相机 App 版本明细 =====\n'
@@ -3173,12 +3252,430 @@ xc_cmd_lut() {
 	fi
 }
 
+# WebUI 夜景页：只读统计当前 XML 两个可调标签的真实值域。
+# 与 xcamctl night-tune 共用范围名；all 合并全部 camera id 与同族配置。
+# 正则按 <device name> / <camera id> 归属，RS="<" 让紧凑单行 XML 也能逐标签解析。
+xc_webui_night_live() {
+	_nl_scope="${1:-all}"
+	_nl_cam=""
+	case "$_nl_scope" in
+		""|all|全部) _nl_scope="all" ;;
+		main|主摄)   _nl_scope="主摄"; _nl_cam="$(xc_cam_id_of_role 主摄 2>/dev/null | head -n 1)" ;;
+		wide|超广角) _nl_scope="超广角"; _nl_cam="$(xc_cam_id_of_role 超广角 2>/dev/null | head -n 1)" ;;
+		tele|长焦)   _nl_scope="长焦"; _nl_cam="$(xc_cam_id_of_role 长焦 2>/dev/null | head -n 1)" ;;
+		front|前置)  _nl_scope="前置"; _nl_cam="$(xc_cam_id_of_role 前置 2>/dev/null | head -n 1)" ;;
+		*[!0-9]*)    xc_webui_kv live_status "badscope"; xc_webui_kv live_scope "$_nl_scope"; return 0 ;;
+		*)           _nl_scope="$_nl_scope"; _nl_cam="$_nl_scope" ;;
+	esac
+	xc_webui_kv live_scope "$_nl_scope"
+	if [ "$_nl_scope" != "all" ] && [ -z "$_nl_cam" ]; then
+		xc_webui_kv live_status "norole"
+		xc_webui_kv live_cam ""
+		return 0
+	fi
+	xc_webui_kv live_cam "${_nl_cam:-all}"
+	_nl_dev="$(xc_device_code 2>/dev/null | head -n 1 | tr -d '\r\n')"
+	if [ -z "$_nl_dev" ]; then
+		xc_webui_kv live_status "nodevice"
+		return 0
+	fi
+	xc_webui_kv live_dev "$_nl_dev"
+	set -- $(xc_morpho_find_all 2>/dev/null)
+	if [ "$#" -eq 0 ]; then
+		xc_webui_kv live_status "nofile"
+		return 0
+	fi
+	xc_webui_kv live_files "$#"
+	_nl_res="$(awk -v dev="$_nl_dev" -v cam="$_nl_cam" -v scope="$_nl_scope" '
+		BEGIN { RS="<"; FS=">"; inDev=0; curCam=""; df=0; mmin=0; mmax=0; mc=0; ymin=0; ymax=0; yc=0; inCmt=0 }
+		FNR==1 { inDev=0; curCam=""; inCmt=0 }
+		{
+			if (inCmt) { if (index($0, "-->")>0) inCmt=0; next }
+			if (substr($0, 1, 3)=="!--") { if (index($0, "-->")==0) inCmt=1; next }
+			tag=$1
+			gsub(/^[ \t\r\n]+/, "", tag)
+			if (tag=="device" || tag ~ /^device[ \t\r\n]/) {
+				inDev=0; curCam=""
+				if (match(tag, /name="[^"]*"/)) {
+					nm=substr(tag, RSTART+6, RLENGTH-7)
+					if (nm==dev) { inDev=1; df=1 }
+				}
+				next
+			}
+			if (tag=="/device") { inDev=0; curCam=""; next }
+			if (!inDev) next
+			if (tag=="camera" || tag ~ /^camera[ \t\r\n]/) {
+				curCam=""
+				if (match(tag, /id="[0-9]+"/)) curCam=substr(tag, RSTART+4, RLENGTH-5)
+				next
+			}
+			if (tag=="/camera") { curCam=""; next }
+			if (tag=="mergenumber" || tag=="y_nr_level") {
+				if (scope!="all" && curCam!=cam) next
+				val=$2
+				gsub(/[ \t\r\n]/, "", val)
+				if (val !~ /^[0-9]+$/) next
+				if (tag=="mergenumber") {
+					if (mc==0 || val+0 < mmin) mmin=val+0
+					if (mc==0 || val+0 > mmax) mmax=val+0
+					mc++
+				} else {
+					if (yc==0 || val+0 < ymin) ymin=val+0
+					if (yc==0 || val+0 > ymax) ymax=val+0
+					yc++
+				}
+			}
+		}
+		END { printf "%d|%d|%d|%d|%d|%d|%d\n", df, mmin, mmax, mc, ymin, ymax, yc }
+	' "$@" 2>/dev/null)"
+	IFS='|' read -r _nl_df _nl_mmin _nl_mmax _nl_mc _nl_ymin _nl_ymax _nl_yc <<EOF
+$_nl_res
+EOF
+	if [ "$_nl_df" != "1" ]; then
+		xc_webui_kv live_status "notags"
+		return 0
+	fi
+	if [ "${_nl_mc:-0}" = "0" ] && [ "${_nl_yc:-0}" = "0" ]; then
+		xc_webui_kv live_status "notags"
+		return 0
+	fi
+	xc_webui_kv live_status "ok"
+	xc_webui_kv live_m_min "${_nl_mmin:-0}"
+	xc_webui_kv live_m_max "${_nl_mmax:-0}"
+	xc_webui_kv live_m_count "${_nl_mc:-0}"
+	xc_webui_kv live_y_min "${_nl_ymin:-0}"
+	xc_webui_kv live_y_max "${_nl_ymax:-0}"
+	xc_webui_kv live_y_count "${_nl_yc:-0}"
+}
+
+xc_webui_profile_file() {
+	for _wpf_c in "${MODDIR:-.}/profiles/$1/overrides.list" "${MODDIR:-.}/config/profiles/$1/overrides.list"; do
+		if [ -f "$_wpf_c" ]; then
+			printf '%s' "$_wpf_c"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# 只输出“档位声明”清单，不执行任何指令。side 为 C（当前档位）或 T（目标档位）。
+xc_webui_manifest_walk() {
+	_mfw_self="$1"
+	_mfw_tag="$2"
+	_mfw_stack="$3"
+	[ -n "$_mfw_self" ] || return 0
+	case ":${_mfw_stack}:" in *":${_mfw_self}:"*) return 0 ;; esac
+	_mfw_file="$(xc_webui_profile_file "$_mfw_self" 2>/dev/null)" || return 0
+	_mfw_nextstack="${_mfw_stack:+$_mfw_stack:}$_mfw_self"
+	_mfw_basef="$(dirname "$_mfw_file")/base"
+	if [ -f "$_mfw_basef" ]; then
+		_mfw_base="$(grep -vE '^[[:space:]]*(#|$)' "$_mfw_basef" 2>/dev/null | head -n 1 | tr -d ' \r')"
+		if [ -n "$_mfw_base" ]; then
+			xc_webui_manifest_walk "$_mfw_base" "$_mfw_tag" "$_mfw_nextstack"
+			_mfw_self="$1"
+			_mfw_tag="$2"
+			_mfw_stack="$3"
+			_mfw_file="$(xc_webui_profile_file "$_mfw_self" 2>/dev/null)" || return 0
+			_mfw_nextstack="${_mfw_stack:+$_mfw_stack:}$_mfw_self"
+		fi
+	fi
+	[ -r "$_mfw_file" ] || return 0
+	while IFS= read -r _mfw_line || [ -n "$_mfw_line" ]; do
+		printf '%s\t%s\t%s\n' "$_mfw_tag" "$_mfw_self" "$_mfw_line"
+	done < "$_mfw_file"
+}
+
+xc_webui_manifest_emit() {
+	_mfe_side="$1"
+	_mfe_target="$2"
+	xc_webui_manifest_walk "$_mfe_target" "$_mfe_side" ""
+	for _mfe_pair in \
+		ENABLE_PERF_THREAD:perf-thread \
+		ENABLE_PERF_THERMAL:perf-thermal \
+		ENABLE_VIDEO_STABLE:video-stable \
+		ENABLE_MTK_LIVEVIEW:mtk-liveview \
+		ENABLE_NIGHT_MULTIFRAME:night-multiframe \
+		ENABLE_FAST_CAMERA:fast-camera \
+		ENABLE_PERF_CAMERA:perf-camera \
+		ENABLE_LEICA_THEME:leica-theme \
+		ENABLE_LEICA_M9:leica-m9 \
+		ENABLE_LEICA_M3:leica-m3
+	do
+		_mfe_key="${_mfe_pair%%:*}"
+		_mfe_prof="${_mfe_pair#*:}"
+		[ "$(xc_conf "$_mfe_key" false 2>/dev/null)" = "true" ] || continue
+		xc_webui_profile_file "$_mfe_prof" >/dev/null 2>&1 || continue
+		xc_webui_manifest_walk "$_mfe_prof" "$_mfe_side" ""
+	done
+}
+
+# 切档前预览：按当前 risk 与开关折叠重复条目，比较当前/目标有效集合。
+# 只读；不调用 xc_apply_profile，不写 state/备份/属性。文件类“不再应用”不会自动回退。
+xc_webui_profile_preview() {
+	_pp_t="$1"
+	if [ -z "$_pp_t" ]; then
+		printf '@XERR\t缺少目标档位\n'
+		return 1
+	fi
+	case "$_pp_t" in
+		*/*|*..*|*\\*)
+			printf '@XERR\t非法档位名\n'; return 1 ;;
+	esac
+	if ! xc_webui_profile_file "$_pp_t" >/dev/null 2>&1; then
+		printf '@XERR\t档位不存在: %s\n' "$(xc_webui_val "$_pp_t")"
+		return 1
+	fi
+	_pp_cur="$(cat "$XC_MODSTATE" 2>/dev/null | head -n 1 | tr -d '\r')"
+	if [ -z "$_pp_cur" ]; then
+		_pp_cur="$(xc_best_profile 2>/dev/null | head -n 1 | tr -d '\r')"
+	fi
+	_pp_risk="$(xc_conf RISK_LEVEL safe 2>/dev/null)"
+	case "$_pp_risk" in safe|file|lib) ;; *) _pp_risk="safe" ;; esac
+	_pp_props="$(xc_conf ENABLE_PROPS true 2>/dev/null)"
+	_pp_xml="$(xc_conf ENABLE_XML true 2>/dev/null)"
+	_pp_lib="$(xc_conf ENABLE_LIB false 2>/dev/null)"
+	_pp_tmp="${MODDIR:-.}/run/.profile-preview.$$"
+	mkdir -p "${MODDIR:-.}/run" 2>/dev/null
+	: > "$_pp_tmp" 2>/dev/null || {
+		printf '@XERR\t预览临时文件不可写\n'; return 1
+	}
+	xc_webui_manifest_emit "C" "$_pp_cur" >> "$_pp_tmp"
+	xc_webui_manifest_emit "T" "$_pp_t" >> "$_pp_tmp"
+	_pp_out="$(awk \
+		-v risk="$_pp_risk" -v enprops="$_pp_props" -v enxml="$_pp_xml" -v enlib="$_pp_lib" '
+		BEGIN { FS="\t"; OFS="\t"; nord=0; nr=0; nadd=0; nchange=0; nremove=0; nremoveprop=0; nremovefile=0; nsame=0; nskip=0; nskiprisk=0; nskipswitch=0; need=0; reboot=0 }
+		function before(s, sep,   i) { i=index(s, sep); return i ? substr(s, 1, i-1) : s }
+		function after(s, sep,   i) { i=index(s, sep); return i ? substr(s, i+1) : "" }
+		function isprop(k) { return k=="prop" || k=="prop-set" || k=="prop-if-exists" }
+		function typof(k) {
+			if (isprop(k)) return "prop"
+			if (k=="file") return "file"
+			if (k=="thermal-raise") return "thermal"
+			if (k=="xml-floor-auto") return "xml"
+			if (k=="add" || k=="copy") return "lib"
+			return ""
+		}
+		function gate(kind) {
+			if (isprop(kind)) return enprops=="true"
+			if (kind=="file" || kind=="thermal-raise" || kind=="xml-floor-auto") return risk!="safe" && enxml=="true"
+			if (kind=="add" || kind=="copy") return risk!="safe" && enlib=="true"
+			return 0
+		}
+		function put(side, id, val, typ, rest, prof,   k) {
+			k=side ":" id
+			if (!(k in AVAL)) { nord++; ORD[nord]=k }
+			AVAL[k]=val; ATYPE[k]=typ; AREST[k]=rest; APROF[k]=prof
+		}
+		function trank(t) {
+			if (t=="prop") return 1
+			if (t=="file") return 2
+			if (t=="xml") return 3
+			if (t=="thermal") return 4
+			return 5
+		}
+		function make_label(typ, rest, op, oldv, newv, id,   a, key, r2, sc, sl) {
+			if (typ=="prop") {
+				key=before(rest, "|")
+				if (op=="add") return key " = " newv
+				if (op=="change") return key "：" oldv " → " newv
+				return key "（将撤销）"
+			}
+			if (typ=="file") {
+				split(rest, a, "|")
+				if (op=="add") return a[2] " · " a[3] " = " a[4]
+				if (op=="change") return a[2] " · " a[3] "：" oldv " → " newv
+				return a[2] " · " a[3] "（不再应用；历史改动需 rollback）"
+			}
+			if (typ=="xml") {
+				split(rest, a, "|")
+				sc=a[3]; sl=(sc=="" || sc=="all" || sc=="全部") ? "全部摄像头" : sc
+				if (op=="add") return a[1] " ≥ " newv "（" sl "）"
+				if (op=="change") return a[1] "：" oldv " → " newv "（" sl "）"
+				return a[1] "（不再应用；XML 改动需 rollback）"
+			}
+			if (typ=="thermal") {
+				split(rest, a, "|")
+				if (op=="add") return a[2] " +" a[3] "（上限 " a[4] "）"
+				if (op=="change") {
+					split(oldv, o, "|"); split(newv, n, "|")
+					return a[2] "：+" o[1] " → +" n[1] "（上限 " n[2] "）"
+				}
+				return a[2] "（不再应用；thermal 改动需 rollback）"
+			}
+			if (typ=="lib") {
+				split(rest, a, "|")
+				if (substr(id, 1, 4)=="add|") {
+					if (op=="remove") return a[2] " → " a[1] "（不再应用；文件需 rollback）"
+					return a[2] " → " a[1]
+				}
+				if (op=="remove") return a[1] " → " a[2] "（不再应用；文件需 rollback）"
+				return a[1] " → " a[2]
+			}
+			return ""
+		}
+		function addrow(op, typ, id, rest, prof, oldv, newv,   n) {
+			n=++nr
+			ROP[n]=op; RTYPE[n]=typ; RLABEL[n]=make_label(typ, rest, op, oldv, newv, id); RID[n]=id
+		}
+		{
+			side=$1; prof=$2; line=$3
+			for (i=4; i<=NF; i++) line=line "\t" $i
+			sub(/\r$/, "", line)
+			sub(/[ \t\r]+$/, "", line)
+			sub(/^[ \t]+/, "", line)
+			if (line=="" || substr(line, 1, 1)=="#") next
+			kind=line; rest=""
+			p=index(line, "|")
+			if (p) { kind=substr(line, 1, p-1); rest=substr(line, p+1) }
+			typ=typof(kind)
+			if (typ=="") next
+			id=""; val=""
+			if (typ=="prop") {
+				key=before(rest, "|")
+				if (index(rest, "|")==0 || key=="") next
+				id=kind "|" key; val=after(rest, "|")
+			} else if (typ=="file") {
+				if (split(rest, a, "|")!=4 || a[1]=="" || a[2]=="" || a[3]=="") next
+				id="file|" a[1] "|" a[2] "|" a[3]; val=a[4]
+			} else if (typ=="thermal") {
+				if (split(rest, a, "|")!=4 || a[1]=="" || a[2]=="" || a[3] !~ /^[0-9]+$/ || a[4] !~ /^[0-9]+$/) next
+				id="thermal|" a[1] "|" a[2]; val=a[3] "|" a[4]
+			} else if (typ=="xml") {
+				if (index(rest, "|")==0) next
+				tag=before(rest, "|"); r2=after(rest, "|")
+				if (tag=="" || r2=="") next
+				if (index(r2, "|")) { val=before(r2, "|"); sc=after(r2, "|") } else { val=r2; sc="" }
+				if (val=="") next
+				if (val!="auto" && val !~ /^[0-9]+$/) next
+				scn=(sc=="" || sc=="all" || sc=="全部") ? "all" : sc
+				id="xml|" tag "|" scn
+			} else {
+				if (split(rest, a, "|")!=2 || a[1]=="" || a[2]=="") next
+				if (kind=="add") { id="add|" a[1] "|" a[2]; val=a[1] }
+				else { id="copy|" a[2]; val=a[1] }
+			}
+			if (side=="C") {
+				if (gate(kind)) put("C", id, val, typ, rest, prof)
+			} else {
+				if (typ=="lib") { if (need<2) need=2 }
+				else if (typ=="file" || typ=="xml" || typ=="thermal") { if (need<1) need=1 }
+				put("F", id, val, typ, rest, prof)
+				if (gate(kind)) put("T", id, val, typ, rest, prof)
+			}
+		}
+		END {
+			rnow=(risk=="lib") ? 2 : (risk=="file" ? 1 : 0)
+			for (i=1; i<=nord; i++) {
+				k=ORD[i]; side=substr(k, 1, 1); id=substr(k, 3)
+				if (side=="F") {
+					if (!(("T:" id) in AVAL)) {
+						nskip++
+						if (ATYPE[k]=="prop") nskipswitch++
+						else if (risk=="safe") nskiprisk++
+						else nskipswitch++
+					}
+					continue
+				}
+				if (side=="T") {
+					if (!(("C:" id) in AVAL)) {
+						nadd++; addrow("add", ATYPE[k], id, AREST[k], APROF[k], "", AVAL[k])
+						if (ATYPE[k]=="lib") { if (reboot<2) reboot=2 }
+						else if (ATYPE[k]!="prop") { if (reboot<1) reboot=1 }
+					} else {
+						oldv=AVAL["C:" id]
+						if (oldv != AVAL[k]) {
+							nchange++; addrow("change", ATYPE[k], id, AREST[k], APROF[k], oldv, AVAL[k])
+							if (ATYPE[k]=="lib") { if (reboot<2) reboot=2 }
+							else if (ATYPE[k]!="prop") { if (reboot<1) reboot=1 }
+						} else nsame++
+					}
+				} else if (side=="C") {
+					if (!(("T:" id) in AVAL)) {
+						nremove++
+						if (ATYPE[k]=="prop") nremoveprop++; else nremovefile++
+						addrow("remove", ATYPE[k], id, AREST[k], APROF[k], AVAL[k], "")
+						if (ATYPE[k]=="lib") { if (reboot<1) reboot=1 }
+					}
+				}
+			}
+			# 稳定排序：按类型、同类型按 id。
+			for (i=1; i<=nr; i++) for (j=i+1; j<=nr; j++) {
+				ti=trank(RTYPE[i]); tj=trank(RTYPE[j])
+				if (tj<ti || (tj==ti && RID[j]<RID[i])) {
+					tmp=ROP[i]; ROP[i]=ROP[j]; ROP[j]=tmp
+					tmp=RTYPE[i]; RTYPE[i]=RTYPE[j]; RTYPE[j]=tmp
+					tmp=RLABEL[i]; RLABEL[i]=RLABEL[j]; RLABEL[j]=tmp
+					tmp=RID[i]; RID[i]=RID[j]; RID[j]=tmp
+				}
+			}
+			printf "M\tpd_risk_now\t%s\n", risk
+			printf "M\tpd_risk_need\t%s\n", (need==2 ? "lib" : (need==1 ? "file" : "safe"))
+			printf "M\tpd_risk_ok\t%d\n", (rnow>=need ? 1 : 0)
+			printf "M\tpd_add\t%d\n", nadd
+			printf "M\tpd_change\t%d\n", nchange
+			printf "M\tpd_remove\t%d\n", nremove
+			printf "M\tpd_remove_prop\t%d\n", nremoveprop
+			printf "M\tpd_remove_file\t%d\n", nremovefile
+			printf "M\tpd_same\t%d\n", nsame
+			printf "M\tpd_skip\t%d\n", nskip
+			printf "M\tpd_skip_risk\t%d\n", nskiprisk
+			printf "M\tpd_skip_switch\t%d\n", nskipswitch
+			printf "M\tpd_reboot\t%d\n", reboot
+			printf "M\tpd_rows\t%d\n", nr
+			printf "M\tpd_more\t%d\n", (nr>40 ? nr-40 : 0)
+			lim=(nr>40 ? 40 : nr)
+			for (i=1; i<=lim; i++) printf "R\t%s\t%s\t%s\n", ROP[i], RTYPE[i], RLABEL[i]
+		}
+	' "$_pp_tmp" 2>/dev/null)"
+	_pp_rc=$?
+	rm -f "$_pp_tmp" 2>/dev/null
+	if [ "$_pp_rc" -ne 0 ] || [ -z "$_pp_out" ]; then
+		printf '@XERR\t预览计算失败\n'
+		return 1
+	fi
+	xc_webui_kv pd_from "$_pp_cur"
+	xc_webui_kv pd_to "$_pp_t"
+	_pp_tab="$(printf '\t')"
+	while IFS="$_pp_tab" read -r _pp_k _pp_a _pp_b _pp_c; do
+		[ -n "$_pp_k" ] || continue
+		case "$_pp_k" in
+			M) xc_webui_kv "$_pp_a" "$_pp_b" ;;
+			R)
+				xc_webui_val "$_pp_a" >/dev/null; _pp_x="$_xcwv"
+				xc_webui_val "$_pp_b" >/dev/null; _pp_y="$_xcwv"
+				xc_webui_val "$_pp_c" >/dev/null
+				# 单条明细最多 180 字节，避免超长属性名撑爆窄屏 / JSON 行。
+				_pp_z="$(printf '%s' "$_xcwv" | dd bs=1 count=180 2>/dev/null)"
+				printf '@XKV\tpdiff\t%s\t%s\t%s\n' "$_pp_x" "$_pp_y" "$_pp_z"
+				;;
+		esac
+	done <<EOF
+$_pp_out
+EOF
+}
+
 xc_cmd_webui() {
 	_act="${1:-state}"
 	shift 2>/dev/null
 	case "$_act" in
 		state)
 			xc_webui_state
+			;;
+		night-live)
+			xc_webui_night_live "$1"
+			;;
+		profile-preview)
+			xc_webui_profile_preview "$1"
+			;;
+		profile-plan)
+			xc_plan_run "$1"
+			;;
+		apply-report)
+			xc_webui_apply_report
+			;;
+		apply-export)
+			_xout="$(xc_apply_report_export)" || { printf '@XERR\t应用报告导出失败（检查 /sdcard 是否可写）\n'; return 1; }
+			printf '@XOK\tapply-export\t%s\n' "$(xc_webui_val "$_xout")"
 			;;
 		toggle)
 			_k="$1"; _on="$2"
@@ -3336,6 +3833,69 @@ xc_cmd_webui() {
 	esac
 }
 
+# CLI：人读预检。内部仍是同一份 xc_plan_run，WebUI 与终端不会各算一套。
+xc_cmd_plan() {
+	_xp_arg="${1:-}"
+	case "$_xp_arg" in ''|*/*|*..*|*' '*) xc_err "非法档位名: $_xp_arg"; return 1;; esac
+	[ -n "$(xp_pfile "$_xp_arg")" ] || { xc_err "档位不存在: $_xp_arg"; return 1; }
+	xc_plan_run "$_xp_arg" | awk -F'\t' '
+		$1!="@XKV"{next}
+		$2=="plrow"{
+			if (n++==0) print "\n逐条预检："
+			printf "  [%s/%s%s] %s %s  %s", $5,$6,($7!="-"?("/"+$7):""),$3,$4,$8
+			if ($9!="-") printf "  键=%s",$9
+			printf "  期望=%s  当前=%s  原因=%s\n",$10,$11,$13
+		}
+		$2=="pl_sum"{printf "  %s：改值 %s / 同值 %s / 拦截 %s / 缺项 %s / 失败 %s / 待合并 %s\n",$3,$4,$5,$6,$7,$8,$9}
+		$2=="pl_total"{
+			printf "\n预计合计：改值 %s · 同值 %s · 拦截 %s · 缺项 %s · 失败 %s · 待合并 %s\n",$3,$4,$5,$6,$7,$8
+			if($10>0) printf "（另有 %s 条明细超过 2000 行上限未展开）\n",$10
+		}
+		END{
+			print "说明：这是只读预检，没有写入任何属性或文件。预计改值只表示需要写且未发现确定性阻碍；权限、只读分区、运行时异常无法预知，写失败与最终结果以实际应用为准。"
+		}'
+}
+
+xc_cmd_apply_report() {
+	case "${1:-}" in
+		--export)
+			_xout="$(xc_apply_report_export)" || return 1
+			printf '应用报告已导出（固定白名单脱敏）：%s\n' "$_xout"
+			;;
+		""|--show) xc_apply_report_render ;;
+		*) xc_err "用法: xcamctl apply-report [--show|--export]"; return 1 ;;
+	esac
+}
+
+# WebUI 最近应用：状态明确区分 ok / empty / incomplete / corrupt；坏账绝不猜。
+xc_webui_apply_report() {
+	_xar_rep="$(xc_apply_report_path)"; _xar_det="$(xc_detail_path)"
+	if [ ! -f "$_xar_rep" ]; then printf '@XKV\tar_state\tempty\n'; return 0; fi
+	while IFS='|' read -r _xar_t _xar_a _xar_b _xar_c _xar_d _xar_e _xar_f _xar_g _xar_h _xar_i _xar_j; do
+		case "$_xar_t" in
+			run) printf '@XKV\tar_run\t%s\t%s\n' "$(xc_webui_val "$_xar_a")" "$(xc_webui_val "$_xar_b")" ;;
+			result)
+				case "$_xar_a" in primary|enhance) ;; *) continue;; esac
+				printf '@XKV\tar_scope\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_xar_a" "$(xc_webui_val "$_xar_b")" "$(xc_webui_val "$_xar_c")" "${_xar_d:-0}" "${_xar_e:-0}" "${_xar_f:-0}" "${_xar_g:-0}" "${_xar_h:-0}" "${_xar_i:-0}"
+				;;
+		esac
+	done < "$_xar_rep"
+	if [ ! -f "$_xar_det" ]; then printf '@XKV\tar_state\tincomplete\t尚无逐条明细\n'; return 0; fi
+	if [ "$(head -n 1 "$_xar_det" 2>/dev/null | tr -d '\r')" != "#xcam-detail-v1" ]; then printf '@XKV\tar_state\tcorrupt\t明细头不识别\n'; return 0; fi
+	_xar_bad="$(awk -F'\t' 'NR==1{next} $1=="run"||$1=="truncated"||$1=="done"{next} $1=="entry"&&NF==15&&($5=="primary"||$5=="enhance")&&$14~/^(changed|same|blocked|missing|failed|pending)$/{next}{b++} END{print b+0}' "$_xar_det" 2>/dev/null)"
+	if [ "${_xar_bad:-0}" != "0" ]; then printf '@XKV\tar_state\tcorrupt\t含坏行 %s\n' "$_xar_bad"; return 0; fi
+	_xar_done="$(awk -F'\t' '$1=="done"&&NF==3{d=1}END{print d+0}' "$_xar_det" 2>/dev/null)"
+	if [ "$_xar_done" != "1" ]; then printf '@XKV\tar_state\tincomplete\t没有 done 尾标\n'; else printf '@XKV\tar_state\tok\n'; fi
+	awk -F'\t' '
+		$1=="truncated"{printf "@XKV\tar_trunc\t%s\n",$3}
+		$1=="entry"{
+			if (++n<=80) printf "@XKV\tar_row\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15
+		}
+		END{if(n>80) printf "@XKV\tar_more\t%s\n",n-80; else printf "@XKV\tar_more\t0\n"}
+	' "$_xar_det" 2>/dev/null
+	return 0
+}
+
 main() {
 	_cmd="$1"; shift 2>/dev/null
 	case "$_cmd" in
@@ -3345,6 +3905,8 @@ main() {
 		sig)      xc_cmd_sig ;;
 		auto)     xc_cmd_auto ;;
 		apply)    xc_cmd_apply "$1" ;;
+		plan)     xc_cmd_plan "$1" ;;
+		apply-report) xc_cmd_apply_report "$1" ;;
 		rollback) xc_cmd_rollback ;;
 		enable)   xc_cmd_enable ;;
 		disable)  xc_cmd_disable ;;

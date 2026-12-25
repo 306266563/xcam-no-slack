@@ -46,8 +46,8 @@ for prof in perf-thermal perf-thread mtk-liveview; do
 	_out="$(_in "xc_apply_profile $prof")"
 	if printf '%s' "$_out" | grep -q 'profile 不存在'; then
 		bad "$prof 档位文件找不到"
-	elif printf '%s' "$_out" | grep -q '已生效'; then
-		ok "$prof 可正常应用"
+	elif printf '%s' "$_out" | grep -qE '本次结果（含继承）：改值 [0-9]+ · 同值 [0-9]+ · 拦截 [0-9]+ · 缺项 [0-9]+ · 失败 [0-9]+ · 待合并 [0-9]+'; then
+		ok "$prof 可正常应用并输出六类结构化摘要"
 	else
 		bad "$prof 应用后没有向用户输出结果摘要"
 		printf '%s\n' "$_out" | head -4 | while IFS= read -r l; do printf '         %s\n' "$l"; done
@@ -174,7 +174,7 @@ rm -rf "$T"
 
 # ---------------------------------------------------------------------------
 # 4. perf-thread / mtk-liveview /：本机没有键时必须如实跳过
-#    （不能静默"成功"、也不能报错）
+#    （不能静默"成功"或报错；缺项必须计入结构化摘要）
 # ---------------------------------------------------------------------------
 for prof in perf-thread mtk-liveview; do
 	_newlab
@@ -183,13 +183,13 @@ for prof in perf-thread mtk-liveview; do
 		bad "$prof 在没有对应键的机器上报错了"
 		printf '%s\n' "$_out" | grep -i 'error\|错误' | head -2 | while IFS= read -r l; do printf '         %s\n' "$l"; done
 	else
-		ok "$prof 在没有对应键的机器上安静跳过（不报错）"
+		ok "$prof 在没有对应键的机器上不报错"
 	fi
-	# 跳过数必须 > 0，否则说明"假装成功"了
-	if printf '%s' "$_out" | grep -qE '已跳过：[1-9]'; then
-		ok "$prof 如实报告了跳过条目数"
+	# 缺项数必须 > 0 且失败为 0：如实报告没写成的键，不能静默成功或假装失败。
+	if printf '%s' "$_out" | grep -qE '本次结果（含继承）：改值 [0-9]+ · 同值 [0-9]+ · 拦截 [0-9]+ · 缺项 [1-9][0-9]* · 失败 0 · '; then
+		ok "$prof 如实报告了缺项数且没有记成失败"
 	else
-		bad "$prof 跳过数没报出来（可能假装成功）"
+		bad "$prof 缺项数没报出来（可能假装成功）"
 	fi
 	rm -rf "$T"
 done

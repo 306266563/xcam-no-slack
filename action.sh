@@ -2,7 +2,8 @@
 # 相机不摆烂 - 管理器操作按钮入口。
 #
 # 只报状态：运行状态、档位、相机版本、改动量、已开启开关摘要、增强档明细、本机建议。
-# 说明文字在 config/xcam.conf，动手改在 WebUI / xcamctl。这里不重复实现 status 的逻辑。
+# 末尾顺带提示 WebUI 的顺手功能；说明文字在 config/xcam.conf，动手改在 WebUI / xcamctl。
+# 这里不重复实现 status 或 WebUI 的逻辑。
 
 MODDIR="${0%/*}"
 case "$MODDIR" in
@@ -163,6 +164,8 @@ case "$_cf" in ''|*[!0-9]*) _cf=0 ;; esac
 
 echo ""
 echo "改档位 / 开关：模块卡片的 WebUI 入口"
+echo "WebUI 顺手功能：搜索开关、只看已开、查看 / 导出全部操作记录"
+echo "                检查更新看日志摘要；夜景调参只抬高，不会自动降回"
 echo "详细状态：xcamctl status    每颗摄像头：xcamctl cams"
 echo "回滚全部改动：xcamctl rollback"
 case "$_plat" in

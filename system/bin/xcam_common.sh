@@ -2651,12 +2651,17 @@ xc_desired_props_reconcile() {
 
 xc_setprop() {
 	# xc_setprop KEY VALUE   —— 幂等注入 + 记账
+	# 调用方可读 XC_PROP_RESULT：changed=旧值不同且写后核对成功，same=旧值已是目标，
+	# missing=prop-if-exists 未命中，failed=命令缺失/写入后核对失败。结果只描述本次调用。
+	XC_PROP_RESULT=failed
 	_key="$1"; _val="$2"
 	if ! xc_has_cmd resetprop; then
 		xc_warn "resetprop 不存在，跳过属性 $_key"
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed command_missing unknown unknown
 		return 1
 	fi
 	_old="$(xc_gp "$_key" 2>/dev/null)"
+	_xd_b="$(xc_detail_encode "$_old")"
 	# 记账：第一次注入前记录原值
 	_pf="$(xc_prop_path)"
 	if ! grep -qE "^${_key}=" "$_pf" 2>/dev/null; then
@@ -2675,10 +2680,20 @@ xc_setprop() {
 	}
 	if [ "$(xc_gp "$_key" 2>/dev/null)" = "$_val" ]; then
 		xc_desired_props_mark "$_key" "$_val"
-		xc_debug "prop ok  $_key=$_val (was: ${_old:-<unset>})"
+		if [ "$_old" = "$_val" ]; then
+			XC_PROP_RESULT=same
+			xc_debug "prop same $_key=$_val（已是目标值，本次没有值变化）"
+		else
+			XC_PROP_RESULT=changed
+			xc_debug "prop ok  $_key=$_val (was: ${_old:-<unset>})"
+		fi
+		_xd_a="$(xc_detail_encode "$(xc_gp "$_key" 2>/dev/null)")"
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit "$XC_PROP_RESULT" "$XC_PROP_RESULT" "$_xd_b" "$_xd_a"
 		return 0
 	fi
 	xc_warn "prop fail $_key=$_val"
+	_xd_a="$(xc_detail_encode "$(xc_gp "$_key" 2>/dev/null)")"
+	command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed verify_failed "$_xd_b" "$_xd_a"
 	return 1
 }
 
@@ -2689,7 +2704,9 @@ xc_setprop_if_exists() {
 	_key="$1"; _val="$2"
 	_cur="$(xc_gp "$_key" 2>/dev/null)"
 	if [ -z "$_cur" ]; then
+		XC_PROP_RESULT=missing
 		xc_debug "prop skip $_key（本机不存在此属性，未编造写入）"
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit missing prop_absent unset unset
 		return 2          # 2 = 跳过（区别于 1 = 失败）
 	fi
 	xc_setprop "$_key" "$_val"
@@ -2704,7 +2721,10 @@ xc_setprop_soft() {
 	_cur="$(xc_gp "$_key" 2>/dev/null)"
 	if [ "$_cur" = "$_val" ]; then
 		xc_desired_props_mark "$_key" "$_val"
+		XC_PROP_RESULT=same
 		xc_debug "prop same $_key=$_val（已是目标值，无需写入）"
+		_xd_s="$(xc_detail_encode "$_cur")"
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit same same "$_xd_s" "$_xd_s"
 		return 0
 	fi
 	xc_setprop "$_key" "$_val"
@@ -2941,6 +2961,20 @@ xc_detect_conflicts() {
 	fi
 }
 
+# 把冲突候选的原始理由翻成可定位的中文，并保留信号强弱。模块命中只是启发式候选：
+# 同名/描述提到相机不等于实际争抢同一个键，不能写成已确认冲突，也不能静默丢掉。
+xc_conflict_reason_text() {
+	case "$1" in
+		"modifies camera files")
+			printf '模块文件树含 camera/libcamx 等相机相关路径（仅路径关联，未比对具体键）' ;;
+		"sets camera properties")
+			printf '脚本或 .prop 文本含相机属性名（仅文本命中，未核对是否实际设置）' ;;
+		"describes itself as camera-related")
+			printf '仅 module.prop 的自我介绍提到相机（最弱信号，可能误报）' ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
 # 分区可写性总览（诊断用）
 xc_write_survey() {
 	for _d in /vendor/etc/camera /odm/etc/camera /system/etc/camera; do
@@ -3014,24 +3048,48 @@ xc_write_atomic() {
 	return 0
 }
 
+# 只读取证：与 xc_patch_override 的两种识别形式一致，返回编码后的真实值。
+xc_patch_probe_encoded() {
+	_xdp_f="$1"; _xdp_k="$2"
+	[ -r "$_xdp_f" ] || { printf 'unknown'; return 0; }
+	if grep -qE "name=\"${_xdp_k}\"" "$_xdp_f" 2>/dev/null; then
+		_xdp_v="$(sed -nE 's#.*name="'"${_xdp_k}"'"[^>]*value="([^"]*)".*#\1#p' "$_xdp_f" 2>/dev/null | head -n 1)"
+		[ -n "$_xdp_v" ] && { xc_detail_encode "$_xdp_v"; return 0; }
+		grep -qE 'value="[^"]*"' "$_xdp_f" 2>/dev/null && { printf 'empty'; return 0; }
+		printf 'unknown'; return 0
+	fi
+	if grep -qE "^[[:space:]]*${_xdp_k}=" "$_xdp_f" 2>/dev/null; then
+		_xdp_v="$(grep -m1 -E "^[[:space:]]*${_xdp_k}=" "$_xdp_f" 2>/dev/null | cut -d= -f2- | tr -d '\r')"
+		xc_detail_encode "$_xdp_v"; return 0
+	fi
+	printf 'unset'
+}
+
 # XML/文本配置补丁：只改值不动结构，改前必备份。override 表格式 <file_glob>|<key>|<value>
 xc_patch_override() {
 	# xc_patch_override <base_dir> <glob> <key> <value>
 	#
 	# 三道防护：写前实测目录可写（/vendor 常 EROFS，裸写会失败甚至损坏文件）、
 	# 改前记状态改后核对、全程 .tmp 原子替换。
+	# 返回 0 表示至少一个文件写入成功；XC_PATCH_RESULT 另报 changed/same/missing/failed，
+	# 供 apply 账本区分「真的改了值」与「无需改动」，不再从是否返回来猜。
+	XC_PATCH_RESULT=failed
 	_bdir="$1"; _glob="$2"; _key="$3"; _val="$4"
 
 	# 防护 1：只读分区直接放弃（并明确告知原因，不静默失败）
 	if ! xc_can_write "$_bdir"; then
 		xc_warn "目录只读，跳过 file| 补丁: $_bdir"
 		xc_warn "  （挂载选项: $(xc_mount_opts "$_bdir")；这类机型请改用 prop| 指令，属性不受只读分区限制）"
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed directory_readonly unknown unknown
 		return 1
 	fi
 
 	_hit=0
+	_xc_changed=0; _xc_same=0; _xc_missing=0; _xc_failed=0
 	for _f in "$_bdir"/$_glob; do
 		[ -f "$_f" ] || continue
+		XC_DETAIL_TARGET="$_f"; XC_DETAIL_SUBKEY="$_key"; XC_DETAIL_WANT="$(xc_detail_encode "$_val")"
+		_xd_old="$(xc_patch_probe_encoded "$_f" "$_key")"
 		# 防护 2 前半：记录改动前状态
 		_before="$(xc_stat_sig "$_f")"
 		_tmp="$_f.xcam.tmp"
@@ -3046,7 +3104,9 @@ xc_patch_override() {
 			# 取原值用 cut -d= -f2- 而不是 sed，因为键名里的点号是正则特殊字符。
 			_old="$(grep -m1 -E "^[[:space:]]*${_key}=" "$_f" 2>/dev/null | cut -d= -f2- | tr -d '\r')"
 			if [ "$_old" = "$_val" ]; then
-				xc_info "已是目标值，跳过: $_key=$_val（原厂即此值） @ $_f"
+				xc_info "已是目标值，跳过: $_key=$_val @ $_f"
+				_xc_same=$((_xc_same + 1))
+				command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit same same "$_xd_old" "$_xd_old"
 				continue
 			fi
 			# key=value 形式（camxoverridesettings.txt 风格）
@@ -3054,28 +3114,65 @@ xc_patch_override() {
 		else
 			# 不存在则追加（仅对 key=value 形式安全）
 			case "$_f" in
-				*.xml|*.json) xc_debug "skip append (xml/json): $_key @ $_f"; rm -f "$_tmp"; continue ;;
+				*.xml|*.json) xc_debug "skip append (xml/json): $_key @ $_f"; _xc_missing=$((_xc_missing + 1)); rm -f "$_tmp"; command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit missing key_absent "$_xd_old" "$_xd_old"; continue ;;
 			esac
 			# 幂等保护：追加前确认文件末尾没有同名键（防止重复开机后堆积）
 			if tail -n 20 "$_f" 2>/dev/null | grep -qE "^[[:space:]]*${_key}="; then
 				xc_debug "键已存在（尾部分支），跳过追加: $_key @ $_f"
+				_xc_missing=$((_xc_missing + 1))
+				command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit missing key_absent "$_xd_old" "$_xd_old"
 				rm -f "$_tmp"; continue
 			fi
 			cp -f "$_f" "$_tmp" && printf '\n%s=%s\n' "$_key" "$_val" >> "$_tmp"
+		fi
+		# name="KEY" value="..." 分支原先无论是否同值都重写。直接比目标内容与原文件，
+		# 相同就是同值，不产生写入，也不能记成改值。
+		if [ -s "$_tmp" ] && cmp -s "$_tmp" "$_f"; then
+			xc_info "已是目标值，跳过: $_key=$_val @ $_f"
+			_xc_same=$((_xc_same + 1))
+			command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit same same "$_xd_old" "$_xd_old"
+			rm -f "$_tmp" 2>/dev/null
+			continue
 		fi
 		if [ -s "$_tmp" ] && xc_write_atomic "$_tmp" "$_f"; then
 			# 防护 2 后半：核对改完的文件是否健康
 			if xc_verify_patch "$_f" "$_before"; then
 				xc_info "patch $_key=$_val -> $_f"
 				_hit=$((_hit + 1))
+				_xc_changed=$((_xc_changed + 1))
+				_xd_new="$(xc_patch_probe_encoded "$_f" "$_key")"
+				command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit changed changed "$_xd_old" "$_xd_new"
 			else
 				xc_err "补丁自检未通过，已回滚该文件: $_f"
+				_xc_failed=$((_xc_failed + 1))
+				_xd_new="$(xc_patch_probe_encoded "$_f" "$_key")"
+				command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed verify_failed "$_xd_old" "$_xd_new"
 			fi
 		else
 			xc_warn "写入失败（可能分区只读或空间不足）: $_f"
+			_xc_failed=$((_xc_failed + 1))
+			_xd_new="$(xc_patch_probe_encoded "$_f" "$_key")"
+			command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed write_failed "$_xd_old" "$_xd_new"
 		fi
 		rm -f "$_tmp" 2>/dev/null
 	done
+	if [ "$_xc_failed" = "0" ] && [ "$_xc_changed" = "0" ] && [ "$_xc_same" = "0" ] && [ "$_xc_missing" = "0" ]; then
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit missing glob_no_match unknown unknown
+	fi
+	# 同一指令可能匹配多份文件：只要有一份写/自检失败，整条就不能报成功；
+	# 失败优先于已改值，避免「部分写坏 + 部分成功」被聚合成 changed 掩盖。
+	if [ "$_xc_failed" -gt 0 ]; then
+		XC_PATCH_RESULT=failed
+	elif [ "$_xc_changed" -gt 0 ]; then
+		XC_PATCH_RESULT=changed
+	elif [ "$_xc_same" -gt 0 ]; then
+		XC_PATCH_RESULT=same
+	elif [ "$_xc_missing" -gt 0 ]; then
+		XC_PATCH_RESULT=missing
+	else
+		# 目录存在但通配符一个文件都没匹配到：这是本机缺项，不是写入失败。
+		XC_PATCH_RESULT=missing
+	fi
 	[ "$_hit" -gt 0 ]
 }
 
@@ -3088,8 +3185,9 @@ xc_patch_override() {
 xc_patch_xml_floor() {
 	# xc_patch_xml_floor <file> <device> <tag> <min_value> [camera_id]
 	# 第 5 参数省略/all = 全部摄像头，0/1/2… = 只改该 camera id。
+	XC_PATCH_RESULT=failed
 	_f="$1"; _dev="$2"; _tag="$3"; _min="$4"; _cam="${5:-}"
-	[ -f "$_f" ] || return 1
+	[ -f "$_f" ] || { XC_PATCH_RESULT=missing; return 1; }
 	case "$_min" in ''|*[!0-9]*) xc_warn "xml 补丁: min 必须是数字（收到 $_min）"; return 1 ;; esac
 	[ -n "$_dev" ] || { xc_warn "xml 补丁: 机型代号为空，跳过 $_f"; return 1; }
 	_dir="$(dirname "$_f")"
@@ -3100,6 +3198,7 @@ xc_patch_xml_floor() {
 	fi
 	_before="$(xc_stat_sig "$_f")"
 	_tmp="$_f.xcam.tmp"
+	XC_DETAIL_TARGET="$_f"; XC_DETAIL_SUBKEY="${_tag}@${_cam:-all}"; XC_DETAIL_WANT="$(xc_detail_encode ">= $_min")"
 	awk -v dev="$_dev" -v tag="$_tag" -v mn="$_min" -v cam="$_cam" '
 		BEGIN { inDev = 0; ch = 0; curCam = "" }
 		/<device[ \t]+name="/ {
@@ -3128,22 +3227,28 @@ xc_patch_xml_floor() {
 	' "$_f" > "$_tmp" 2>/dev/null
 	_rc=$?
 	if [ "$_rc" = "3" ]; then
+		XC_PATCH_RESULT=same
 		xc_debug "xml $_tag 已不低于 $_min，无需改动: $_f"
 		rm -f "$_tmp" 2>/dev/null
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit same floor_satisfied unknown unknown
 		return 0
 	fi
 	if [ "$_rc" != "0" ] || [ ! -s "$_tmp" ]; then
 		xc_warn "XML 补丁生成失败（awk 返回 $_rc）: $_f"
 		rm -f "$_tmp" 2>/dev/null
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed patch_generate_failed unknown unknown
 		return 1
 	fi
 	if xc_write_atomic "$_tmp" "$_f" && xc_verify_patch "$_f" "$_before"; then
+		XC_PATCH_RESULT=changed
 		xc_info "xml $_tag 抬高到 >= $_min: $_f"
 		rm -f "$_tmp" 2>/dev/null
+		command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit changed floor_raised unknown unknown
 		return 0
 	fi
 	xc_err "XML 补丁自检未通过（已从备份还原）: $_f"
 	rm -f "$_tmp" 2>/dev/null
+	command -v xc_detail_emit >/dev/null 2>&1 && xc_detail_emit failed verify_failed unknown unknown
 	return 1
 }
 

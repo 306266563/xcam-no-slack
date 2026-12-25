@@ -2,7 +2,58 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-24，v1.8.9 已正式发布并标为 Latest。正式提交与轻量标签 `v1.8.9` 均为 `c6c24668a825d34207d462f09e7ce2138883ace0`，`master` 与标签已推 `origin`；GitHub Release 附件与本地、桌面副本 SHA256 一致。整包含开关持久化与对称撤销、水印开关文案核对、影廊徕卡标记与 M9/M3 矢量插画返工、首页 v6 复古波普小相机与顶栏 A 镜头章。完整门禁 35/35、verify-zip 134/0；无 adb 设备，真机重启持久化与出水印结果仍未验证。
+> 最近一次收尾：2026-12-25，v1.8.10 正式发布。整包新增应用结果六类事实、逐条明细、只读预检与 WebUI 预检/最近应用/脱敏导出，并修复成片与应用风险计时的 0s 问题；同时带上 WebUI 打磨三批（捐赠弹层、操作记录、搜索、预览、夜景只读值等）。正式提交与轻量标签 `v1.8.10` 已推 `origin`，Update 元数据指向本版附件。发布前完整门禁 **39/39、915.3 秒**，发布构建再次全过并出包；无 adb 真机，实际相机写入、WebView 目视与 `/sdcard` 导出仍属未验边界。发布提交、附件校验见下方「发布回执」。
+
+## 2026-12-25（v1.8.10 发布）
+
+### 真话二期：只读预检、逐条明细、脱敏应用报告（PRD-plan-detail-truth2）
+
+- **只读预检**：`xcamctl plan <档位>` 与 WebUI `profile-plan` 共用 `xc_plan_run`；按当前开关、风险等级、继承、主档与已启用增强档，逐层只读取实际属性/文件值，预计 changed/same/blocked/missing/failed/pending。不改写入策略；预计改值只说明只读检查需要写且未见确定性阻碍，不代表写入成功，权限/只读分区/运行时异常无法预知。
+- **逐条明细**：`xc_apply_report_begin` 同步重开 `run/last_apply_detail.tsv`（`#xcam-detail-v1`，run/done/truncated/entry 行）；属性记录真实旧值与回读值，文件/XML 记录补丁前后探针值，缺失/拦截/失败写机器原因，绝不编造旧值。同一 glob 多文件的聚合规则保持不变。属性成功分支由 `xc_setprop*` 的 `XC_PROP_RESULT` 与真实回读决定。
+- **展示与导出**：档位预览弹层底部异步追加本机只读预检卡（失败只影响此卡，不阻断确认）；诊断弹层顶部显示最近应用六类、增强归属与最近明细，区分完整/不完整/损坏；`xcamctl apply-report [--show|--export]` 可人读或导出 `/sdcard/xcam-apply-report-*.txt`，固定字段白名单，不读取原始日志、属性转储、设备标识或配置正文。
+- **验证**：`test/test-plan-detail.sh` **24/24 项**覆盖预检前后快照零写入、六类预计、增强归属、主/增强预演计数与实际 apply 摘要一致、明细旧值/回读值/原因、导出白名单及 `ar_row` 16 列字段对齐；门禁登记「预检明细」并纳入最终全量。新增 `test/webui-plan-detail-check.py` **32 项**用真实无头 Edge + mock 桥验证预检加载/六类/明细/只读说明/失败隔离、最近应用与导出成功/失败恢复、损坏账本整份降级；门禁「WebUI预检明细」。首跑抓到两个真问题：后端 `ar_row` 因 awk 字段整体错位两列，已按 `$2..$15` 输出 14 个值修正；诊断重新打开时 `arLoad()` 放在 requestAnimationFrame 里在虚拟时间下偶发滞后，已改为打开即请求。修正后浏览器回归连续 **4/4** 次全过，最终全量 **39/39 门、915.3 秒**全过；旧 37 门不用旧失败数代替最终结果。
+- **边界**：仅在 Git Bash 临时 MODDIR、假 getprop/resetprop、沙箱文件树验证；WebUI 为协议 + 静态 + 无头 Edge mock，未真机验收视觉与 `/sdcard` 导出。实际相机写回、重启持久化与相机出水印仍需真机确认。
+
+### 应用结果说真话与诊断冲突详情（PRD-apply-truth-diag）
+
+- **授权与范围**：用户看过 v1.8.9 真机诊断后要求「全部修复改善」，PRD 已过目；本轮不改写入策略、不放宽 safe、不变版本号、不打包、不提交、不发布，不回退既有 WebUI/计时改动。
+- **结果口径**：`xcam_common.sh` 为 `xc_setprop*` / `xc_patch_override` / `xc_patch_xml_floor` 增加 `XC_PROP_RESULT` / `XC_PATCH_RESULT`（changed 改值、same 同值、blocked 拦截、missing 缺项、failed 失败、pending 待合并）。同值重写不再算改值；XML name/value 内容 `cmp` 后跳过；无匹配文件/缺键归缺项；同一 glob 多文件中任一份写/自检失败聚合为 failed，不能被另一份 changed 掩盖。`xcam_apply.sh` 六类计数、递归继承逐层带出到最外层；顶层缺失父档计继承缺项；每棵继承树重置父档提示，不串上一轮。完整应用写 `run/last_apply.tsv`（run 头 + primary / 各已启用 enhance 行），增强档记录触发开关；缺档位仍落缺项行。thermal 登记只记待合并，后续 commit 落盘也不回写报告冒充改值。
+- **展示**：`xcamctl status` 显示最近应用时间/阶段、主档六类、当前启用增强档各自六类或「尚无记录」；冲突告警列出对象与中文原因、路径/文本/描述信号强弱，明确只是启发式候选，pkg 正常信息不计告警。`xcamctl diag` 增加独立冲突详情段（候选、证据、判读），并保留原有状态、dump、指纹与日志。
+- **新增/更新测试**：`test/test-apply-truth.sh` **61 项**全过（六类、两轮幂等、safe 门、继承/缺父档/换档、部分写失败聚合、XML name/value 与 floor、增强档报告、status/diag、缺报告）；`test/run-tests.sh` 旧第11节断言改为结构化口径后 **84 项**全过。新门登记为 `run-gates.ps1`「应用结果」。首轮全量 37 门中 34 门通过，3 门旧断言未更新（`audit-commands.sh` / `test-new-features.sh` 仍找旧「已生效/已跳过」文案）及 changelog 有一行超宽；已更新为新六类口径、拆分超宽行并定向复测全过（全命令审计 **36/0**、新增功能 **47/0**、更新链路 **25/0**）。未重新跑完整 37 门套件，不把首轮 34/37 写成 37/37。
+- **边界**：主机沙箱假 resetprop/getprop + Git Bash 文件系统验证逻辑；未真机验证 `/vendor`、/odm 实际写入与 K40 效果。diag 测试副本仅把 `/sdcard` 输出路径改到临时文件，其余函数体原样。
+
+### WebUI 打磨第三批：切档前差异预览、夜景当前 XML 只读值
+
+- **授权与范围**：用户「你看着弄吧」批准 `project-docs/PRD-webui-polish-batch3-20261225.md`。新增两个只读后端命令并接入单文件 WebUI；不改 apply / 回滚 / 属性 reconcile / 夜景写入逻辑，不升版、不打包、不提交、不发布。
+- **改动**：`webroot/index.html` 359094 → 378634 字符（夜景弹层 `#nt-live` 与竞态序号、`profilepreview` 统一弹层、加载/差异/错误/空态样式）；`system/bin/xcamctl` 新增 `xc_webui_night_live`、`xc_webui_profile_file` / `xc_webui_manifest_walk` / `xc_webui_manifest_emit` / `xc_webui_profile_preview` 并登记白名单；新增 `test/webui-batch3-backend.py`（61 项）与 `test/webui-batch3-check.py`（50 项）；扩展 `test/webui-polish-check.py`、`test/webui-action-check.py`；README 7.5、本 STATE、PRD 验收与 skill LEDGER 同步。未动版本号与包。
+- **后端**：`night-live` 只读扫描全部 `morpho_lowlight*.xml`，按机型段与 camera id 归属，区分 all / 主摄 / 超广角 / 长焦 / 前置（角色经 `xc_cam_id_of_role` 解析），统计 `mergenumber` 与 `y_nr_level` 的 min/max/count；无文件、无机型、无标签、坏范围分别回状态。`profile-preview` 沿 base 递归并按固定顺序纳入已启用增强档，按当前风险、开关与增强门控折叠重复条目身份，输出新增/变更/不再应用/相同/跳过计数、风险需求、重启提示与最多 40 条声明级明细；非法或不存在档位报错。两命令纯只读，不触碰状态缓存、备份或临时文件。
+- **前端**：点档位先开预览弹层，显示当前→目标、风险是否足够、门控跳过数、需重启/重开相机提示、三块计数与明细；确认才走原 `pickNow`，取消不写；快速切目标按序号防旧回包覆盖。预览失败不阻断切换（不存在的目标档位除外），同档提示重新应用。夜景打开与切换范围时读取当前值，旧请求晚到不覆盖新范围，apply 成功后刷新；当前 XML 只读，不写回调校输入框。提示写清属性类不再需要会自动撤销，文件/温控/XML 历史改动不随切档回退，完整回退用 `xcamctl rollback`。
+- **验收**：`webui-batch3-backend.py` **61 项**全过；`webui-batch3-check.py` **50 项**全过；`webui-polish-check.py` 原 114 项保留并补 2 项共 **116 项**全过；`webui-action-check.py` 改为预览→确认两步后 **25 项**全过；旧回归 progress **67** / switch **30** / donate **25** 全过。多尺寸 10 场景（390×844 浅/深、360×640、844×390、390×844 紧凑+字号 ×1.15，预览与夜景各一轮）`tmp/batch3-metrics.json` 0 失败：横向溢出 0，每轮 48 个预览节点 / 25 个夜景节点均在屏且无裁剪；15 张 @2x PNG 与六联预览 `project-docs/shots/webui-polish-batch3/preview-webui-polish-batch3.png`（1080×1560）。`git diff --check` 退出 0（仅 CRLF 提示）。
+- **未验边界**：主机 Edge + mock 桥的交互与 DOM 几何验收，不等于真机 WebView / 相机实测；本机视觉后端不可用，未做模型目视结论；按 PRD 未跑全量门禁与打包，工作区仍未提交。
+
+### WebUI 打磨第二批：夜景提示、只看已开、全部记录导出、更新日志摘要
+
+- **授权与范围**：用户「可以」批准 `project-docs/PRD-webui-polish-batch2-20261225.md`。本批只动 WebUI 前端、测试与文档；不改后端协议/属性写入、不升版、不打包、不提交、不发布。第一轮四件套与夜景默认值修正见下。
+- **改动**：`webroot/index.html` 348811 → 359094 字符；`test/webui-polish-check.py` 扩到 114 项；`README.md` 7.4/7.5、`action.sh` 与页面使用帮助补本批说明；新增 PRD、`tmp/polish2-shots.mjs`、`tmp/make-polish2-sheet.py` 与 `project-docs/shots/webui-polish-batch2/`。`webui-progress-check.py` 增计时字轮回归（总 67 项）。
+- **实现**：① 夜景弹层 `#nt-note` 明示「只抬高不降低，已调高的值不会自动降回」，说明 0 只是不改、不恢复厂商原值。② 开关页 `#sw-count` 改为「已开 N / 共 M 项」，`#sw-only` 只看已开；与搜索叠加后按实际可见重算分组和总计、无结果显示空态，乐观切换/失败回滚同步计数，切档重建后保留筛选，`aria-pressed` 同步。③ 最近操作卡「查看全部」打开弹层，显示最多 30 条及日期到秒、结果、耗时、详情；「导出」复制纯文本（标题、导出时间、编号、内容），空记录禁用，清空仍需二次确认。④ 检查更新复用新版本提示后，对 HTTPS `changelog` 另取一次（6 秒超时、最多 4 条、每条最多 280 字符），渲染为转义后的纯文本摘要；空/缺失/失败/超时不清掉版本提示、不误报更新失败；原首请求 8 秒超时不变。
+- **验收**：`webui-polish-check.py` **114 项**在 390×844 与 360×640 均通过（H 两阶段更新日志摘要、F 导出 12 条诊断记录、回滚计数与空记录禁用等有断言）；旧回归 progress **67** / switch **30** / action **22** / donate **25** 全过。`action.sh` `sh -n` 退出 0，`tools/demo-action.sh Xiaomi 14 houji mt6989` 退出 0，末尾提示正常输出。`git diff --check` 退出 0。
+- **多尺寸渲染**：`tmp/polish2-shots.mjs` 12 场景 0 失败；390×844 浅色六场景 + 360×640 窄屏 + 844×390 横屏 + 深色两场景 + 390×844 紧凑且关键控件字号 ×1.15 两场景。每场景 `docW=bodyW=视口宽`、横向溢出 0、关键控件越界/裁剪 `bad=0`；夜景提示滚到可见区、帮助滚到本批条目再截。12 张 @2x PNG + 8 联预览 `preview-webui-polish-batch2.png`（1188×1336）。
+- **未验边界**：主机 Edge + mock 桥的 DOM 几何和状态文本通过，不等于真机 WebView 目视验收；本机视觉后端不可用，未做模型目视判断。全量门禁与打包未跑（按 PRD 留给发布流程）；当前仍是未提交工作区。
+
+### WebUI 打磨四件套：操作记录、开关搜索、诊断摘要复制、检查更新
+
+- **授权与范围**：用户「那你做吧」批准 PRD `project-docs/PRD-webui-polish-20261225.md`。纯前端四项；「切档前改动预览」不做（state 协议无逐开关差异数据）。不升版本、不打包、不提交、不发布。
+- **改动**：`webroot/index.html` 332579 → 345520 字符（`tmp/patch_polish.py` 锚点唯一断言补丁）；新增 `test/webui-polish-check.py`；`test/run-gates.ps1` 登记第 36 道门「WebUI打磨」（`NewGate` + `checkPaths` 两处），AST 解析 0 错误。
+- **实现**：首页新增「最近操作」卡（`localStorage["xcam.history"]` 最多 30 条、显示 8 条、HH:MM + 耗时、成功/失败徽标、失败记错误原文、清空二次确认），写入点为 `ensureEnabled` / `run` / `swDispatch` / `diag` / `runLut`；配置页开关搜索（`data-search` = desc + key + when，不区分大小写子串，分组计数「命中 / 总数」，无结果空态，`render()` 重建后保持过滤）；诊断弹层「复制诊断摘要」（只拼已有 state 字段 + 最近诊断包路径，Clipboard API 失败回退 `execCommand("copy")`）；设置页「检查更新」（单次 GET `update.json`，8 秒超时，版本比较 `major*1e6+minor*1000+patch`，只提示去 Releases 下载，不自动下载不跳转）。
+- **验收**：`webui-polish-check.py` **59 项全过**（390x844，Edge headless；含新增的卡片顺序断言）；旧回归 progress 67 / switch 30 / action 22 / donate 25 全过。全量门禁未跑，留给发布流程。
+- **位置调整（用户反馈「放在这块有点突兀」）**：首页 `#histcard` 从「运行状态 → 最近操作 → 工具与档案」挪到 `menu-card` 之后、`#page-home` 末尾（hero → 运行状态 → 工具与档案 → 最近操作）。只动 DOM 顺序，样式/逻辑不变；备份 `tmp/index.before-hist-move.html`。滚到底几何：运行状态 80–186、工具与档案 198–424、最近操作 436–704、tabbar 764–830，卡片完整可见。实机渲染预览图：`project-docs/shots/webui-polish/preview-panel.png`（4 联图，390×844@2x，浅色，mock 桥驱动）。
+- **测试坑**：mock 桥要插在页面主脚本**之前**（`BOOT_JS` 放第一个 `<script>` 前），否则初始化同步发的 `state` 请求收不到；开关 `when` 必须精确为「重启后生效」才会分到第二组。截图工具 `tmp/polish-shots.mjs`（CDP 驱动真实 Edge，4 场景）；`vision_describe` 本机视觉后端挂了时用 DOM 几何核对布局。
+### 夜景多帧 / 降噪：默认 0 与五档刻度（用户反馈）
+
+- **授权与范围**：用户反馈「夜景多帧/降噪里数值都默认0，后面有需要再自己开吧」「箭头所指之处多了一个，只能开五档，却出现了6个标」。单点 UI 修正，只改 `webroot/index.html` 夜景弹层与 `test/webui-polish-check.py`；不升版、不打包、不提交、不发布。后端 `xcamctl webui state` 原本就默认输出 `nm=0 nr=0 ns=all`，`tune` 接受 0（`xc_patch_xml_floor` 对 0 是 no-op），未改后端。
+- **改动**：`#nt-m` `min 1→0`、`value 2→0`，`#nt-y` `value 3→0`；两条 `.step-track` 初值去掉 `lit`/`current`（全灭），`#nt-y` 轨道 `<i>` 6→5（`paintNightSteps` 按 `i<v` 逐格点亮，值 5 时 6 格版第 6 格永远不亮）；文案改「0 = 不改（保持厂商原值）；1 ~ 4 帧…」「…；1 ~ 5 级…」，降噪左标 `1 · 保留细节`，`#nt-note` 补「0 表示不改」，`#nightSummary` 初值 `多帧 0 帧 · 降噪 0 · 全部`；JS 兜底（`paintNightSteps` / `syncNightMeta` / `render` / 步进 / apply）的 2/3 全改 0，apply 的 `m` 下限 1→0，`parseInt(state.nm, 10) || 2` 改 `nightDisplayValue($("nt-m"), 0)`（`state.nm=0` 不能被 `|| 2` 吃掉）。备份 `tmp/index.before-night-defaults.html`；补丁 `tmp/patch-night-defaults.py`；`webroot/index.html` 348811 字符、CRLF 3441。
+- **验收**：`webui-polish-check.py` **69 项全过**（原 59 + 夜景 10 条：默认 0/0、轨道全灭、多帧 4 格/降噪 5 格、+ 从 0→1 只亮第 1 格、− 从 1→0 全灭、降噪 5 级 5 格全亮 current=4、改回 0 恢复、0/0 发 `tune 0 0 all` 且成功 toast）；旧回归 progress 67 / action 22 / switch 30 / donate 25 全过。备份 `tmp/webui-polish-check.before-night-defaults.py`；补丁 `tmp/patch-night-test.py`。
+- **预览**：`tmp/night-shots.mjs` → `project-docs/shots/webui-night-defaults/01-night-default.png` ~ `04-night-max-top.png`（780×1688@2x，390×844，docs shots 目录，mock 桥）+ `preview-panel.png`（904×1150，2 联：默认 0/0 全灭、拉满 4/5 全亮）。几何：默认 scrollTop 0 时 nt-m 294–338、nt-y 447–491、作用范围 644–694、按钮 727–775、备注 785–858；滚到底 45 后备注 740–813 完整；DOM 记录默认 `nt-m pips=4 lit=0 current=0`、`nt-y pips=5 lit=0 current=0`，拉满 `4/4/1` 与 `5/5/1`。`vision_describe` 本机仍不可用，tesseract 只用于确认小字文案（大号 0 被误读为 9，数值以 input.value 与 DOM 为准）。
 
 ## [1.8.9] - 2026-12-24（已发布）
 
@@ -16,7 +67,9 @@
 - **GitHub Release**：`https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.9`，名称「相机不摆烂 v1.8.9」，`isDraft=false`、`isPrerelease=false`，`releases/latest` 返回 `v1.8.9`。附件 `xcam_no_slack-v1.8.9.zip` 状态 `uploaded`、1290056 B、digest `sha256:650c38361faab035910d9f494e10e8abf70a7999a80d6047bd4e24c8a5c10cf1`。经本机代理 `http://127.0.0.1:7897`（`curl --http1.1`）从 Release 重新下载到 `tmp/release-verify-v189/asset/`，尺寸与 SHA256 与本地及桌面副本一致。Release 正文与 `changelogs/v1.8.9.md` 归一化行尾与尾空白后同文。
 - **更新链路实测**：经代理抓取远端 raw，`update.json`、`changelogs/v1.8.9.md`、`changelog.md` 三者 SHA256 均与本地逐字节相同（见上）；`check-update-json.ps1` 24 项通过。
 - **交付与边界**：桌面新增 `xcam_no_slack-v1.8.9.zip` 与 `release-notes-v1.8.9.md`。主机模拟通过不等于真机：无 adb 设备，重启持久化与水印可见结果、`ENABLE_LEICA_THEME` 实际出水印仍挂起；只声明开关写入的是徕卡主题环境属性。
-- **发布后补丁（update.json 类型）**：用户反馈 APatch 已检测到 v1.8.9、KernelSU 挂同一代理仍未显示。核对 KernelSU v3.3.2 源码：`ModuleRepositoryImpl.checkUpdate()` 用 `updateJson.optInt("versionCode", 0)`（Android org.json 对字符串可转数字），请求超时 5 秒，失败结果 60 秒内复用（`UPDATE_RETRY_INTERVAL_MILLIS = 60_000L`），`module_check_update` 偏好控制是否检查；registry 对不在索引且 zipUrl 在 github.com 的模块返回 `Legacy` 不拦。为规范兼容，把 `update.json` 的 `versionCode` 从字符串改为数字 `11809`，`tools/release.ps1` 写 `[int]$VersionCode`，`test/check-update-json.ps1` 新增「versionCode 是 JSON 数字」断言（字符串负例 FAIL、数字正例 25 项通过）。只改 master 的 update.json 与工具/门禁，不动 tag、Release 附件与已发 zip。
+- **发布后补丁（update.json 类型）**：用户反馈 APatch 已检测到 v1.8.9、KernelSU 挂同一代理仍未显示。核对 KernelSU v3.3.2 源码：`ModuleRepositoryImpl.checkUpdate()` 用 `updateJson.optInt("versionCode", 0)`（Android org.json 对字符串可转数字），请求超时 5 秒，失败结果 60 秒内复用（`UPDATE_RETRY_INTERVAL_MILLIS = 60_000L`），`module_check_update` 偏好控制是否检查；registry 对不在索引且 zipUrl 在 github.com 的模块返回 `Legacy` 不拦。为规范兼容，把 `update.json` 的 `versionCode` 从字符串改为数字 `11809`，`tools/release.ps1` 写 `[int]$VersionCode`，`test/check-update-json.ps1` 新增「versionCode 是 JSON 数字」断言（字符串负例 FAIL、数字正例 25 项通过）。只改 master 的 update.json 与工具/门禁，不动 tag、Release 附件与已发 zip。溯源：v1.8.0–v1.8.2 的 update.json versionCode 是 JSON 数字（11800/11801/11802），v1.8.3（commit 2030cf9）手工写成字符串 `"11803"` 并沿用至 v1.8.9；但 AOSP `org.json.JSON.toInteger` 对 String 走 `Double.parseDouble`，官方 KSU v1.0.0 / v2.1.2 / v3.3.2 都用 `optInt`，字符串在官方 KSU 上不致命，根因未定论；v3.3.2 新增 `readJson(timeoutMillis = 5_000)` 整次调用 5 秒超时（v2.1.2 及以前无显式超时，OkHttp 默认 10 秒），失败静默且 60 秒退避，是「以前好好的」最可能的变化点；`updateHttpClient` 未设 NO_PROXY，走默认 ProxySelector。用户侧待确认：KSU 版本号、已装模块版本、`module_check_update` 开关、下拉强制刷新。
+- **发布后修复（WebUI 任务计时回归，工作区未发版）**：用户发两张截图（「正在生成… 已用 0s」「正在应用风险等级: file… 已用 0s」）说「很多场景这个秒数都不会动，修复他」。根因：v1.8.9 提交 `c6c2466` 在影廊视觉返工时把 v1.8.6 的 CSS 字轮时钟（`.task-clock` 四位滚轮 + `syncTaskClock`）删掉，换回 `setInterval(renderTasks, 1000)` 每秒改 `.task-num` 文本；APatch 同步 `exec` 占住 WebView 主线程时 interval 不触发，所有走 `taskStart` 的场景（生成/诊断/启用/保存/应用风险等级）都停在 0s。已恢复 v1.8.6 实现：`.task-clock/.task-wheel/.task-wheel-track/.task-glyph/@keyframes task-roll`（仅 transform，合成器推进）、`TASK_WHEELS`（10000s/1000s/100s/10s 四轮，各 0–9 十格）、`taskClockHtml()`、`syncTaskClock()` 用 `getAnimations()[0].currentTime = ms` 校准；`.task-time` 改 sr-only 无障碍文本仍由 JS 心跳更新；两处 `prefers-reduced-motion` 块加回字轮例外。`test/webui-progress-check.py` 增两条断言（四位字轮各 10 数字 + `animationName=task-roll`；个位字轮相位 ≥2000ms），67 项通过；webui-action 22、webui-switch 30、webui-donate 25、full-audit 0 问题。改动只在工作区，未提交未发版。
+- **v1.8.10 本地构建（修复计时，未发布）**：用户回「秒数依旧不会动」——手机装的是 v1.8.9 旧包（上一轮只有工作区源码，未打包）。已升版本 `module.prop` v1.8.10 / 11810，`update.json` 同步（数字 11810，zipUrl/changelog 指 v1.8.10），新建 `changelogs/v1.8.10.md`、`changelog.md` 顶部加 `[1.8.10] - 2026-12-25`、README 版本头、桌面 `release-notes-v1.8.10.md`。`build.ps1` 退出 0：35 道门全部通过，总耗时 609.0 秒；`verify-zip` 134 通过 / 0 失败。产物 `dist/xcam_no_slack-v1.8.10.zip` **1290699 B**，SHA256 `91bfb4ca6c9301515e610f61b2ff66547135ce3d32f9bb6ae4318ac883c17af9`，桌面新增 `xcam_no_slack-v1.8.10.zip`（同尺寸）。未 commit、未 push、未 tag、未建 Release；等用户真机确认秒数会动再正式发。
 ## [1.8.8] - 2026-12-24（已发布）
 
 ### 正式发布：v1.8.8

@@ -203,6 +203,12 @@ $gates += NewGate '子命令冒烟' $gateBash @("$R/test/test-subcommands.sh") '
 #     断言写错比没断言更糟：它天天报假失败，真问题就被淹了。
 $gates += NewGate '逻辑自检' $gateBash @("$R/test/run-tests.sh") '配置解析、XML补丁、继承、SoC映射表的纯逻辑回归' $true $false
 
+# 20.5 应用结果与诊断详情门
+#     旧引擎把同值重写、门控跳过和缺键混成「生效」；status 只有冲突数量，无法定位。
+#     这道门锁住六类真实计数、继承/增强档落盘、status/diag 的候选对象与原因展示。
+$gates += NewGate '应用结果' $gateBash @("$R/test/test-apply-truth.sh") '应用结果虚报改值、增强档无记录或冲突只剩一个数量' $true $false
+$gates += NewGate '预检明细' $gateBash @("$R/test/test-plan-detail.sh") '只读预检偷偷写入、与实际应用漂移，或逐条明细/脱敏导出不可信' $true $false
+
 # 21 机型显示门
 #     真机上 ro.product.model 是 22041216C、M098FE 这种内部编号，用户认不出。
 #     该显示 ro.product.marketname，这个坑修过不止一次：xcamctl status 修好了，
@@ -231,6 +237,9 @@ $gates += NewGate '增强档状态' $gateBash @("$R/test/test-enhancement-state.
 $gates += NewGate '属性持久化' $gateBash @("$R/test/test-property-lifecycle.sh", $R) '关开关或回滚后旧选择仍留在配置里，重启复活' $true $false
 # 27. 捐赠入口不能丢原图、写错文案或把焦点困死在弹层；无头 Edge 实际加载正式页面脚本并模拟执行桥。
 $gates += NewGate 'WebUI捐赠' $pyExe @("$Root\test\webui-donate-check.py") '捐赠弹层原图顺序、主题适配、焦点锁或关闭返还回归' $false $true
+# 27.1 打磨四件套：操作记录、开关搜索、诊断摘要复制、检查更新。无头 Edge 加载正式页面，mock 桥必须在页面初始化发 state 前装好。
+$gates += NewGate 'WebUI打磨' $pyExe @("$Root\test\webui-polish-check.py") '操作记录/开关搜索/诊断摘要复制/检查更新回归' $false $true
+$gates += NewGate 'WebUI预检明细' $pyExe @("$Root\test\webui-plan-detail-check.py") '档位预检卡与最近应用卡片/导出状态回归' $false $true
 
 # 28. 离线采集分析器：日志方言、动态 HAL、时间证据配对与两套真机回归。
 #     只测能跑不测数字，会把旧报告里按开始时刻硬编码的 0,5 错配再放回来。
@@ -294,6 +303,7 @@ $checkPaths = @{
 	'通用性一致性' = "$Root\test\test-generic-coverage.sh"
 	'新增功能'  = "$Root\test\test-new-features.sh"
 	'逻辑自检'  = "$Root\test\run-tests.sh"
+	'应用结果'  = "$Root\test\test-apply-truth.sh"
 	'输出正确性' = "$Root\test\output-correctness.sh"
 	'sensor手工表' = "$Root\test\test-sensor-manual.sh"
 	'子命令冒烟' = "$Root\test\test-subcommands.sh"
@@ -304,6 +314,7 @@ $checkPaths = @{
 	'增强档状态' = "$Root\test\test-enhancement-state.sh"
 	'属性持久化' = "$Root\test\test-property-lifecycle.sh"
 	'WebUI捐赠' = "$Root\test\webui-donate-check.py"
+	'WebUI打磨' = "$Root\test\webui-polish-check.py"
 	'采集分析' = "$Root\test\test_capture_analyzer.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"

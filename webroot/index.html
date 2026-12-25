@@ -423,6 +423,12 @@ html[data-sheet="1"] #app,html[data-sheet="1"] #tabbar{pointer-events:none}
 .steps .step-copy b{display:block;font-size:13.5px;font-weight:650;line-height:1.45;margin-bottom:2px}
 .steps .step-copy span{display:block;font-size:12px;line-height:1.66;color:var(--sub)}
 .help-note{margin-top:11px !important;padding:11px 13px;border-radius:16px;background:var(--surface-2);font-size:11.5px;line-height:1.65}
+.help-tips{margin-top:11px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card);font-size:11.5px;line-height:1.65;color:var(--sub)}
+.help-tips b{display:block;color:var(--fg);font-size:11.5px;font-weight:650;margin-bottom:3px}
+.help-tips ul{margin:0;padding-left:17px}
+.help-tips li{margin:0 0 3px}
+.help-tips li:last-child{margin-bottom:0}
+.help-tips strong{color:var(--fg);font-weight:620}
 
 /* LUT sheet */
 .lut-visual{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;padding:15px;margin-bottom:9px;border-radius:24px;background:#0c1421;color:#f4f8ff;border:1px solid rgba(255,255,255,.09);box-shadow:0 12px 28px rgba(8,18,36,.2)}
@@ -488,8 +494,12 @@ html[data-tabbar="docked"] .tabbar button[aria-selected="true"]{color:var(--acce
 #tasks[hidden]{display:none}
 .task-pill{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;padding:10px 16px;border-radius:999px;background:rgba(24,27,34,.94);color:#fff;font-size:12.5px;line-height:1.35;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .task-pill .task-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.task-pill .task-time{font-variant-numeric:tabular-nums;opacity:.75;white-space:nowrap}
-.task-pill .task-num{display:inline-block;min-width:1ch;text-align:center;font-variant-numeric:tabular-nums}
+.task-clock{display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:-.12em;white-space:nowrap}
+.task-wheel{display:inline-block;width:.62em;height:1em;overflow:hidden;text-align:center;vertical-align:top}
+.task-wheel-track{display:block;width:100%;will-change:transform;animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite}
+.task-glyph{display:block;width:100%;height:1em;line-height:1em}
+@keyframes task-roll{from{transform:translateY(0)}to{transform:translateY(-10em)}}
+.task-time{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .task-pill .spinner{flex:none;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .8s linear infinite}
 body.loading{opacity:1}
 html[data-busy="1"] .tabbar{cursor:progress}
@@ -565,8 +575,110 @@ html[data-compact="on"] .sheet-card{padding:13px;border-radius:21px}
 html[data-compact="on"] .sheet-head{padding-bottom:10px}
 html[data-compact="on"] .sheet-title{font-size:21px}
 
+/* 夜景：当前 XML 只读值与本次调校值 */
+.nt-live-card{padding:15px 16px}
+.nt-live-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.nt-live-title{min-width:0}
+.nt-live-title strong{display:block;font-size:14px;line-height:1.4;font-weight:710;color:var(--fg)}
+.nt-live-title small{display:block;margin-top:1px;font-size:10.5px;line-height:1.45;color:var(--sub)}
+.nt-live-refresh{flex:none;min-height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--accent-ink);font:inherit;font-size:11.5px;font-weight:620;line-height:1.3;cursor:pointer}
+.nt-live-refresh:active{transform:scale(.97)}
+.nt-live-body{min-width:0}
+.nt-live-scope{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:9px;font-size:11px;line-height:1.45;color:var(--sub)}
+.nt-live-scope b{display:inline-flex;align-items:center;min-height:24px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent-ink);font-weight:620;overflow-wrap:anywhere}
+.nt-live-scope span{overflow-wrap:anywhere}
+.nt-live-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nt-live-metric{min-width:0;padding:10px 12px;border-radius:16px;background:var(--surface-2);border:1px solid var(--line)}
+.nt-live-metric small{display:block;font-size:11px;line-height:1.4;color:var(--sub);overflow-wrap:anywhere}
+.nt-live-metric code{display:block;margin-top:1px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.4;color:var(--sub);overflow-wrap:anywhere}
+.nt-live-metric strong{display:block;margin:3px 0 1px;font-size:21px;line-height:1.22;font-weight:730;letter-spacing:-.02em;color:var(--fg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.nt-live-metric em{display:block;font-style:normal;font-size:10.5px;line-height:1.45;color:var(--sub)}
+.nt-live-metric[data-empty="1"] strong{color:var(--sub)}
+.nt-live-foot{margin:9px 2px 0;font-size:10.5px;line-height:1.58;color:var(--sub);overflow-wrap:anywhere}
+.nt-live-state{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:15px;background:var(--surface-2);font-size:11.5px;line-height:1.6;color:var(--sub);overflow-wrap:anywhere}
+.nt-live-state.error{color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface-2))}
+.nt-live-state strong{flex:none;font-weight:650}
+.nt-live-state span{min-width:0}
+.nt-skel{flex:none;display:inline-block;width:14px;height:14px;margin-top:2px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 18%,var(--line));border-top-color:var(--accent);animation:ntspin .85s linear infinite;box-sizing:border-box}
+@keyframes ntspin{to{transform:rotate(360deg)}}
+.nt-tune-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:0 0 11px;margin:0 0 2px;border-bottom:1px solid var(--line)}
+.nt-tune-head strong{font-size:14.5px;font-weight:710;line-height:1.4;color:var(--fg)}
+.nt-tune-head small{font-size:10.5px;line-height:1.5;color:var(--sub)}
+@media (max-width:340px){.nt-live-metrics{grid-template-columns:minmax(0,1fr)}}
+
+/* 切档差异预览 */
+.profile-preview-sheet{min-width:0}
+.pv-hero{padding:15px 16px;border-radius:24px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
+.pv-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.pv-node{min-width:0;display:flex;flex-direction:column;gap:2px}
+.pv-node.target{text-align:right;align-items:flex-end}
+.pv-node small{font-size:10.5px;line-height:1.4;color:var(--sub)}
+.pv-node strong{max-width:100%;font-size:17px;line-height:1.3;font-weight:730;letter-spacing:-.02em;color:var(--fg);overflow-wrap:anywhere}
+.pv-node.target strong{color:var(--accent-ink)}
+.pv-arrow{font-size:16px;line-height:1;color:var(--sub);font-weight:600}
+.pv-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pv-badge{display:inline-flex;align-items:center;min-height:25px;padding:2px 9px;border-radius:999px;font-size:10.5px;line-height:1.35;font-weight:620;max-width:100%;overflow-wrap:anywhere;background:var(--surface-2);color:var(--sub);border:1px solid var(--line)}
+.pv-badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,transparent);border-color:color-mix(in srgb,var(--ok) 20%,var(--line))}
+.pv-badge.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent);border-color:color-mix(in srgb,var(--warn) 22%,var(--line))}
+.pv-badge.danger{color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,transparent);border-color:color-mix(in srgb,var(--danger) 22%,var(--line))}
+.pv-actions{display:flex;gap:8px;margin:11px 0 0}
+.pv-actions .btn{flex:1 1 0;width:auto;min-width:0;margin-top:0;min-height:46px;padding:11px 12px;font-size:13.5px}
+.pv-body{display:flex;flex-direction:column;gap:9px;margin-top:11px;min-width:0}
+.pv-signal{display:flex;align-items:flex-start;gap:10px;padding:12px 13px;border-radius:19px;background:var(--card);border:1px solid var(--line);min-width:0}
+.pv-signal-ico{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:11px;background:color-mix(in srgb,var(--ok) 11%,transparent);color:var(--ok);font-size:14px;font-weight:750;line-height:1}
+.pv-signal.warn .pv-signal-ico{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
+.pv-signal.danger .pv-signal-ico{background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--danger)}
+.pv-signal-copy{min-width:0;flex:1}
+.pv-signal-copy strong{display:block;font-size:13px;line-height:1.45;font-weight:680;color:var(--fg);overflow-wrap:anywhere}
+.pv-signal-copy p{margin:3px 0 0;font-size:11.5px;line-height:1.62;color:var(--sub);overflow-wrap:anywhere}
+.pv-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pv-count{min-width:0;padding:11px 10px;border-radius:18px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:1px}
+.pv-count span{font-size:10.5px;line-height:1.4;color:var(--sub);font-weight:600}
+.pv-count strong{font-size:23px;line-height:1.2;font-weight:740;letter-spacing:-.02em;color:var(--fg);font-variant-numeric:tabular-nums}
+.pv-count em{font-style:normal;font-size:9.5px;line-height:1.45;color:var(--sub);overflow-wrap:anywhere}
+.pv-count.add strong{color:var(--ok)}
+.pv-count.change strong{color:var(--accent-ink)}
+.pv-count.remove strong{color:var(--warn)}
+.pv-meta{margin:0 2px;font-size:11px;line-height:1.6;color:var(--sub);overflow-wrap:anywhere}
+.pv-hints{display:flex;flex-direction:column;gap:6px}
+.pv-hint{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:16px;background:color-mix(in srgb,var(--warn) 7%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 16%,var(--line));font-size:11.5px;line-height:1.62;color:var(--fg);overflow-wrap:anywhere}
+.pv-hint b{flex:none;color:var(--warn);font-weight:680}
+.pv-hint.calm{background:var(--surface-2);border-color:var(--line);color:var(--sub)}
+.pv-hint.calm b{color:var(--sub)}
+.pv-detail{min-width:0;padding:13px 13px 6px;border-radius:22px;background:var(--card);border:1px solid var(--line)}
+.pv-detail-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
+.pv-detail-head strong{font-size:13px;line-height:1.45;font-weight:680;color:var(--fg)}
+.pv-detail-head small{flex:none;font-size:10px;line-height:1.4;color:var(--sub)}
+.pv-list{list-style:none;margin:0;padding:0}
+.pv-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:9px 0;border-top:1px solid var(--line);min-width:0}
+.pv-row:first-child{border-top:0}
+.pv-op{flex:none;display:inline-flex;align-items:center;min-height:22px;padding:1px 7px;border-radius:8px;font-size:10px;line-height:1.35;font-weight:650}
+.pv-op.add{color:var(--ok);background:color-mix(in srgb,var(--ok) 11%,transparent)}
+.pv-op.change{color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.pv-op.remove{color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,transparent)}
+.pv-kind{flex:none;font-size:10px;line-height:1.4;color:var(--sub);padding:1px 5px;border-radius:6px;background:var(--surface-2)}
+.pv-label{flex:1 1 160px;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;color:var(--fg);overflow-wrap:anywhere;word-break:break-word}
+.pv-plan-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0 8px}
+.pv-plan-counts .pv-count{padding:9px 8px;border-radius:15px}
+.pv-plan-counts .pv-count strong{font-size:20px}
+.pv-plan-note{margin:7px 2px 0;font-size:10.5px;line-height:1.55;color:var(--sub);overflow-wrap:anywhere}
+.pv-plan-err{margin:0 0 7px;padding:9px 10px;border-radius:14px;background:var(--surface-2);font-size:11px;line-height:1.55;color:var(--sub)}
+@media (max-width:340px){.pv-plan-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pv-empty{padding:11px 2px 7px;font-size:11.5px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+.pv-more{padding:7px 2px;border-top:1px solid var(--line);font-size:11px;line-height:1.6;color:var(--sub);overflow-wrap:anywhere}
+.pv-notes{padding:12px 13px;border-radius:19px;background:var(--surface-2);border:1px solid var(--line);font-size:11px;line-height:1.66;color:var(--sub);overflow-wrap:anywhere}
+.pv-notes p{margin:0}
+.pv-notes p + p{margin-top:6px}
+.pv-notes code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 4px;overflow-wrap:anywhere}
+.pv-error,.pv-loading{padding:13px 14px;border-radius:19px;background:var(--surface-2);border:1px solid var(--line);font-size:11.5px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+.pv-error strong{display:block;margin-bottom:3px;font-size:13px;font-weight:680;color:var(--warn)}
+.pv-error p{margin:6px 0 0;color:var(--sub)}
+.pv-loading{display:flex;align-items:flex-start;gap:8px}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* 计时数字是状态信息，不是装饰动效：减弱动效时仍按秒走字。 */
+  .task-clock .task-wheel-track{animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite!important}
 }
 
 </style>
@@ -909,7 +1021,54 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* 计时数字是状态信息，不是装饰动效：减弱动效时仍按秒走字。 */
+  .task-clock .task-wheel-track{animation:task-roll var(--task-dur,10s) steps(10,end) 0s infinite!important}
 }
+
+/* ---- WebUI 打磨四件套：操作记录 / 开关搜索 / 诊断摘要复制 / 检查更新 ---- */
+.hist-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hist-head h2{margin:0}
+.hist-head{flex-wrap:wrap;gap:6px 10px}
+.hist-actions{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
+.hist-clear{flex:none;padding:5px 11px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;color:var(--sub);font:inherit;font-size:11px;line-height:1.4;cursor:pointer}
+.hist-clear:active{background:var(--press)}
+.hist-clear:disabled{opacity:.42;cursor:default}
+.hist-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.5}
+.hist-row:first-child{border-top:0}
+.hist-badge{flex:none;margin-top:1px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.02em;white-space:nowrap}
+.hist-badge.ok{color:var(--ok,#2e9e6a);background:color-mix(in srgb,var(--ok,#2e9e6a) 14%,transparent)}
+.hist-badge.err{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
+.hist-main{flex:1;min-width:0;overflow-wrap:anywhere}
+.hist-main strong{display:block;font-weight:640;color:var(--fg)}
+.hist-main em{display:block;font-style:normal;color:var(--sub);font-size:11px}
+.hist-meta{flex:none;color:var(--sub);font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hist-empty{font-size:12px;color:var(--sub);line-height:1.6;padding:4px 0 2px}
+.hist-all-card{padding-top:5px;padding-bottom:5px}
+.sw-search{position:relative;display:flex;align-items:center;margin:10px 0 0}
+.sw-search input{width:100%;min-width:0;height:40px;padding:0 36px 0 13px;border-radius:14px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);font:inherit;font-size:13px;outline:none;-webkit-appearance:none;appearance:none}
+.sw-search input::-webkit-search-cancel-button,.sw-search input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.sw-search input::placeholder{color:var(--sub)}
+.sw-search input:focus{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.sw-search .sw-clear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--sub);font-size:16px;line-height:1;cursor:pointer;display:none}
+.sw-search .sw-clear.on{display:block}
+.sw-count{font-size:11px;color:var(--sub);margin-top:6px}
+.sw-count:empty{display:none}
+.sw-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+.sw-tools .sw-count{margin-top:0}
+.sw-only{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 11px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;color:var(--sub);font:inherit;font-size:11px;line-height:1.4;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.sw-only::before{content:"";display:block;width:7px;height:7px;border-radius:50%;background:var(--line-strong);transition:background .18s}
+.sw-only:active{background:var(--press)}
+.sw-only[aria-pressed="true"]{color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 42%,var(--line-strong));background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.sw-only[aria-pressed="true"]::before{background:var(--accent)}
+.sw-empty{font-size:12px;color:var(--sub);padding:10px 2px 2px}
+.upd-row{margin-top:12px}
+.upd-row .btn{margin-top:0}
+.upd-log{margin-top:8px;padding:11px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);font-size:11.5px;line-height:1.68;color:var(--fg);overflow-wrap:anywhere}
+.upd-log[hidden]{display:none}
+.upd-log-title{font-size:10.5px;font-weight:650;letter-spacing:.02em;color:var(--sub);margin-bottom:3px}
+.upd-log-body{white-space:pre-line}
+#updnote{margin-top:8px}
+#diagcopy{margin-top:8px}
 </style>
 </head>
 <body>
@@ -1031,6 +1190,13 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
         <span class="entry-chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
       </button>
     </div>
+
+    <!-- 最近操作：只读本机 localStorage，不参与运行状态 -->
+    <div class="card hist-card" id="histcard" aria-label="最近操作">
+      <div class="hist-head"><h2>最近操作</h2><div class="hist-actions"><button class="hist-clear" id="open-history" type="button" aria-haspopup="dialog" aria-controls="sheetLayer" aria-expanded="false">查看全部</button><button class="hist-clear" id="hist-export" type="button" aria-label="导出全部记录为纯文本" title="导出全部记录为纯文本（复制到剪贴板）">导出</button><button class="hist-clear" id="hist-clear" type="button">清空</button></div></div>
+      <div id="histlist"></div>
+      <div class="note" id="hist-more"></div>
+    </div>
   </section>
 
   <!-- 配置 -->
@@ -1047,14 +1213,20 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     <div class="card menu-card" aria-label="夜景调校">
       <button class="entry" type="button" id="open-night" aria-haspopup="dialog" aria-controls="sheetLayer" aria-expanded="false">
         <span class="entry-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6 7.8 7.8 0 1 0 19.4 14.2z"/><path d="M15.5 4.2l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/></svg></span>
-        <span class="entry-copy"><strong>夜景多帧 / 降噪</strong><em id="nightSummary">多帧 — 帧 · 降噪 — · 全部</em></span>
+        <span class="entry-copy"><strong>夜景多帧 / 降噪</strong><em id="nightSummary">多帧 0 帧 · 降噪 0 · 全部</em></span>
         <span class="entry-chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
       </button>
     </div>
 
     <div class="card switch-card">
       <h2>选项开关</h2>
+      <div class="sw-search">
+        <input type="search" id="sw-search" placeholder="搜索开关：名称、键名或生效时机" aria-label="搜索开关" autocomplete="off" spellcheck="false">
+        <button type="button" class="sw-clear" id="sw-clear" aria-label="清空搜索">×</button>
+      </div>
+      <div class="sw-tools"><div class="sw-count" id="sw-count" role="status"></div><button type="button" class="sw-only" id="sw-only" aria-pressed="false">只看已开</button></div>
       <div id="switches"></div>
+      <div class="sw-empty" id="sw-empty" hidden>没有匹配的开关。换个关键词，或清空搜索显示全部。</div>
       <div class="note">每项右边标着什么时候生效；改完会自动重新应用一次。</div>
     </div>
   </section>
@@ -1087,6 +1259,9 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       <h2>关于</h2>
       <div id="aboutkv"></div>
       <div class="note">相机不摆烂 —— 相机参数调节模块。</div>
+      <div class="upd-row"><button class="btn" id="updcheck" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5v5h-5"/></svg>检查更新</button></div>
+      <div class="status-note" id="updnote" role="status">点一下检查 GitHub 上的最新版本。</div>
+      <div class="upd-log" id="updlog" role="region" aria-label="更新日志摘要" hidden></div>
       <button class="entry about-community-entry" type="button" id="open-about" aria-haspopup="dialog" aria-controls="sheetLayer" aria-expanded="false">
         <span class="entry-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/></svg></span>
         <span class="entry-copy"><strong>关于本模块与社区</strong><em>查看 GitHub 源码 · 加入 QQ 群聊</em></span>
@@ -1633,38 +1808,56 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
         <section class="sheet-card">
           <h3>档位</h3>
           <div class="chips" id="chips"></div>
-          <div class="note">点一个档位就切过去并立即应用。带「需 file」「需 lib」的档位要先把风险等级提上去。</div>
+          <div class="note">点一个档位先打开差异预览，确认后才会切换并应用。带「需 file」「需 lib」的档位要先把风险等级提上去；切档不会自动提权。</div>
         </section>
       </div>
 
+      <div class="sheet-view profile-preview-sheet" data-sheet-view="profilepreview" role="region" aria-label="档位切换预览" hidden>
+        <div class="pv-hero" id="pvHero"></div>
+        <div class="pv-actions">
+          <button class="btn" id="pvCancel" type="button">取消</button>
+          <button class="btn primary" id="pvConfirm" type="button" disabled>确认切换</button>
+        </div>
+        <div class="pv-body" id="pvBody"></div>
+      </div>
+
       <div class="sheet-view" data-sheet-view="night" role="region" aria-label="夜景多帧与降噪" hidden>
-        <div class="night-lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6 7.8 7.8 0 1 0 19.4 14.2z"/></svg><p>调整厂商 morpho 低光配置的帧数与亮降噪。改动前会备份，要求 RISK_LEVEL ≥ file。</p></div>
+        <section class="sheet-card nt-live-card" aria-label="当前 XML 值">
+          <div class="nt-live-top">
+            <div class="nt-live-title"><strong>当前 XML 值</strong><small>本机实际配置 · 只读</small></div>
+            <button class="nt-live-refresh" id="nt-live-refresh" type="button">刷新</button>
+          </div>
+          <div id="nt-live" class="nt-live-body" aria-live="polite" aria-busy="false"><div class="nt-live-state"><span>打开后读取本机当前值。</span></div></div>
+          <p class="nt-live-foot">取自本机 morpho 低光 XML，随「作用范围」切换；只用于查看，不会写回下方输入框。</p>
+        </section>
+        <div class="night-lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6 7.8 7.8 0 1 0 19.4 14.2z"/></svg><p>上方是当前 XML 的实际值（只读）；下方是本次调校值——只抬高不降低，0 表示不改、不恢复厂商原值。改动前会备份，要求 RISK_LEVEL ≥ file。</p></div>
         <section class="sheet-card">
+          <div class="nt-tune-head"><strong>本次调校值</strong><small>只抬不降 · 0 = 不改，不是当前值</small></div>
           <div class="stepper-field">
             <div class="stepper-top">
               <div class="stepper-copy"><strong>多帧帧数</strong><em>mergenumber</em></div>
               <div class="stepper" role="group" aria-label="多帧帧数">
                 <button class="step-btn" type="button" data-step="nt-m" data-dir="-1" aria-label="减少多帧帧数">−</button>
-                <input class="num" id="nt-m" type="number" min="1" max="4" step="1" inputmode="numeric" value="2" aria-label="多帧帧数">
+                <input class="num" id="nt-m" type="number" min="0" max="4" step="1" inputmode="numeric" value="0" aria-label="多帧帧数">
                 <button class="step-btn" type="button" data-step="nt-m" data-dir="1" aria-label="增加多帧帧数">+</button>
               </div>
             </div>
-            <div class="step-track" aria-hidden="true"><i class="lit current"></i><i class="lit"></i><i></i><i></i></div>
+            <div class="step-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <div class="night-range" aria-hidden="true"><span>1 · 更快</span><span>4 · 更慢</span></div>
-            <p class="stepper-caption">1 ~ 4 帧，越大越慢；帧数越多，多帧合成越充分。</p>
+            <p class="stepper-caption">本次调校值：0 = 不改（不是当前 XML 值，也不恢复厂商原值）；只抬高不降低，已调高的值不会自动降回。1 ~ 4 帧，越大越慢；帧数越多，多帧合成越充分。</p>
           </div>
           <div class="stepper-field">
             <div class="stepper-top">
               <div class="stepper-copy"><strong>亮降噪强度</strong><em>y_nr_level</em></div>
               <div class="stepper" role="group" aria-label="亮降噪强度">
                 <button class="step-btn" type="button" data-step="nt-y" data-dir="-1" aria-label="降低亮降噪强度">−</button>
-                <input class="num" id="nt-y" type="number" min="0" max="5" step="1" inputmode="numeric" value="3" aria-label="亮降噪强度">
+                <input class="num" id="nt-y" type="number" min="0" max="5" step="1" inputmode="numeric" value="0" aria-label="亮降噪强度">
                 <button class="step-btn" type="button" data-step="nt-y" data-dir="1" aria-label="提高亮降噪强度">+</button>
               </div>
             </div>
-            <div class="step-track" aria-hidden="true"><i class="lit"></i><i class="lit"></i><i class="lit current"></i><i></i><i></i><i></i></div>
-            <div class="night-range" aria-hidden="true"><span>0 · 保留细节</span><span>5 · 更强降噪</span></div>
-            <p class="stepper-caption">0 ~ 5 级，越大涂抹越重；按光线和画面纹理微调。</p>
+            <div class="step-track" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="night-range" aria-hidden="true"><span>1 · 保留细节</span><span>5 · 更强降噪</span></div>
+            <p class="stepper-caption">本次调校值：0 = 不改（不是当前 XML 值，也不恢复厂商原值）；只抬高不降低，已调高的值不会自动降回。1 ~ 5 级，越大涂抹越重；按光线和画面纹理微调。</p>
           </div>
           <div class="scope-field">
             <div class="scope-title"><strong>作用范围</strong><em>哪颗摄像头</em></div>
@@ -1679,7 +1872,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           </div>
         </section>
         <button class="btn primary" id="nt-apply" type="button">应用到多帧配置</button>
-        <div class="status-note" id="nt-note">改的是厂商 morpho 低光配置里的 mergenumber / y_nr_level；要求 RISK_LEVEL ≥ file，改前会备份。</div>
+        <div class="status-note" id="nt-note">本次调校写入的是厂商 morpho 低光配置里的 mergenumber / y_nr_level：只抬高不降低，0 表示不改（不是当前值，也不恢复厂商原值）；要求 RISK_LEVEL ≥ file，改前会备份。应用成功后会重新读取上方当前 XML 值。</div>
       </div>
 
       <div class="sheet-view" data-sheet-view="appearance" role="region" aria-label="外观与布局" hidden>
@@ -1707,17 +1900,24 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       </div>
 
       <div class="sheet-view" data-sheet-view="diag" role="region" aria-label="诊断与日志" hidden>
+        <section class="sheet-card" id="arCard" aria-label="最近一次应用">
+          <h3>最近一次应用</h3>
+          <div id="arBody" class="status-note" aria-live="polite">打开后读取最近一轮应用事实。</div>
+          <button class="btn" id="arExport" type="button">导出脱敏应用报告</button>
+          <div class="status-note" id="arNote" role="status">只导出最近一轮的应用摘要与逐条结果，不含原始诊断包。</div>
+        </section>
         <div class="diag-visual">
           <span class="diag-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h4l2.2-6.2 4.4 12.4 2.1-6.2h4.3"/></svg></span>
           <div><strong>一次采集，完整归档</strong><p>把模块版本、设备与相机环境、当前状态和相关日志装进一份文本。</p></div>
         </div>
         <button class="btn primary" id="diag" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.2M7.5 10.4L12 14.9l4.5-4.5M4.5 19.5h15"/></svg>生成诊断包</button>
+        <button class="btn" id="diagcopy" type="button">复制诊断摘要</button>
         <div class="status-note" id="diagnote" role="status">诊断包会生成到 /sdcard/xcam-diag-*.txt。</div>
         <div class="diag-safety"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7 2.8v5.5c0 4.2-2.8 7.2-7 8.8-4.2-1.6-7-4.6-7-8.8V6z"/><path d="M9.2 12.1l2 2 3.6-4"/></svg><span>诊断包直接写入本机存储；生成完成后，上方会显示实际保存路径。</span></div>
       </div>
 
       <div class="sheet-view" data-sheet-view="help" role="region" aria-label="使用方法" hidden>
-        <p class="sheet-lead">从选档到回滚，四步完成。</p>
+        <p class="sheet-lead">从选档到回滚，四步完成；再用这几个顺手功能。</p>
         <div id="helppanel">
           <ol class="steps">
             <li><span class="step-no">01</span><div class="step-copy"><b>① 选档位 / 开关</b><span>到配置页点一个档位（或打开需要的增强档开关），改完自动应用；模块若处于停用状态会先自动启用，不用手动点。</span></div></li>
@@ -1725,6 +1925,15 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
             <li><span class="step-no">03</span><div class="step-copy"><b>③ 出问题再回滚</b><span>管理器左侧菜单或终端执行 xcamctl rollback 可撤销全部改动；不再使用可在管理器停用模块。</span></div></li>
             <li><span class="step-no">04</span><div class="step-copy"><b>④ 恢复出厂</b><span>卸载模块会自动还原备份，详见 README。</span></div></li>
           </ol>
+          <div class="help-tips">
+            <b>顺手功能</b>
+            <ul>
+              <li><strong>只看已开</strong>：配置页显示「已开 N / 共 M 项」，点「只看已开」只列当前启用的开关，可再叠加搜索。</li>
+              <li><strong>最近操作</strong>：首页只显示最近 8 条；「查看全部」按时间列出最多 30 条，「导出」把全部记录复制为纯文本。</li>
+              <li><strong>检查更新</strong>：设置页「关于 → 检查更新」，有新版本时直接显示更新日志摘要；读取失败不影响去 GitHub 下载。</li>
+              <li><strong>夜景多帧 / 降噪</strong>：默认 0 表示不改（保持厂商原值）；调校只抬高不降低，已调高的值不会自动降回。</li>
+            </ul>
+          </div>
           <div class="note help-note">WebUI 与管理器操作按钮读同一份 run/applied.conf，哪边改这边切回来就是最新状态。悬浮底栏默认开启，关掉就贴到底部。</div>
         </div>
       </div>
@@ -1744,6 +1953,11 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           </a>
         </div>
         <p class="note about-links-note">QQ 群聊会优先直达 QQ 加群申请；未安装 QQ 时打开官方加群页。GitHub 源码在新窗口打开。</p>
+      </div>
+
+      <div class="sheet-view" data-sheet-view="history" role="region" aria-label="全部操作记录" hidden>
+        <p class="sheet-lead">最近 30 条操作，按时间从新到旧排列。记录只保存在这台设备的浏览器里；「导出」会把全部记录复制为纯文本，可直接粘贴保存或发给别人。</p>
+        <section class="sheet-card hist-all-card"><div class="hist-all-list" id="histAllList"></div></section>
       </div>
 
     </div>
@@ -1845,8 +2059,37 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   var taskShape = "";
   var TASK_BASE_BOTTOM = 110;
   function taskSeconds(task){ return Math.max(0, Math.floor((Date.now() - task.started) / 1000)); }
-  // 耗时按秒直接显示（1s、2s、3s……），不补前导零。每一拍只改数字节点，
-  // 「已用」和 s 是静态的，同一个胶囊不重建。
+  // 四位计时数字由各数位自己的 CSS 时钟推进：个位每 1s、十位每 10s 滚一格。
+  // 固定四位宽（不足补 0），只动画 transform，主线程被同步桥占住时合成器仍继续走字。
+  var TASK_WHEELS = [
+    { dur: "10000s", glyphs: "0123456789" },
+    { dur: "1000s",  glyphs: "0123456789" },
+    { dur: "100s",   glyphs: "0123456789" },
+    { dur: "10s",    glyphs: "0123456789" }
+  ];
+  function taskClockHtml(){
+    var html = "";
+    for (var w = 0; w < TASK_WHEELS.length; w++) {
+      var glyphs = "", spec = TASK_WHEELS[w];
+      for (var g = 0; g < spec.glyphs.length; g++) {
+        glyphs += '<span class="task-glyph">' + spec.glyphs.charAt(g) + '</span>';
+      }
+      html += '<span class="task-wheel" style="--task-dur:' + spec.dur +
+        '"><span class="task-wheel-track">' + glyphs + '</span></span>';
+    }
+    return '<span class="task-clock" aria-hidden="true">' + html + '</span>';
+  }
+  function syncTaskClock(task, now){
+    if (!task || !task.el || !task.el.querySelectorAll) return;
+    var ms = Math.max(0, (now || Date.now()) - task.started);
+    var tracks = task.el.querySelectorAll(".task-wheel-track");
+    for (var i = 0; i < tracks.length; i++) {
+      try {
+        var animations = tracks[i].getAnimations ? tracks[i].getAnimations() : [];
+        if (animations.length) animations[0].currentTime = ms;
+      } catch (e) {}
+    }
+  }
   function renderTasks(){
     var box = $("tasks"), ids = Object.keys(tasks), i;
     if (!ids.length) {
@@ -1868,27 +2111,25 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
         html += '<div class="task-pill" data-task="' + esc(id) + '">' +
           '<span class="spinner" aria-hidden="true"></span>' +
           '<span class="task-label">' + esc(task.label) + '</span>' +
-          '<span class="task-time">已用 <span class="task-num">' + taskSeconds(task) + '</span>s</span></div>';
+          taskClockHtml() +
+          '<span class="task-time">已用 ' + taskSeconds(task) + 's</span></div>';
       }
       box.innerHTML = html;
       taskShape = sig;
       for (i = 0; i < ids.length; i++) {
         var nowTask = tasks[ids[i]], pill = box.children[i];
         nowTask.el = pill;
-        nowTask.num = pill.querySelector(".task-num");
-        nowTask.shown = taskSeconds(nowTask);
+        nowTask.spoken = pill.querySelector(".task-time");
       }
       void box.offsetWidth;
     }
-    // 每个心跳只更新数字节点，数字不变时不碰 DOM，不重建胶囊。
+    // 每个 JS 心跳只更新无障碍文本并校准时钟相位，不重建正在走字的数字。
     var now = Date.now();
     for (i = 0; i < ids.length; i++) {
       var liveTask = tasks[ids[i]];
       var sec = Math.max(0, Math.floor((now - liveTask.started) / 1000));
-      if (liveTask.num && sec !== liveTask.shown) {
-        liveTask.num.textContent = String(sec);
-        liveTask.shown = sec;
-      }
+      if (liveTask.spoken) liveTask.spoken.textContent = "已用 " + sec + "s";
+      syncTaskClock(liveTask, now);
     }
     box.hidden = false;
     // 同时弹出普通 toast 时把它放到所有任务胶囊上方，二者都是 pointer-events:none。
@@ -1907,6 +2148,98 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       taskTimer = null;
     }
     renderTasks();
+  }
+
+  // 最近操作记录：只写本机 localStorage（最多 30 条），无存储权限时降级为本次会话内存记录。
+  var HIST_KEY = "xcam.history", HIST_MAX = 30, HIST_SHOW = 8;
+  function histLoad(){
+    try {
+      var arr = JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
+      return Object.prototype.toString.call(arr) === "[object Array]" ? arr : [];
+    } catch (e) { return []; }
+  }
+  var opHist = histLoad();
+  function histClock(t){
+    var d = new Date(Number(t) || Date.now());
+    function p2(n){ return (n < 10 ? "0" : "") + n; }
+    return p2(d.getHours()) + ":" + p2(d.getMinutes());
+  }
+  function histDateTime(t, withSec){
+    var d = new Date(Number(t) || Date.now());
+    function p2(n){ return (n < 10 ? "0" : "") + n; }
+    var s = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+    return withSec ? (s + ":" + p2(d.getSeconds())) : s;
+  }
+  function histOneLine(v){ return String(v == null ? "" : v).replace(/[\r\n\t]+/g, " ").trim(); }
+  function histSec(h){ return Math.max(0, Math.floor(Number(h && h.sec) || 0)); }
+  function histBadge(ok){ return '<span class="hist-badge ' + (ok ? "ok" : "err") + '">' + (ok ? "成功" : "失败") + '</span>'; }
+  function histHomeRow(h){
+    h = h || {};
+    var ok = h.ok === true;
+    return '<div class="hist-row">' + histBadge(ok) +
+      '<span class="hist-main"><strong>' + esc(histOneLine(h.label) || "操作") + '</strong>' +
+      (h.msg ? '<em>' + esc(histOneLine(h.msg)) + '</em>' : "") + '</span>' +
+      '<span class="hist-meta">' + esc(histClock(h.t)) + " · " + esc(histSec(h)) + 's</span></div>';
+  }
+  function histAllRow(h){
+    h = h || {};
+    var ok = h.ok === true;
+    return '<div class="hist-row">' + histBadge(ok) +
+      '<span class="hist-main"><strong>' + esc(histOneLine(h.label) || "操作") + '</strong>' +
+      (h.msg ? '<em>' + esc(histOneLine(h.msg)) + '</em>' : "") +
+      '<em>' + esc(histDateTime(h.t, true)) + " · " + esc(histSec(h)) + 's</em></span></div>';
+  }
+  function histExportText(){
+    var lines = [
+      "相机不摆烂 · 操作记录（共 " + opHist.length + " 条）",
+      "导出时间：" + histDateTime(Date.now(), true),
+      "说明：仅保存在本机浏览器，最多保留最近 " + HIST_MAX + " 条。"
+    ];
+    opHist.forEach(function(h, i){
+      h = h || {};
+      lines.push("", "[" + (i + 1) + "] " + histDateTime(h.t, true) + " · " + (h.ok === true ? "成功" : "失败") + " · " + histSec(h) + "s");
+      lines.push("操作：" + (histOneLine(h.label) || "操作"));
+      if (h.msg) lines.push("详情：" + histOneLine(h.msg));
+    });
+    return lines.join("\n");
+  }
+  function histRender(){
+    var box = $("histlist");
+    if (!box) return;
+    var allBox = $("histAllList");
+    if (!opHist.length) {
+      var empty = '<div class="hist-empty">还没有操作记录。切档、开关、调色或生成诊断包之后会记在这里。</div>';
+      box.innerHTML = empty;
+      if (allBox) allBox.innerHTML = empty;
+    } else {
+      box.innerHTML = opHist.slice(0, HIST_SHOW).map(histHomeRow).join("");
+      if (allBox) allBox.innerHTML = opHist.map(histAllRow).join("");
+    }
+    var more = $("hist-more");
+    if (more) more.textContent = opHist.length > HIST_SHOW ? ("共 " + opHist.length + " 条，显示最近 " + HIST_SHOW + " 条") : "";
+    var hasHist = opHist.length > 0;
+    ["open-history", "hist-export"].forEach(function(id){
+      var b = $(id);
+      if (b) b.disabled = !hasHist;
+    });
+  }
+  function histExport(){
+    if (!opHist.length) { toast("还没有操作记录"); return; }
+    var n = opHist.length;
+    copyText(histExportText(), function(ok){
+      if (ok) toast("已导出 " + n + " 条记录（复制为纯文本）");
+      else toast("导出失败：剪贴板不可用", "warn");
+    });
+  }
+  function histAdd(label, ok, started, msg){
+    var sec = Math.max(0, Math.floor((Date.now() - (Number(started) || Date.now())) / 1000));
+    opHist.unshift({ t: Date.now(), label: String(label || "操作"), ok: !!ok, sec: sec, msg: String(msg == null ? "" : msg).replace(/[\r\n\t]+/g, " ").slice(0, 300) });
+    if (opHist.length > HIST_MAX) opHist = opHist.slice(0, HIST_MAX);
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(opHist)); } catch (e) {}
+    histRender();
+  }
+  function histLabelOf(taskLabel, okMsg){
+    return String(taskLabel || okMsg || "操作").replace(/^正在/, "").replace(/…+$/, "");
   }
   document.addEventListener("visibilitychange", function(){
     if (!document.hidden && Object.keys(tasks).length) renderTasks();
@@ -1976,7 +2309,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       if (!inp) return;
       var tr = inp.parentNode.parentNode.parentNode.querySelector(".step-track");
       if (!tr) return;
-      var v = nightDisplayValue(inp, id === "nt-m" ? 2 : 3);
+      var v = nightDisplayValue(inp, 0);
       v = Math.max(Number(inp.min), Math.min(Number(inp.max), v));
       Array.prototype.forEach.call(tr.children, function(el, i){
         el.classList.toggle("lit", i < v);
@@ -1990,7 +2323,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     Array.prototype.forEach.call($("nt-scope").querySelectorAll("button"), function(b){
       if (b.getAttribute("aria-pressed") === "true") scope = b.getAttribute("data-scope") === "all" ? "全部" : b.getAttribute("data-scope");
     });
-    var m = nightDisplayValue($("nt-m"), 2), y = nightDisplayValue($("nt-y"), 3);
+    var m = nightDisplayValue($("nt-m"), 0), y = nightDisplayValue($("nt-y"), 0);
     if ($("nightSummary")) $("nightSummary").textContent = "多帧 " + m + " 帧 · 降噪 " + y + " · " + scope;
   }
   function nightInteger(value){
@@ -2040,6 +2373,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     $("aboutkv").innerHTML =
       kv("模块版本", state.version) + kv("当前档位", state.profile) +
       kv("风险等级", state.risk);
+    updPaintIdle();
 
     $("lastlog").textContent = state.last ? ("上次记录：" + state.last) : bridgeNote();
     $("lastlog").title = state.last || "";
@@ -2064,8 +2398,8 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     $("tileRun").textContent = onNow ? "运行中" : "已停用";
 
     if (!ntScopeDirty) {
-      if ($("nt-m") && document.activeElement !== $("nt-m")) setNightInput("nt-m", state.nm, 2);
-      if ($("nt-y") && document.activeElement !== $("nt-y")) setNightInput("nt-y", state.nr, 3);
+      if ($("nt-m") && document.activeElement !== $("nt-m")) setNightInput("nt-m", state.nm, 0);
+      if ($("nt-y") && document.activeElement !== $("nt-y")) setNightInput("nt-y", state.nr, 0);
     }
     var shownScope = ntScopeDirty ? ntScope : (state.ns || "all");
     ntScope = shownScope;
@@ -2129,6 +2463,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           else s.on = (pv === "true");
         }
         var row = document.createElement("div"); row.className = "row";
+        row.setAttribute("data-search", (s.desc || "") + " " + s.key + " " + (s.when || ""));
         var t = document.createElement("div"); t.className = "t";
         var tag = '<span class="tag ' + (s.when === "重启后生效" ? "reboot" : "now") + '">' + esc(s.when || "立即生效") + '</span>';
         t.innerHTML = '<strong>' + esc(s.desc || s.key) + '</strong><span class="switch-meta"><em>' + esc(s.key) + '</em>' + tag + '</span>';
@@ -2146,6 +2481,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       });
       group.appendChild(gl); group.appendChild(list); box.appendChild(group);
     });
+    swFilterApply();
     }
 
     // 档位：同样按签名避免重复重建
@@ -2162,7 +2498,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       if (p.risk === "lib") tag = ' <span class="tag need-lib">需 lib</span>';
       else if (p.risk === "file") tag = ' <span class="tag need-file">需 file</span>';
       el.innerHTML = "<b>" + esc(p.name) + tag + "</b><i>" + esc(p.desc) + "</i>";
-      el.onclick = function(){ pick(p.name); };
+      el.onclick = function(){ pick(p.name, el); };
       c.appendChild(el);
     });
     }
@@ -2239,14 +2575,16 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     if (state.enabled === "true") { done(true); return; }
     if (ensureWaiters) { ensureWaiters.push(done); return; }
     ensureWaiters = [done];
-    taskStart("enable", "正在启用模块", Date.now());
+    var enableStarted = Date.now();
+    taskStart("enable", "正在启用模块", enableStarted);
     function finish(out){
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
       var waiting = ensureWaiters; ensureWaiters = null;
       taskEnd("enable");
-      if (err) { toast(err.replace(/^@XERR\t/, ""), true); waiting.forEach(function(cb){ cb(false); }); return; }
+      if (err) { var emsgEn = err.replace(/^@XERR\t/, ""); toast(emsgEn, true); histAdd("启用模块", false, enableStarted, emsgEn); waiting.forEach(function(cb){ cb(false); }); return; }
       state.enabled = "true";
       toast("已自动启用模块");
+      histAdd("启用模块", true, enableStarted, "");
       waiting.forEach(function(cb){ cb(true); });
     }
     afterPaint(function(){
@@ -2256,17 +2594,18 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   }
 
   var runSeq = 0;
-  function run(args, okMsg, ms, taskLabel){
+  function run(args, okMsg, ms, taskLabel, onDone){
     var id = "action:" + (++runSeq), started = Date.now();
     busyPush();
     toast((taskLabel || okMsg) + "…");
     taskStart(id, taskLabel || okMsg, started);
     function finish(out){
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
-      if (err) toast(err.replace(/^@XERR\t/, ""), true);
-      else toast(okMsg);
+      if (err) { var emsgRun = err.replace(/^@XERR\t/, ""); toast(emsgRun, true); histAdd(histLabelOf(taskLabel, okMsg), false, started, emsgRun); }
+      else { toast(okMsg); histAdd(histLabelOf(taskLabel, okMsg), true, started, ""); }
       taskEnd(id);
       busyPop();
+      if (typeof onDone === "function") { try { onDone(!err); } catch (e) {} }
       setTimeout(function(){ quietRefresh(); }, 80);
     }
     afterPaint(function(){
@@ -2295,6 +2634,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     b._pending = !!waiting;
     b.style.opacity = waiting ? "0.55" : "";
     if (want !== null) b.setAttribute("aria-checked", want ? "true" : "false");
+    swFilterApply();
   }
   function swEndBusy(){
     busyPop();
@@ -2341,6 +2681,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     var args = key === "__reco__" ? ("recommend " + word) : ("toggle " + key + " " + word);
     callWithTimeout(args, function(out){
       swInFlight[key] = false;
+      var beganSw = swPendingAt[key] || Date.now();
       var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
       if (err) {
         if (swPending[key] === want) {
@@ -2348,6 +2689,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           var ack = swAck[key];
           swPaint(key, ack === undefined ? null : (ack === "true"), false);
           toast(err.replace(/^@XERR\t/, ""), true);
+          histAdd(swDesc[key] || key, false, beganSw, err.replace(/^@XERR\t/, ""));
           if (key === "__reco__") render();
           swEndBusy();
           return;
@@ -2364,6 +2706,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       }
       clearPendingSw(key);
       swPaint(key, want === "true", false);
+      histAdd(swDesc[key] || key, true, beganSw, want === "true" ? "已开启" : "已关闭");
       if (key === "__reco__") {
         toast(want === "true" ? "已切到本机推荐" : "已回到默认档");
       } else {
@@ -2384,8 +2727,8 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     }, 8000, true);
   }
 
-  function pick(name){
-    ensureEnabled(function(ok1){ if (!ok1) return; pickNow(name); });
+  function pick(name, trigger){
+    openProfilePreview(name, trigger);
   }
   function pickNow(name){
     state.profile = name;
@@ -2396,6 +2739,206 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     $("tileProfile").textContent = name || "—";
     run("profile " + name, "已切到 " + name, undefined, "正在切换档位：" + name);
   }
+
+  // ---- 切档前差异预览：只读估算，确认后才走原 pickNow ----
+  var pvSeq = 0, pvTarget = "", pvCanConfirm = false;
+  var PV_OP = { add: "新增", change: "变更", remove: "不再应用" };
+  var PV_KIND = { prop: "属性", file: "文件", xml: "XML", thermal: "温控", lib: "HAL 库" };
+  function pvNum(v){ var n = Number(v); return isFinite(n) && n >= 0 ? Math.floor(n) : 0; }
+  function pvErrLine(out){
+    var lines = String(out || "").split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].indexOf("@XERR") === 0) return lines[i].replace(/^@XERR\t?/, "");
+    }
+    return "";
+  }
+  function pvHeroHtml(from, target, badges){
+    return '<div class="pv-route">' +
+      '<div class="pv-node"><small>当前档位</small><strong>' + esc(from || "—") + '</strong></div>' +
+      '<span class="pv-arrow" aria-hidden="true">→</span>' +
+      '<div class="pv-node target"><small>目标档位</small><strong>' + esc(target || "—") + '</strong></div>' +
+      '</div><div class="pv-badges">' + (badges || "") + '</div>';
+  }
+  function pvSetConfirm(label, enabled){
+    var b = $("pvConfirm"); if (!b) return;
+    b.textContent = label;
+    b.disabled = !enabled;
+    pvCanConfirm = !!enabled;
+  }
+  function openProfilePreview(name, trigger){
+    if (!name) return;
+    pvTarget = name;
+    var seq = ++pvSeq;
+    openSheet("profilepreview", trigger);
+    pvRenderLoading(name);
+    callWithTimeout("profile-preview " + name, function(out){
+      if (seq !== pvSeq) return;
+      var msg = pvErrLine(out);
+      if (msg) {
+        if (msg === "timeout") msg = "预览请求超时（15 秒）";
+        pvRenderError(name, msg);
+        return;
+      }
+      var d = pvParse(out);
+      if (!d.pd_to) { pvRenderError(name, "没有收到预览结果（模块版本可能较旧）"); return; }
+      pvRenderData(name, d);
+      pvLoadPlan(name, seq);
+    }, 15000, true);
+  }
+  // 只读本机预检：独立异步请求，失败/超时只影响这张卡，绝不阻断确认。
+  var PV_PLAN_RES = { changed: "预计改值", same: "同值", blocked: "拦截", missing: "缺项", failed: "失败", pending: "待合并" };
+  var PV_PLAN_CLS = { changed: "add", same: "", blocked: "remove", missing: "remove", failed: "remove", pending: "change" };
+  function pvDec(v){
+    var s = String(v || "");
+    if (s === "unset") return "未设置";
+    if (s === "empty") return "空";
+    if (s === "unknown") return "未知";
+    return s.indexOf("v:") === 0 ? s.slice(2) : s;
+  }
+  function pvLoadPlan(name, seq){
+    if (!$("pvBody")) return;
+    var sec = document.createElement("section");
+    sec.className = "pv-detail"; sec.id = "pvPlan";
+    sec.innerHTML = '<div class="pv-detail-head"><strong>本机只读预检</strong><small>读当前值</small></div><div class="pv-plan-err">正在读取本机实际属性与文件，不会写入…</div>';
+    $("pvBody").appendChild(sec);
+    callWithTimeout("profile-plan " + name, function(out){
+      if (seq !== pvSeq || pvTarget !== name) return;
+      var host = $("pvPlan"); if (!host) return;
+      var err = pvErrLine(out);
+      if (err) { host.innerHTML = '<div class="pv-detail-head"><strong>本机只读预检</strong><small>未完成</small></div><div class="pv-plan-err">预检暂不可用（' + esc(err === "timeout" ? "请求超时" : err) + '）。不影响切换，实际结果以应用后明细为准。</div>'; return; }
+      var rows = [], total = null;
+      String(out || "").split("\n").forEach(function(line){
+        if (line.indexOf("@XKV\t") !== 0) return;
+        var p = line.split("\t");
+        if (p[1] === "plrow") rows.push({ result: p[2]||"", kind: p[3]||"", scope: p[4]||"", profile: p[5]||"", trigger: p[6]||"", target: p[7]||"", subkey: p[8]||"", want: p[9]||"", before: p[10]||"", after: p[11]||"", reason: p[12]||"" });
+        else if (p[1] === "pl_total") total = { changed: pvNum(p[2]), same: pvNum(p[3]), blocked: pvNum(p[4]), missing: pvNum(p[5]), failed: pvNum(p[6]), pending: pvNum(p[7]), rows: pvNum(p[8]), more: pvNum(p[9]) };
+      });
+      if (!total) { host.innerHTML = '<div class="pv-detail-head"><strong>本机只读预检</strong><small>未完成</small></div><div class="pv-plan-err">没有收到预检汇总（模块版本可能较旧），不影响切换。</div>'; return; }
+      var html = '<div class="pv-detail-head"><strong>本机只读预检</strong><small>预计六类 · 绝对只读</small></div><div class="pv-plan-counts">';
+      ["changed","same","blocked","missing","failed","pending"].forEach(function(k){ html += '<div class="pv-count ' + PV_PLAN_CLS[k] + '"><span>' + PV_PLAN_RES[k] + '</span><strong>' + total[k] + '</strong></div>'; });
+      html += '</div>';
+      if (rows.length) {
+        html += '<ul class="pv-list">';
+        rows.slice(0, 40).forEach(function(r){
+          var why = r.reason ? ' · ' + r.reason : '';
+          var sub = r.subkey && r.subkey !== "-" ? ' · ' + r.subkey : '';
+          html += '<li class="pv-row"><span class="pv-op ' + (PV_PLAN_CLS[r.result] || "change") + '">' + esc(PV_PLAN_RES[r.result] || r.result) + '</span><span class="pv-kind">' + esc(r.kind) + '</span><code class="pv-label">' + esc((r.profile || "") + (r.trigger && r.trigger !== "-" ? " / " + r.trigger : "") + ' · ' + (r.target || "") + sub + ' → ' + pvDec(r.want) + '（当前 ' + pvDec(r.before) + '）' + why) + '</code></li>';
+        });
+        html += '</ul>';
+      } else html += '<div class="pv-empty">没有可预演的条目。</div>';
+      if (rows.length > 40 || total.more > 0) html += '<div class="pv-more">共 ' + total.rows + ' 条预计明细，此处显示前 ' + Math.min(40, rows.length) + ' 条' + (total.more > 0 ? '，另有 ' + total.more + ' 条超过 2000 行账本上限' : '') + '。</div>';
+      html += '<p class="pv-plan-note">这是按当前开关、风险等级、继承与已启用增强档做的只读检查，覆盖目标主档及增强档；没有写入任何属性或文件。预计改值不等于成功保证——权限、只读分区、运行时异常无法预知，写失败与最终结果以实际应用为准。</p>';
+      host.innerHTML = html;
+    }, 12000, true);
+  }
+  function pvRenderLoading(name){
+    var from = state.profile || "";
+    if ($("pvHero")) $("pvHero").innerHTML = pvHeroHtml(from, name, '<span class="pv-badge">正在计算差异…</span>');
+    if ($("pvBody")) $("pvBody").innerHTML = '<div class="pv-loading"><span class="nt-skel" aria-hidden="true"></span><span>正在比对当前与目标档位的有效条目…</span></div>';
+    pvSetConfirm("正在计算…", false);
+  }
+  function pvRenderError(name, msg){
+    var from = state.profile || "";
+    var noTarget = /档位不存在|非法档位名|缺少目标档位/.test(msg);
+    if ($("pvHero")) $("pvHero").innerHTML = pvHeroHtml(from, name, '<span class="pv-badge danger">预览失败</span>');
+    if ($("pvBody")) $("pvBody").innerHTML =
+      '<div class="pv-error"><strong>预览没有完成</strong>' + esc(msg) +
+      '<p>' + (noTarget ? "目标档位不可用，不能切换；请关闭后重新选择。" : "预览失败不影响切换：确认后仍会按原有档位流程应用；是否真正写入以 apply 日志为准。") + '</p></div>' +
+      '<div class="pv-notes"><p>预览只是只读估算，不会修改任何配置。</p></div>';
+    pvSetConfirm(noTarget ? "无法切换" : "仍然切换", !noTarget);
+  }
+  function pvParse(out){
+    var d = { rows: [] };
+    String(out || "").split("\n").forEach(function(line){
+      if (line.indexOf("@XKV\t") !== 0) return;
+      var p = line.split("\t");
+      var k = p[1] || "";
+      if (k === "pdiff") {
+        d.rows.push({ op: p[2] || "", kind: p[3] || "", label: p.slice(4).join("\t") });
+      } else if (k.indexOf("pd_") === 0) {
+        d[k] = p[2] || "";
+      }
+    });
+    return d;
+  }
+  function pvRenderData(name, d){
+    var from = d.pd_from || "";
+    var target = d.pd_to || name;
+    var riskNow = d.pd_risk_now || "—";
+    var riskNeed = d.pd_risk_need || "—";
+    var riskOk = d.pd_risk_ok === "1";
+    var add = pvNum(d.pd_add), change = pvNum(d.pd_change), remove = pvNum(d.pd_remove), same = pvNum(d.pd_same);
+    var skip = pvNum(d.pd_skip), skipRisk = pvNum(d.pd_skip_risk), skipSwitch = pvNum(d.pd_skip_switch);
+    var reboot = pvNum(d.pd_reboot), rows = d.rows || [], more = pvNum(d.pd_more);
+    var sameProfile = !!(from && from === target);
+    var badges = '<span class="pv-badge ' + (riskOk ? "ok" : "warn") + '">风险 ' + esc(riskNow) + ' → 需要 ' + esc(riskNeed) + '</span>';
+    if (skip > 0) badges += '<span class="pv-badge warn">跳过 ' + skip + ' 项</span>';
+    badges += '<span class="pv-badge' + (reboot > 0 ? " warn" : "") + '">' + (reboot === 2 ? "需重启设备" : (reboot === 1 ? "需重开相机" : "无需重启")) + '</span>';
+    if ($("pvHero")) $("pvHero").innerHTML = pvHeroHtml(from, target, badges);
+
+    var signalCls = !riskOk ? "danger" : (skip > 0 ? "warn" : "ok");
+    var signalIcon = !riskOk ? "!" : (skip > 0 ? "!" : "✓");
+    var signalTitle, signalText;
+    if (!riskOk) {
+      signalTitle = "当前风险等级不足";
+      var why = "";
+      if (skipRisk > 0) why += "因风险不足跳过 " + skipRisk + " 项";
+      if (skipSwitch > 0) why += (why ? "、" : "") + "因开关关闭跳过 " + skipSwitch + " 项";
+      signalText = "当前 RISK_LEVEL=" + riskNow + "，目标档位最高要求 " + riskNeed + "。" + (why ? why + "，均不会写入。" : "本次没有被门控跳过的条目。") + "切档不会自动提高风险等级。";
+    } else if (skip > 0) {
+      signalTitle = "风险等级足够，但当前门控会跳过 " + skip + " 项";
+      signalText = "当前 RISK_LEVEL=" + riskNow + "，满足目标最低要求 " + riskNeed + "；但门控仍未全部打开（因风险跳过 " + skipRisk + " 项、因开关跳过 " + skipSwitch + " 项），被跳过的条目本次不会写入。";
+    } else {
+      signalTitle = "风险门控通过";
+      signalText = "当前 RISK_LEVEL=" + riskNow + "，满足目标最低要求 " + riskNeed + "；按当前开关与已启用的增强项，没有条目被门控跳过。";
+    }
+
+    var body = '<div class="pv-signal ' + signalCls + '"><span class="pv-signal-ico" aria-hidden="true">' + signalIcon + '</span><div class="pv-signal-copy"><strong>' + esc(signalTitle) + '</strong><p>' + esc(signalText) + '</p></div></div>';
+    body += '<div class="pv-counts">' +
+      '<div class="pv-count add"><span>新增</span><strong>' + add + '</strong><em>目标将多出</em></div>' +
+      '<div class="pv-count change"><span>变更</span><strong>' + change + '</strong><em>值会改写</em></div>' +
+      '<div class="pv-count remove"><span>不再应用</span><strong>' + remove + '</strong><em>属性 ' + pvNum(d.pd_remove_prop) + ' · 其他 ' + pvNum(d.pd_remove_file) + '</em></div>' +
+      '</div>';
+    body += '<p class="pv-meta">保持 ' + same + ' 项 · 被跳过 ' + skip + ' 项（风险不足 ' + skipRisk + ' · 开关关闭 ' + skipSwitch + '） · 共比对 ' + pvNum(d.pd_rows) + ' 条明细</p>';
+
+    var hints = "";
+    if (sameProfile) hints += '<div class="pv-hint calm"><b>同档</b><span>当前已经是「' + esc(target) + '」；确认后会按原流程重新应用一次，不会因切档自动提权或重启。</span></div>';
+    if (reboot === 2) hints += '<div class="pv-hint"><b>重启</b><span>目标包含 HAL 库（lib）的新增或变更：写入后需要重启设备才能生效。</span></div>';
+    else if (reboot === 1) hints += '<div class="pv-hint"><b>重启</b><span>本次应用涉及文件 / XML / 温控或库的停用等改动：需重开相机（或按模块提示重启）才能生效。</span></div>';
+    else hints += '<div class="pv-hint calm"><b>重启</b><span>本次将写入的条目没有重启需求；若还有历史文件改动未回退，它们不会随切档回退。</span></div>';
+    if (skip > 0) hints += '<div class="pv-hint"><b>门控</b><span>被跳过的 ' + skip + ' 项不会写入；需要对应开关 / 风险等级满足后重新应用才会生效。被跳过的 lib 若之后启用，可能还需要重启。</span></div>';
+
+    var list = "";
+    rows.forEach(function(r){
+      var op = PV_OP[r.op] || r.op || "明细";
+      var opCls = PV_OP[r.op] ? r.op : "change";
+      var kind = PV_KIND[r.kind] || r.kind || "条目";
+      list += '<li class="pv-row"><span class="pv-op ' + opCls + '">' + esc(op) + '</span><span class="pv-kind">' + esc(kind) + '</span><code class="pv-label">' + esc(r.label || "") + '</code></li>';
+    });
+    var detail = '<section class="pv-detail"><div class="pv-detail-head"><strong>差异明细</strong><small>最多显示 40 条</small></div>';
+    if (rows.length) detail += '<ul class="pv-list">' + list + '</ul>';
+    else detail += '<div class="pv-empty">' + (sameProfile ? "当前已在此档位；没有新增、变更或不再应用的条目，可按需重新应用。" : "没有新增、变更或不再应用的条目（按当前门控折叠后无差异）。") + '</div>';
+    if (more > 0) detail += '<div class="pv-more">还有 ' + more + ' 条未列出；以上只显示前 ' + rows.length + ' 条。</div>';
+    detail += '</section>';
+
+    var notes = '<div class="pv-notes">' +
+      '<p>预览按当前 RISK_LEVEL、开关与已启用的增强项做声明级估算；实际缺键、缺文件与最终写入以 apply 日志为准。预览不会写入任何配置。</p>' +
+      '<p>属性类不再需要的条目会自动撤销；文件 / 温控 / XML 历史改动不会随切档回退，完整回退请用 <code>xcamctl rollback</code>。</p>' +
+      '<p>切档不会自动提高风险等级、打开开关或重启；被跳过的条目本次不会生效。</p>' +
+      '</div>';
+    if ($("pvBody")) $("pvBody").innerHTML = body + (hints ? '<div class="pv-hints">' + hints + '</div>' : '') + detail + notes;
+    pvSetConfirm(sameProfile ? "重新应用" : "确认切换", true);
+  }
+  $("pvCancel").onclick = function(){ closeSheet(); };
+  $("pvConfirm").onclick = function(){
+    if (!pvCanConfirm || !pvTarget) return;
+    var target = pvTarget;
+    closeSheet();
+    ensureEnabled(function(ok1){
+      if (!ok1) return;
+      pickNow(target);
+    });
+  };
 
   // 分页
   function moveTabInk(){
@@ -2632,14 +3175,16 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
 
   // 统一底部弹层：八个入口共用同一层，打开时记录触发点、关闭后原路还焦点。
   var sheetLayer = $("sheetLayer"), sheetPanel = $("sheetPanel");
-  var sheetOpen = false, sheetClosing = false, sheetLastFocus = null, sheetCloseTimer = 0, sheetEnterTimer = 0, sheetInfo = {
+  var sheetOpen = false, sheetClosing = false, sheetName = "", sheetLastFocus = null, sheetCloseTimer = 0, sheetEnterTimer = 0, sheetInfo = {
     device: ["设备与相机", "INSPECT"],
     lut: ["成片调色台", "COLOR LAB"],
     profile: ["档位与安全等级", "PROFILES"],
+    profilepreview: ["切换档位预览", "PROFILE PREVIEW"],
     night: ["夜景多帧 / 降噪", "LOW LIGHT"],
     appearance: ["外观与布局", "APPEARANCE"],
     diag: ["诊断与日志", "DIAGNOSTICS"],
     help: ["使用方法", "GUIDE"],
+    history: ["全部操作记录", "HISTORY"],
     about: ["关于与社区", "ABOUT"]
   };
   function sheetTriggers(){
@@ -2661,15 +3206,74 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     var back = sheetLastFocus;
     sheetLastFocus = null;
     sheetClosing = false;
+    sheetName = "";
     if (back && document.contains(back) && typeof back.focus === "function") {
       try { back.focus({ preventScroll: true }); } catch (e) { try { back.focus(); } catch (e2) {} }
     }
   }
+  // 诊断弹层顶部：最近一次应用（事实来自 last_apply.tsv + last_apply_detail.tsv）。
+  var arSeq = 0;
+  function arLoad(){
+    var seq = ++arSeq, host = $("arBody"); if (!host) return;
+    host.textContent = "正在读取最近一轮应用事实…";
+    callWithTimeout("apply-report", function(out){
+      if (seq !== arSeq || !$("arBody")) return;
+      var err = pvErrLine(out);
+      if (err) { host.textContent = "最近应用读取失败：" + (err === "timeout" ? "请求超时" : err); return; }
+      var scopes = [], rows = [], meta = {}, state = "", trunc = 0, more = 0;
+      String(out || "").split("\n").forEach(function(line){
+        if (line.indexOf("@XKV\t") !== 0) return;
+        var p = line.split("\t"), k = p[1] || "";
+        if (k === "ar_run") meta = { time: p[2] || "", stage: p[3] || "" };
+        else if (k === "ar_scope") scopes.push({ scope: p[2] || "", profile: p[3] || "", trigger: p[4] || "", n: p.slice(5, 11).map(pvNum) });
+        else if (k === "ar_row") rows.push({ entry: p[4] || "", scope: p[5] || "", profile: p[6] || "", trigger: p[7] || "", kind: p[8] || "", target: p[9] || "", subkey: p[10] || "", want: p[11] || "", before: p[12] || "", after: p[13] || "", result: p[14] || "", reason: p[15] || "" });
+        else if (k === "ar_state") state = p[2] || "";
+        else if (k === "ar_trunc") trunc = pvNum(p[2]);
+        else if (k === "ar_more") more = pvNum(p[2]);
+      });
+      if (!meta.time && !scopes.length && !state) { host.textContent = "尚无最近应用记录。"; return; }
+      var html = "";
+      if (meta.time) html += '<p class="pv-meta">最近一轮：' + esc(meta.time) + ' · 阶段 ' + esc(meta.stage || "—") + '</p>';
+      scopes.forEach(function(s){
+        var names = ["改值","同值","拦截","缺项","失败","待合并"];
+        html += '<p class="pv-meta"><strong>' + esc(s.scope) + '</strong> · ' + esc(s.profile) + (s.trigger && s.trigger !== "-" ? ' · 触发 ' + esc(s.trigger) : '') + '<br>' + names.map(function(n, i){ return n + ' ' + s.n[i]; }).join(' · ') + '</p>';
+      });
+      if (!scopes.length) html += '<p class="pv-meta">尚无结构化应用摘要。</p>';
+      if (state === "empty") html += '<p class="pv-plan-err">尚无应用记录。</p>';
+      else if (state === "incomplete") html += '<p class="pv-plan-err">本轮明细不完整（没有正常收尾尾标，或旧版本没有明细）；摘要仍以上方六类为准，不把已有行数当总数。</p>';
+      else if (state === "corrupt") html += '<p class="pv-plan-err">最近明细账损坏或不识别，已整份降级，不展示坏行、不猜测。</p>';
+      if (trunc > 0) html += '<p class="pv-plan-err">明细超过 2000 行上限，另有 ' + trunc + ' 条未记录；六类计数不受影响。</p>';
+      if (rows.length) {
+        html += '<ul class="pv-list">';
+        rows.slice(0, 40).forEach(function(r){
+          var val = r.before === r.after ? pvDec(r.before) : (pvDec(r.before) + " → " + pvDec(r.after));
+          html += '<li class="pv-row"><span class="pv-op ' + (PV_PLAN_CLS[r.result] || "change") + '">' + esc(PV_PLAN_RES[r.result] || r.result) + '</span><span class="pv-kind">#' + esc(r.entry) + ' ' + esc(r.scope) + (r.trigger && r.trigger !== "-" ? '/' + esc(r.trigger) : '') + '</span><code class="pv-label">' + esc(r.kind + ' · ' + r.profile + ' · ' + r.target + (r.subkey && r.subkey !== "-" ? ' · ' + r.subkey : '') + ' · 期望 ' + pvDec(r.want) + ' · ' + val + ' · ' + r.reason) + '</code></li>';
+        });
+        html += '</ul>';
+        if (rows.length > 40 || more > 0) html += '<p class="pv-more">界面只列前 40 条' + (more > 0 ? '，另有 ' + more + ' 条未在本页展开' : '') + '；完整内容可用下方脱敏导出。</p>';
+      }
+      host.innerHTML = html;
+    }, 12000, true);
+  }
+  var arExportBtn = $("arExport");
+  if (arExportBtn) arExportBtn.onclick = function(){
+    var note = $("arNote"); if (!note) return;
+    arExportBtn.disabled = true; note.textContent = "正在导出最近应用报告…";
+    callWithTimeout("apply-export", function(out){
+      arExportBtn.disabled = false;
+      var msg = pvErrLine(out), path = "";
+      String(out || "").split("\n").forEach(function(line){ if (line.indexOf("@XOK\tapply-export\t") === 0) path = line.split("\t")[2] || ""; });
+      note.textContent = msg ? "导出失败：" + (msg === "timeout" ? "请求超时" : msg) : (path ? "已导出脱敏应用报告：" + path : "导出未返回路径");
+    }, 15000, true);
+  };
+
   function openSheet(name, trigger){
     if (!sheetInfo[name] || !sheetLayer || !sheetPanel) return;
     if (sheetClosing) { clearTimeout(sheetCloseTimer); finishSheetClose(); }
     if (!sheetOpen) sheetLastFocus = trigger || document.activeElement;
     sheetOpen = true;
+    if (name !== "profilepreview") pvSeq++;
+    sheetName = name;
     Array.prototype.forEach.call(document.querySelectorAll("#sheetLayer .sheet-view"), function(v){
       v.hidden = v.getAttribute("data-sheet-view") !== name;
     });
@@ -2689,13 +3293,17 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       sheetLayer.classList.add("entering");
       sheetEnterTimer = setTimeout(function(){ sheetLayer.classList.remove("entering"); }, 420);
     }
+    if (name === "diag") arLoad();
     requestAnimationFrame(function(){
       paintActiveInk();
       try { sheetPanel.focus({ preventScroll: true }); } catch (e) { sheetPanel.focus(); }
+      if (name === "night") ntLoadLive();
     });
   }
   function closeSheet(byDrag){
     if (!sheetOpen || sheetClosing) return;
+    if (sheetName === "profilepreview") { pvSeq++; pvCanConfirm = false; }
+    if (sheetName === "night") ntLiveSeq = (ntLiveSeq || 0) + 1;
     sheetOpen = false;
     sheetClosing = true;
     clearTimeout(sheetEnterTimer);
@@ -2930,14 +3538,18 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           else if (!msg) msg = "未收到错误详情";
           $("diagnote").textContent = "生成失败：" + msg + "（耗时 " + elapsed + "s）";
           toast(msg, true);
+          histAdd("生成诊断包", false, started, msg);
         } else if (ok) {
           var parts = ok.split("\t");
           $("diagnote").textContent = "诊断包已生成：" + (parts[2] || "") + "（耗时 " + elapsed + "s）";
           toast("诊断包已生成");
+          lastDiagPath = parts[2] || "";
+          histAdd("生成诊断包", true, started, lastDiagPath);
         } else {
           var noResult = "未收到诊断结果";
           $("diagnote").textContent = "生成诊断包失败：" + noResult + "（耗时 " + elapsed + "s）";
           toast("生成诊断包失败：" + noResult, true);
+          histAdd("生成诊断包", false, started, noResult);
         }
       } finally {
         taskEnd("diag");
@@ -2978,9 +3590,11 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           else if (!msg) msg = "未收到错误详情";
           $("lutnote").textContent = "调色失败：" + msg + "（耗时 " + elapsed + "s）";
           toast(msg, true);
+          histAdd(label + " 调色", false, started, msg);
         } else if (ok) {
           var parts = ok.split("\t");
           var dest = parts[2] || "", status = parts[3] || "";
+          histAdd(label + " 调色", true, started, dest);
           var saved = label + " 成片已另存：" + dest;
           if (status === "indexed") {
             $("lutnote").textContent = saved + "；已加入媒体库（入库已确认）；耗时 " + elapsed + "s";
@@ -2999,6 +3613,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           var noResult = "未收到调色结果";
           $("lutnote").textContent = "调色失败：" + noResult + "（耗时 " + elapsed + "s）";
           toast("调色失败：" + noResult, true);
+          histAdd(label + " 调色", false, started, noResult);
         }
       } finally {
         lutBusy = false;
@@ -3021,6 +3636,81 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   $("lut-m3").onclick = function(){ runLut("m3"); };
 
   var ntScope = "all", ntScopeDirty = false;
+  var ntLiveSeq = 0;
+  function ntLiveParse(out){
+    var v = {};
+    String(out || "").split("\n").forEach(function(line){
+      if (line.indexOf("@XKV\t") !== 0) return;
+      var p = line.split("\t");
+      if (p[1]) v[p[1]] = p[2] || "";
+    });
+    return v;
+  }
+  function ntLiveMetric(label, tag, mn, mx, count){
+    var n = Number(count) || 0;
+    var min = Number(mn), max = Number(mx);
+    var has = n > 0 && isFinite(min) && isFinite(max);
+    var val = !has ? "—" : (min === max ? String(min) : min + " – " + max);
+    var meta = has ? "当前值 · 出现 " + n + " 次" : "未发现该标签";
+    return '<div class="nt-live-metric"' + (has ? "" : ' data-empty="1"') + '><small>' + esc(label) + '</small><code>' + esc(tag) + '</code><strong>' + esc(val) + '</strong><em>' + esc(meta) + '</em></div>';
+  }
+  function ntRenderLive(scope, v){
+    var box = $("nt-live"); if (!box) return;
+    var shown = v.live_scope || scope || "all";
+    var scopeText = shown === "all" ? "全部摄像头" : (shown + (v.live_cam && /^[0-9]+$/.test(v.live_cam) ? " · camera id " + v.live_cam : ""));
+    var head = '<div class="nt-live-scope"><b>' + esc(scopeText) + '</b>';
+    if (v.live_dev) head += '<span>机型 ' + esc(v.live_dev) + '</span>';
+    if ((Number(v.live_files) || 0) > 0) head += '<span>· ' + (Number(v.live_files) || 0) + ' 个配置</span>';
+    head += '</div>';
+    var status = v.live_status || "";
+    if (status !== "ok") {
+      var msg;
+      if (status === "nofile") msg = "未找到 morpho 低光配置，暂时读不到当前值。";
+      else if (status === "nodevice") msg = "没有识别到机型代号，未统计当前 XML 值。";
+      else if (status === "norole") msg = "无法把「" + shown + "」解析为 camera id；请换一个范围，或先用「全部」查看。";
+      else if (status === "badscope") msg = "不支持的作用范围：" + shown;
+      else if (status === "notags") msg = "已读取配置，但未找到本机型段，或其中没有 mergenumber / y_nr_level 标签。";
+      else msg = "当前 XML 没有提供可显示的数值。";
+      box.setAttribute("aria-busy", "false");
+      box.setAttribute("data-state", status || "empty");
+      box.innerHTML = head + '<div class="nt-live-state"><strong>暂无当前值</strong><span>' + esc(msg) + '</span></div>';
+      return;
+    }
+    box.setAttribute("aria-busy", "false");
+    box.setAttribute("data-state", "ok");
+    box.innerHTML = head + '<div class="nt-live-metrics">' +
+      ntLiveMetric("多帧帧数", "mergenumber", v.live_m_min, v.live_m_max, v.live_m_count) +
+      ntLiveMetric("亮降噪强度", "y_nr_level", v.live_y_min, v.live_y_max, v.live_y_count) +
+      '</div>';
+  }
+  function ntLoadLive(){
+    var box = $("nt-live"); if (!box) return;
+    var scope = ntScope || "all";
+    var seq = ++ntLiveSeq;
+    box.setAttribute("aria-busy", "true");
+    box.setAttribute("data-state", "loading");
+    box.innerHTML = '<div class="nt-live-state loading"><span class="nt-skel" aria-hidden="true"></span><span>正在读取当前 XML 值…</span></div>';
+    callWithTimeout("night-live " + scope, function(out){
+      if (seq !== ntLiveSeq) return;
+      var msg = pvErrLine(out);
+      if (msg) {
+        if (msg === "timeout") msg = "读取当前值超时，请点「刷新」重试。";
+        box.setAttribute("aria-busy", "false");
+        box.setAttribute("data-state", "error");
+        box.innerHTML = '<div class="nt-live-state error"><strong>读取失败</strong><span>' + esc(msg) + '</span></div>';
+        return;
+      }
+      var v = ntLiveParse(out);
+      if (!v.live_status) {
+        box.setAttribute("aria-busy", "false");
+        box.setAttribute("data-state", "error");
+        box.innerHTML = '<div class="nt-live-state error"><strong>读取失败</strong><span>没有收到当前 XML 值（模块版本可能较旧）。</span></div>';
+        return;
+      }
+      ntRenderLive(scope, v);
+    }, 15000, true);
+  }
+  $("nt-live-refresh").onclick = function(){ if (sheetName === "night") ntLoadLive(); };
   Array.prototype.forEach.call($("nt-scope").querySelectorAll("button"), function(b){
     b.onclick = function(){
       ntScope = b.getAttribute("data-scope");
@@ -3030,6 +3720,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       });
       paintInk($("nt-scope"));
       syncNightMeta();
+      if (sheetName === "night") ntLoadLive();
     };
   });
   Array.prototype.forEach.call(document.querySelectorAll(".step-btn[data-step]"), function(b){
@@ -3039,12 +3730,12 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       var min = parseInt(inp.min, 10), max = parseInt(inp.max, 10);
       // 步进只认“最后一次可信的整数值”，不按 DOM 当前文本猜中点。
       // 某些 WebView 在控件刚绘制/刷新后会让 number 输入的 value 短暂读成空串；
-      // 旧逻辑用 (min+max)/2 兜底：1..4 与 0..5 的中点都四舍五入成 3，+1 就双双变成 4。
+      // 旧逻辑用 (min+max)/2 兜底：不同范围的中点各不相同，+1 会凭空跳档。
       var shown = nightInteger(inp.value);
       if (shown !== null) inp._nightValue = shown;
       var cur = typeof inp._nightValue === "number"
         ? inp._nightValue
-        : (shown !== null ? shown : (inp.id === "nt-m" ? 2 : 3));
+        : (shown !== null ? shown : 0);
       var next = Math.max(min, Math.min(max, cur + parseInt(b.getAttribute("data-dir"), 10)));
       inp.value = next;
       inp._nightValue = next;
@@ -3065,16 +3756,18 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     inp.addEventListener("change", editedNight);
   });
   $("nt-apply").onclick = function(){
-    var m = nightDisplayValue($("nt-m"), parseInt(state.nm, 10) || 2);
-    var y = nightDisplayValue($("nt-y"), parseInt(state.nr, 10) || 3);
-    m = Math.max(1, Math.min(4, m));
+    var m = nightDisplayValue($("nt-m"), 0);
+    var y = nightDisplayValue($("nt-y"), 0);
+    m = Math.max(0, Math.min(4, m));
     y = Math.max(0, Math.min(5, y));
-    setNightInput("nt-m", m, 2); setNightInput("nt-y", y, 3);
+    setNightInput("nt-m", m, 0); setNightInput("nt-y", y, 0);
     syncNightMeta();
     ntScopeDirty = false;
     ensureEnabled(function(ok1){
       if (!ok1) return;
-      run("tune " + m + " " + y + " " + ntScope, "多帧 / 降噪已应用", undefined, "正在应用多帧 / 降噪");
+      run("tune " + m + " " + y + " " + ntScope, "多帧 / 降噪已应用", undefined, "正在应用多帧 / 降噪", function(ok){
+        if (ok && sheetName === "night") ntLoadLive();
+      });
     });
   };
 
@@ -3120,6 +3813,289 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       }
     });
   })();
+
+
+  // ---- 开关搜索：本地子串匹配（名称 / 键名 / 生效时机），不区分大小写 ----
+  function swFilterApply(){
+    var box = $("switches");
+    if (!box) return;
+    var inp = $("sw-search");
+    var q = inp ? String(inp.value || "").trim().toLowerCase() : "";
+    var onlyBtn = $("sw-only");
+    var only = !!(onlyBtn && onlyBtn.getAttribute("aria-pressed") === "true");
+    var total = 0, shown = 0, onTotal = 0;
+    Array.prototype.forEach.call(box.querySelectorAll(".sw-group"), function(g){
+      var rows = g.querySelectorAll(".row"), any = 0, i;
+      for (i = 0; i < rows.length; i++) {
+        total++;
+        var hay = String(rows[i].getAttribute("data-search") || "").toLowerCase();
+        var on = rows[i].querySelector(".sw") && rows[i].querySelector(".sw").getAttribute("aria-checked") === "true";
+        if (on) onTotal++;
+        var hit = (!q || hay.indexOf(q) >= 0) && (!only || on);
+        rows[i].style.display = hit ? "" : "none";
+        if (hit) { any++; shown++; }
+      }
+      g.style.display = any ? "" : "none";
+      var c = g.querySelector(".group-label .count");
+      if (c) c.textContent = ((q || only) ? (any + " / " + rows.length) : String(rows.length)) + " 项";
+    });
+    var filtering = !!q || only;
+    if ($("sw-count")) $("sw-count").textContent = "已开 " + onTotal + " / 共 " + total + " 项" + (filtering ? (" · 显示 " + shown + " 项") : "");
+    var empty = $("sw-empty");
+    if (empty) {
+      empty.hidden = !(shown === 0 && (filtering || total === 0));
+      if (!empty.hidden) {
+        if (q && only) empty.textContent = "没有既匹配又已开启的开关。换个关键词，或关闭「只看已开」。";
+        else if (q) empty.textContent = "没有匹配的开关。换个关键词，或清空搜索显示全部。";
+        else if (only) empty.textContent = "当前没有已开启的开关。关闭「只看已开」可查看全部。";
+        else empty.textContent = "当前没有可显示的开关。";
+      }
+    }
+    var cl = $("sw-clear");
+    if (cl) cl.className = "sw-clear" + (q ? " on" : "");
+  }
+  function swSearchBind(){
+    var inp = $("sw-search");
+    if (!inp || inp._bound) return;
+    inp._bound = true;
+    inp.addEventListener("input", swFilterApply);
+    var cl = $("sw-clear");
+    if (cl) cl.onclick = function(){
+      inp.value = "";
+      swFilterApply();
+      try { inp.focus(); } catch (e) {}
+    };
+    var onlyBtn = $("sw-only");
+    if (onlyBtn && !onlyBtn._bound) {
+      onlyBtn._bound = true;
+      onlyBtn.onclick = function(){
+        onlyBtn.setAttribute("aria-pressed", onlyBtn.getAttribute("aria-pressed") === "true" ? "false" : "true");
+        swFilterApply();
+      };
+    }
+  }
+
+  // ---- 诊断摘要：复制 state 已经在页面展示的字段 + 最近一次诊断包路径 ----
+  var lastDiagPath = "";
+  function diagSummaryText(){
+    var st = state || {};
+    var L = [];
+    L.push("相机不摆烂 · 诊断摘要");
+    L.push("模块版本：" + (st.version || "未知"));
+    L.push("机型：" + (st.model || "未知") + (st.device ? "（" + st.device + "）" : ""));
+    L.push("平台：" + (st.platform || "—") + (st.chip ? " · " + st.chip : ""));
+    L.push("Android：" + (st.android || "—") + (st.miui ? " · " + st.miui : ""));
+    L.push("相机：" + (st.campkg || "—") + (st.camver ? " · " + st.camver : ""));
+    L.push("HAL 指纹：" + (st.hal || "—"));
+    L.push("档位：" + (st.profile || "—") + " · 风险：" + (st.risk || "—") + " · 运行：" + (st.enabled === "true" ? "已启用" : "已停用"));
+    if (lastDiagPath) L.push("诊断包：" + lastDiagPath);
+    return L.join("\n");
+  }
+  function copyText(text, done){
+    var tried = false;
+    function fallback(){
+      if (tried) return; tried = true;
+      var ok = false, ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.left = "-9999px"; ta.style.top = "0";
+      document.body.appendChild(ta);
+      try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      done(ok);
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function(){ if (!tried) { tried = true; done(true); } }, fallback);
+        return;
+      }
+    } catch (e) {}
+    fallback();
+  }
+  (function(){
+    var b = $("diagcopy");
+    if (!b) return;
+    b.onclick = function(){
+      copyText(diagSummaryText(), function(ok){
+        if (ok) toast("已复制诊断摘要");
+        else toast("复制失败：请到诊断与日志弹层手动查看", "warn");
+      });
+    };
+  })();
+
+  // ---- 检查更新：只读仓库的 update.json 比对版本号；有新版本再读 update.json 指向的 changelog ----
+  var UPD_URL = "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/update.json";
+  var UPD_TIMEOUT = 8000, UPD_LOG_TIMEOUT = 6000, UPD_LOG_MAX = 4, UPD_LOG_CHARS = 280;
+  var updBusy = false, updChecked = false;
+  function verNum(v){
+    var m = String(v || "").match(/(\d+)\.(\d+)\.(\d+)/);
+    return m ? (Number(m[1]) * 1000000 + Number(m[2]) * 1000 + Number(m[3])) : 0;
+  }
+  function updLogHide(){
+    var b = $("updlog");
+    if (b) { b.hidden = true; b.textContent = ""; }
+  }
+  function updPaintIdle(){
+    if (updBusy || updChecked) return;
+    var n = $("updnote");
+    if (n) n.textContent = "当前版本 " + (state.version || "—") + " · 联网检查 GitHub 上的最新版本。";
+    updLogHide();
+  }
+  function updNote(msg){ var n = $("updnote"); if (n) n.textContent = msg; }
+  // 更新日志是 Markdown：只取标题、小标题与列表/段落，合并折行的续行，最多 4 条、280 字。
+  function updLogSummary(md){
+    var raw = String(md == null ? "" : md).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+    var out = [], items = 0, lastKind = "";
+    function clean(s){
+      return String(s || "")
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/`([^`]+)`/g, "$1")
+        .trim();
+    }
+    for (var i = 0; i < raw.length; i++) {
+      var line = raw[i], t = line.trim();
+      if (!t) continue;
+      if (/^#{1,2}\s+/.test(t)) continue;
+      var h = t.match(/^#{3,6}\s+(.+)$/);
+      if (h) {
+        if (items >= UPD_LOG_MAX) break;
+        var title = clean(h[1]);
+        if (title && out[out.length - 1] !== title) out.push(title);
+        lastKind = "heading"; continue;
+      }
+      var m = t.match(/^[-*+]\s+(.*)$/);
+      if (m) {
+        if (items >= UPD_LOG_MAX) break;
+        var txt = clean(m[1]);
+        if (txt) { out.push("• " + txt); items++; lastKind = "item"; }
+        continue;
+      }
+      if (lastKind === "item" && /^\s+/.test(line)) {
+        var cont = clean(t);
+        if (cont) out[out.length - 1] += (/\s$/.test(out[out.length - 1]) ? "" : " ") + cont;
+        continue;
+      }
+      var p = clean(t.replace(/^>\s?/, "").replace(/^\d+[.)]\s+/, ""));
+      if (p) {
+        if (items >= UPD_LOG_MAX) break;
+        out.push(p); items++; lastKind = "item";
+      }
+    }
+    var s = out.join("\n").trim();
+    if (s.length > UPD_LOG_CHARS) s = s.slice(0, UPD_LOG_CHARS - 1).replace(/\s+\S*$/, "") + "…";
+    return s;
+  }
+  function updCheck(){
+    if (updBusy) return;
+    var btn = $("updcheck");
+    if (!btn) return;
+    var cur = String(state.version || "");
+    if (!cur) { updNote("还没读到当前版本，稍后再试。"); return; }
+    if (typeof fetch !== "function") { updNote("当前环境不支持联网检查，请到 GitHub 查看最新版本。"); return; }
+    updBusy = true; btn.disabled = true; updNote("正在检查更新…"); updLogHide();
+    var settled = false, phase = "meta", timer = null, ctl = null;
+    function arm(ms, fn){ if (timer) clearTimeout(timer); timer = setTimeout(fn, ms); }
+    function freshCtl(){
+      if (ctl) { try { ctl.abort(); } catch (e) {} }
+      ctl = null;
+      try { if (window.AbortController) ctl = new AbortController(); } catch (e) { ctl = null; }
+      return ctl;
+    }
+    function finish(msg, kind, logHtml){
+      if (settled) return; settled = true;
+      updBusy = false; updChecked = true; btn.disabled = false;
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (ctl) { try { ctl.abort(); } catch (e) {} ctl = null; }
+      updNote(msg);
+      var log = $("updlog");
+      if (log) {
+        if (logHtml) { log.innerHTML = logHtml; log.hidden = false; }
+        else updLogHide();
+      }
+      if (kind) toast(msg, kind);
+    }
+    freshCtl();
+    var opt = { cache: "no-store", credentials: "omit" };
+    if (ctl) opt.signal = ctl.signal;
+    arm(UPD_TIMEOUT, function(){
+      finish("检查更新超时：网络不可用或访问不了 GitHub，可到 GitHub 手动查看。", "warn");
+    });
+    fetch(UPD_URL + "?t=" + Date.now(), opt).then(function(r){
+      if (!r || !r.ok) throw new Error("HTTP " + (r && r.status));
+      return r.json();
+    }).then(function(data){
+      if (settled) return;
+      var remote = String(data && data.version || "").trim();
+      if (!remote) throw new Error("bad update.json");
+      if (verNum(remote) <= verNum(cur)) { finish("已是最新版本 " + cur + "。"); return; }
+      var changelog = String(data && data.changelog || "").trim();
+      var releaseMsg = "发现新版本 " + remote + "（当前 " + cur + "），";
+      if (!/^https:\/\//i.test(changelog)) {
+        finish(releaseMsg + "请到 GitHub Releases 下载。");
+        return;
+      }
+      phase = "log";
+      freshCtl();
+      var logOpt = { cache: "no-store", credentials: "omit" };
+      if (ctl) logOpt.signal = ctl.signal;
+      arm(UPD_LOG_TIMEOUT, function(){
+        finish(releaseMsg + "更新日志读取超时，请到 GitHub Releases 查看。");
+      });
+      updNote(releaseMsg + "正在读取更新日志…");
+      fetch(changelog, logOpt).then(function(r){
+        if (!r || !r.ok) throw new Error("HTTP " + (r && r.status));
+        return r.text();
+      }).then(function(md){
+        if (settled) return;
+        var summary = updLogSummary(md);
+        if (!summary) { finish(releaseMsg + "更新日志为空，请到 GitHub Releases 查看。"); return; }
+        var html = '<div class="upd-log-title">更新日志摘要 · ' + esc(remote) + '</div><div class="upd-log-body">' + esc(summary) + '</div>';
+        finish(releaseMsg + "请到 GitHub Releases 下载。", null, html);
+      }).catch(function(){
+        if (settled) return;
+        finish(releaseMsg + "更新日志读取失败，请到 GitHub Releases 查看。");
+      });
+    }).catch(function(){
+      if (settled || phase !== "meta") return;
+      finish("检查更新失败：网络不可用或访问不了 GitHub，可到 GitHub 手动查看。", "warn");
+    });
+  }
+  (function(){
+    var b = $("updcheck");
+    if (b) b.onclick = updCheck;
+    updPaintIdle();
+  })();
+
+  // ---- 操作记录 / 搜索 初始化 ----
+  (function(){
+    histRender();
+    var exp = $("hist-export");
+    if (exp) exp.onclick = histExport;
+    var b = $("hist-clear");
+    if (!b) return;
+    var armedAt = 0, timer = null;
+    b.onclick = function(){
+      if (!opHist.length) { toast("还没有操作记录"); return; }
+      if (Date.now() - armedAt < 3000) {
+        armedAt = 0;
+        if (timer) clearTimeout(timer);
+        opHist = [];
+        try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+        histRender();
+        b.textContent = "清空";
+        toast("操作记录已清空");
+      } else {
+        armedAt = Date.now();
+        b.textContent = "再点一次清空";
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function(){ armedAt = 0; b.textContent = "清空"; }, 3100);
+      }
+    };
+  })();
+  swSearchBind();
+  swFilterApply();
 
   showTab("home");
   var snap = loadSnap();

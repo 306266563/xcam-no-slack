@@ -177,10 +177,10 @@ if [ -f "$_t" ] && grep -q '字段数不对' "$_t"; then
 else
 	bad "坏 file| 指令没被拒绝 —— 会静默按错位参数执行"
 fi
-if [ -f "$_t" ] && grep -qE '跳过 3 条' "$_t"; then
-	ok "跳过计数正确（3 条全部计入）"
+if [ -f "$_t" ] && grep -qE '改值 0，同值 0，拦截 0，缺项 2，失败 1，待合并 0' "$_t"; then
+	ok "结构化结果正确（缺项 2 / 失败 1，全部计入）"
 else
-	bad "跳过计数不对 —— 问题会被汇总掩盖"
+	bad "结构化结果不对 —— 缺项与失败会被汇总掩盖"
 	[ -f "$_t" ] && tail -1 "$_t" | while IFS= read -r l; do printf '         %s\n' "$l"; done
 fi
 rm -rf "$T2" 2>/dev/null

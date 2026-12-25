@@ -68,12 +68,25 @@ TEST_JS = r"""
     pass("初始 state 回调", respond("state", stateText("balanced", "file", 2, 3, "all")));
     pass("初始档位与风险已渲染", document.querySelector('#chips button[data-name="balanced"]').getAttribute("aria-current") === "true" && riskButton("file").getAttribute("aria-pressed") === "true", el("chips").innerHTML);
 
-    // 档位：乐观选中、处理中胶囊先上屏，绘制后再发桥；成功时有明确的最终提示。
+    // 档位：先打开只读预览；确认后才乐观选中、显示处理中胶囊，绘制后发桥。
+    // 第三批把 pick() 改成预览入口，这里让旧进度回归按真实的两步交互走。
     document.querySelector('#chips button[data-name="quality"]').click();
+    pass("点档位先打开只读预览且不进入忙碌态",
+         document.documentElement.getAttribute("data-sheet") === "1" && el("sheetTitle").textContent === "切换档位预览" &&
+         el("pvConfirm").disabled && document.querySelector('#chips button[data-name="balanced"]').getAttribute("aria-current") === "true" &&
+         el("tileProfile").textContent === "balanced" && !actionPill() && !busy(), el("sheetLayer").className + " | " + el("pvHero").textContent);
+    await sleep(100);
+    pass("预览先请求 profile-preview quality，未发正式档位命令", args().length === 1 && args()[0] === "profile-preview quality" && !actionPill() && !busy(), JSON.stringify(args()));
+    var pvOut = "@XKV\tpd_from\tbalanced\n@XKV\tpd_to\tquality\n@XKV\tpd_risk_now\tfile\n@XKV\tpd_risk_need\tlib\n" +
+      "@XKV\tpd_risk_ok\t0\n@XKV\tpd_add\t1\n@XKV\tpd_rows\t1\n@XKV\tpd_skip\t1\n@XKV\tpd_skip_risk\t1\n" +
+      "@XKV\tpdiff\tadd\tprop\tro.cam.quality = 1\n";
+    pass("预览回包渲染差异并启用确认按钮", respond("profile-preview quality", pvOut) && !el("pvConfirm").disabled &&
+         el("pvConfirm").textContent === "确认切换" && el("pvBody").textContent.indexOf("新增1") >= 0, el("pvConfirm").textContent + " | " + el("pvBody").textContent.slice(0, 100));
+    el("pvConfirm").click();
     var pp = actionPill();
-    pass("切档立即乐观选中且状态未等回包", document.querySelector('#chips button[data-name="quality"]').getAttribute("aria-current") === "true" && el("tileProfile").textContent === "quality", el("chips").innerHTML);
-    pass("切档同步显示进度胶囊与忙碌标记", !!pp && pp.getAttribute("data-task") === "action:1" && pp.textContent.indexOf("正在切换档位：quality") >= 0 && busy(), el("tasks").innerHTML + " | " + document.documentElement.outerHTML.slice(0, 200));
-    pass("切档绘制前尚未阻塞在同步桥", args().length === 0, JSON.stringify(args()));
+    pass("确认切档立即乐观选中且状态未等回包", document.querySelector('#chips button[data-name="quality"]').getAttribute("aria-current") === "true" && el("tileProfile").textContent === "quality", el("chips").innerHTML);
+    pass("确认切档同步显示进度胶囊与忙碌标记", !!pp && pp.getAttribute("data-task") === "action:1" && pp.textContent.indexOf("正在切换档位：quality") >= 0 && busy(), el("tasks").innerHTML + " | " + el("tasks").textContent);
+    pass("确认切档绘制前尚未发正式档位命令", args().length === 0, JSON.stringify(args()));
     await sleep(100);
     pass("绘制后才发出档位命令", args().length === 1 && args()[0] === "profile quality", JSON.stringify(args()));
     pass("档位成功后清胶囊并显示完成提示", respond("profile quality", "@XOK\tprofile\tquality\n") && !actionPill() && !busy() && el("toast").textContent === "已切到 quality" && el("tasks").hidden, el("tasks").outerHTML + " | " + el("toast").textContent);

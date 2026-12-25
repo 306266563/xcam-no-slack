@@ -73,6 +73,15 @@ TEST_JS = r"""
     pass("LUT 运行显示独立胶囊", !el("tasks").hidden && !!pill("lut") && pill("lut").querySelector(".task-label").textContent === "正在生成 M9 成片", el("tasks").innerHTML);
     pass("LUT 初始耗时为零", pill("lut").querySelector(".task-time").textContent === "已用 0s", pill("lut").textContent);
     pass("LUT 胶囊含旋转指示器", !!pill("lut").querySelector(".spinner"), pill("lut").innerHTML);
+    var wheels = pill("lut").querySelectorAll(".task-clock .task-wheel");
+    var wheelOk = wheels.length === 4;
+    var durs = ["10000s", "1000s", "100s", "10s"];
+    for (var wi = 0; wheelOk && wi < wheels.length; wi++) {
+      if (wheels[wi].querySelectorAll(".task-wheel-track .task-glyph").length !== 10) wheelOk = false;
+      if (wheels[wi].getAttribute("style").indexOf("--task-dur:" + durs[wi]) < 0) wheelOk = false;
+      if (getComputedStyle(wheels[wi].querySelector(".task-wheel-track")).animationName !== "task-roll") wheelOk = false;
+    }
+    pass("LUT 胶囊含四位 CSS 字轮（各 10 个数字、按秒走字）", wheelOk, pill("lut").querySelector(".task-clock") ? pill("lut").querySelector(".task-clock").outerHTML.slice(0, 400) : "无 .task-clock");
     pass("M9 忙碌标签与两按钮互斥禁用", el("lut-m9").disabled && el("lut-m3").disabled && el("lut-m9").textContent === "正在生成 M9…" && el("lut-m3").textContent === "M3 调色最近一张照片", el("lut-m9").textContent + " | " + el("lut-m3").textContent);
     pass("LUT 开始立即给普通 toast", cls(el("toast")).indexOf("show") >= 0 && text("toast").indexOf("正在生成 M9 成片") >= 0, cls(el("toast")) + " | " + text("toast"));
     requestAnimationFrame(function(){
@@ -94,6 +103,9 @@ TEST_JS = r"""
     advance(2000);
     await sleep(1100);
     pass("LUT 已用时间逐秒更新", pill("lut").querySelector(".task-time").textContent === "已用 2s", pill("lut").textContent);
+    var ones = pill("lut").querySelectorAll(".task-wheel-track")[3];
+    var onesAnim = ones && ones.getAnimations ? ones.getAnimations() : [];
+    pass("个位字轮相位已校准到已用毫秒数", onesAnim.length === 1 && onesAnim[0].currentTime >= 2000, onesAnim.length ? String(onesAnim[0].currentTime) : "无动画");
 
     el("diag").click();
     pass("诊断点击先显示处理中胶囊而不立即占用桥", pending().every(function(x){ return x.args !== "diag"; }) && !!pill("diag") && el("diag").disabled, JSON.stringify(mock.pending.map(function(x){ return x.args; })) + " | " + el("tasks").innerHTML);
