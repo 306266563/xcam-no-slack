@@ -2665,9 +2665,16 @@ xc_webui_conf_get() {
 		*) _wcgv="" ;;
 	esac
 	[ -n "$_wcgv" ] || _wcgv="$_wcg_def"
-	case "$_wcgv" in
-		1|yes|YES|on|ON|true|TRUE) _wcgv="true" ;;
-		0|no|NO|off|OFF|false|FALSE) _wcgv="false" ;;
+	# 数值/枚举键不做布尔归一化，避免 NIGHT_MERGENUMBER=1 / NIGHT_NR_LEVEL=1 被转成 "true"
+	# 导致 WebUI 的 nightInteger("true") 返回 null 后回退成 0。
+	case "$_wcg_key" in
+		NIGHT_MERGENUMBER|NIGHT_NR_LEVEL|NIGHT_SCOPE|RISK_LEVEL) ;;
+		*)
+			case "$_wcgv" in
+				1|yes|YES|on|ON|true|TRUE) _wcgv="true" ;;
+				0|no|NO|off|OFF|false|FALSE) _wcgv="false" ;;
+			esac
+			;;
 	esac
 }
 

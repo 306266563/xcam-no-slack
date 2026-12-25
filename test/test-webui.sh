@@ -142,6 +142,13 @@ esac
 # enabled 只能是 true/false，别的值前端当停用
 _ev="$(printf '%s\n' "$_st" | grep '^@XKV	enabled	' | cut -f3)"
 case "$_ev" in true|false) ok "state enabled 取值合法（$_ev）" ;; *) bad "state enabled 取值非法（$_ev）" ;; esac
+# 数值键 nm/nr 绝不能被布尔归一化成 true/false（1->true 会让前端 nightInteger 返回 null 回退 0）
+printf 'NIGHT_MERGENUMBER=1\nNIGHT_NR_LEVEL=1\nNIGHT_SCOPE=all\n' >> "$MODDIR/run/applied.conf"
+_st_n1="$(xc_webecho state)"
+_nm1="$(printf '%s\n' "$_st_n1" | grep '^@XKV	nm	' | cut -f3)"
+_nr1="$(printf '%s\n' "$_st_n1" | grep '^@XKV	nr	' | cut -f3)"
+[ "$_nm1" = "1" ] && ok 'state nm=1 保持数字不被归一化成 true' || bad "state nm=1 被破坏（实际: $_nm1）"
+[ "$_nr1" = "1" ] && ok 'state nr=1 保持数字不被归一化成 true' || bad "state nr=1 被破坏（实际: $_nr1）"
 # 页面必须真的把 soc 画在设备卡片上
 if grep -q 'state.soc' "$_dir/webroot/index.html" 2>/dev/null; then
 	ok '页面设备卡片读取 state.soc'
