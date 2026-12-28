@@ -1,0 +1,53 @@
+-- A. xc_cam_tuple_parse
+INV-HOLDS P01 :: tuple_parse 接受 => 两字段非空/互异/VER≠未知/字符在白名单，stdout 恒空（cases=900 accepted=301）
+INV-HOLDS P02 :: tuple_parse 结果只依赖前两段（第三字段任意 + CR 不影响；cases=200）
+INV-COUNTEREXAMPLE P03 :: tuple_parse 接受非良构包名（点号段可空 / 以点开头结尾）: [...|1|1->pkg=...] [..|1|1->pkg=..] [.|1|1->pkg=.] [.a|1|1->pkg=.a] [a.|1|1->pkg=a.] [a..b|1|1->pkg=a..b] [..a|1|1->pkg=..a]
+-- B. xc_cam_field_value
+INV-HOLDS P04 :: xc_cam_field_value 输出永不含空白（cases=400）
+INV-COUNTEREXAMPLE P05 :: 缺 key 时返回值非空: [key=versionCode missing in [package:com.miui.camera versionName=1.0] -> [package:com.miui.camera]] [key=versionName missing in [versionCode=5] -> [versionCode=5]] [key=versionName missing in [package:com.miui.camera] -> [package:com.miui.camera]] [key=versionName missing in [foo : bar baz] -> [foo]]
+INV-COUNTEREXAMPLE P06 :: xc_cam_field_value 不幂等: f(x)=[versionName=1] f(f(x))=[1]  (x='versionName=versionName=1')
+-- C. xc_cam_pkg_fields / xc_cam_pkg_version（stub dumpsys/cmd/pm）
+INV-HOLDS P07 :: cam_pkg_fields: vn⊆[0-9A-Za-z._-]{0,64}、vc⊆[0-9]{0,64}、正常值原样保留（cases=150+1）
+INV-COUNTEREXAMPLE P08 :: cam_pkg_fields 占位值未被滤掉: [N/A->NA] [n/a->na] [None->None] [none->none]
+INV-COUNTEREXAMPLE P09 :: 仅确认安装的包: xc_cam_pkg_version 输出 [com.miui.camera|未知|未知] 但 tuple_parse rc=1（缓存写入分支因此永不命中）
+-- D. xc_platform / xc_soc_series / xc_device_tier / xc_oem
+INV-HOLDS C01 :: xc_platform ∈ {qcom,mtk,exynos,unknown}；xc_oem ∈ {xiaomi,other}（random cases=300）
+INV-HOLDS C03 :: xc_device_tier ∈ {flagship,midrange,unknown}（random cases=300）
+INV-HOLDS C04 :: xc_soc_series: 46 个字面值 + 4 个前缀兜底逐个命中（cases=51）
+INV-COUNTEREXAMPLE C05 :: 全部底层属性为空时 xc_soc_series 输出空串（调用方拿到空世代标签）
+INV-COUNTEREXAMPLE C06 :: platform 与 soc_series 不一致（platform 认出平台但系列不是同名带后缀的档）: [bp= hw=qcom platform=qcom soc_series=qcom] [bp=mediatek hw= platform=mtk soc_series=mediatek] [bp= hw=mediatek platform=mtk soc_series=mediatek] [bp= hw=qcom, kona platform=qcom soc_series=qcom, kona]
+INV-COUNTEREXAMPLE C07 :: 大写/混合大小写的平台/品牌串掉进兜底（大小写敏感）: [SM8550 -> unknown|SM8550|unknown (lowercase 期望 qcom|qcom-8gen2|flagship)] [MT6989 -> unknown|MT6989|unknown] [Exynos9820 -> unknown] [ro.soc.manufacturer=MediaTek -> qcom] [brand=XIAOMI -> other] [brand=POCO -> other]
+INV-COUNTEREXAMPLE C08 :: xc_soc_series 已识别的平台，xc_device_tier 仍是 unknown（两套判定表不同步）: [kalama series=qcom-8gen2 tier=unknown] [pineapple series=qcom-8gen3 tier=unknown] [sun series=qcom-8elite tier=unknown] [taro series=qcom-8gen1 tier=unknown] [waipio series=qcom-8gen1 tier=unknown] [lahaina series=qcom-888 tier=unknown] [kona series=qcom-870 tier=unknown] [canoe series=qcom-8elite-gen5 tier=unknown] [glyph series=qcom-8elite-gen6 tier=unknown]
+-- E. thermal（xc_patch_thermal / xc_thermal_plan）
+INV-COUNTEREXAMPLE W01 :: xc_patch_thermal 不幂等：同档 (+2000,cap=55000) 连调两次 rc=0/0，set_point_clr [set_point_clr 52000] -> [set_point_clr 54000]
+INV-COUNTEREXAMPLE W02 :: xc_patch_thermal 声称严格逆运算被破坏：+2000 后再 -2000，文件变成 [[SS];set_point 54000 54000 56000;set_point_clr 50000;]（+2000 之后是 [[SS];set_point 54000 54000 56000;set_point_clr 52000;]）
+INV-HOLDS W04 :: xc_patch_thermal 参数非法 rc=1 / 无需改动 rc=3 / 每次调用后无 .xcamtmp 残留
+   thermal change: 2: set_point 52000 54000 56000 -> set_point 55000 54000 56000
+   thermal change: 3: set_point_clr 50000 -> set_point_clr 53000
+INV-HOLDS W03 :: xc_patch_thermal 正增量：只改 v+d<=cap 的格子且结果<=cap，其余行逐字不变（边界 fixture）
+INV-COUNTEREXAMPLE W05 :: xc_thermal_plan 不满足交换律（同量不同上限时顺序敏感）: 先55000后60000 => [/x/f|4000|55000] ; 反序 => [/x/f|4000|60000]
+INV-HOLDS W06 :: xc_thermal_plan 幂等且同文件取最大
+INV-HOLDS W06b :: xc_thermal_plan 不同量时取大（与顺序无关）
+INV-HOLDS W07 :: xc_thermal_plan 拒非数字且不建账本
+-- F. xc_patch_override / xc_verify_patch / xc_conf_set
+INV-COUNTEREXAMPLE W08 :: xc_patch_override 把键名当 ERE：key=vendor.camera.log 改写了 vendorXcamera.log => vendor.camera.log=3;other=2;
+INV-COUNTEREXAMPLE W09 :: override 的 value 含 & 被 sed 展开：want [overrideLogLevels=a&b] got [overrideLogLevels=aoverrideLogLevels=1b]
+INV-COUNTEREXAMPLE W09b :: override XML 分支 value 含 & 被 sed 展开: [<Setting name="someKey" value="aname="someKey" value="1b"/>]
+INV-HOLDS W10 :: xc_patch_override 同值重复调用不改文件（第二次 rc=1 XC_PATCH_RESULT=same）
+INV-COUNTEREXAMPLE W11 :: xc_verify_patch 对行数由 1 涨到 4 只 warn 仍返回 rc=0（before=2:1 after=8:4），调用方因此认为补丁自检通过
+INV-HOLDS W11b :: xc_verify_patch: 文件被写空 => 非0
+INV-COUNTEREXAMPLE W12 :: xc_conf_set 不去重：applied.conf 预存两行 ENABLE 时写后仍 2 行（值=true）
+INV-HOLDS W13 :: xc_conf 布尔归一：14 个真/假字面量全部映射到 true/false（穷举）
+-- G. xc_patch_xml_floor
+INV-HOLDS W14 :: xml_floor(devA,mergenumber,min=4,cam=1): 目标抬高/同机其它 cam 不动/其它 device 不动
+INV-HOLDS W14b :: xml_floor 幂等：第二次 XC_PATCH_RESULT=same、文件不动
+INV-HOLDS W14c :: xml_floor 行数守恒
+   changed lines: 8 
+INV-HOLDS W14d :: xml_floor(cam 省略=全部): devA 两颗都抬、devB 不动
+-- H. evidence / data
+INV-HOLDS E01 :: xc_evidence_rank: verified=2>inferred=1>unverified=0，未知输入落 0
+INV-HOLDS E02 :: xc_evidence_tier 输出恒 ∈ {verified,inferred,unverified}（默认 unverified）
+INV-HOLDS D01 :: night-floors.list 数据：16 行五段式(code/soc, 第3-4列下限) + 3 行 self 式(第3列阈值) 全部 ∈ {-} ∪ 0..9，无其它行型
+INV-HOLDS D02 :: profiles 继承图：37 个目录的 base 引用全部存在且无环
+
+SUMMARY: holds=23 counterexamples=17
