@@ -1905,6 +1905,8 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           <div id="arBody" class="status-note" aria-live="polite">打开后读取最近一轮应用事实。</div>
           <button class="btn" id="arExport" type="button">导出脱敏应用报告</button>
           <div class="status-note" id="arNote" role="status">只导出最近一轮的应用摘要与逐条结果，不含原始诊断包。</div>
+          <button class="btn" id="rvLast" type="button">回滚最近一轮（revert-last）</button>
+          <div class="status-note" id="rvNote" role="status">先预演再执行：只回滚最近一轮 apply 改过的属性与文件，被手动改过的条目会拒绝。</div>
         </section>
         <div class="diag-visual">
           <span class="diag-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h4l2.2-6.2 4.4 12.4 2.1-6.2h4.3"/></svg></span>
@@ -3264,6 +3266,36 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       var msg = pvErrLine(out), path = "";
       String(out || "").split("\n").forEach(function(line){ if (line.indexOf("@XOK\tapply-export\t") === 0) path = line.split("\t")[2] || ""; });
       note.textContent = msg ? "导出失败：" + (msg === "timeout" ? "请求超时" : msg) : (path ? "已导出脱敏应用报告：" + path : "导出未返回路径");
+    }, 15000, true);
+  };
+  var rvLastBtn = $("rvLast");
+  if (rvLastBtn) rvLastBtn.onclick = function(){
+    var note = $("rvNote"); if (!note) return;
+    // 第一步：--dry 预演，纯文本透传；确认后才真跑。
+    rvLastBtn.disabled = true; note.textContent = "正在预演回滚（不写入任何东西）…";
+    callWithTimeout("revert-last --dry", function(out){
+      var preview = String(out || "").replace(/@XOK\trevert-last\s*$/, "").trim();
+      if (!preview || /@XERR/.test(preview)) {
+        rvLastBtn.disabled = false;
+        var msg = pvErrLine(out);
+        note.textContent = "预演未通过：" + (msg === "timeout" ? "请求超时" : (msg || "没有可回滚的最近一轮（先 apply）"));
+        return;
+      }
+      if (!window.confirm("以下是将要回滚的最近一轮改动（预演）：\n\n" + preview + "\n\n确认执行真实回滚？")) {
+        rvLastBtn.disabled = false;
+        note.textContent = "已取消，未改动任何东西。";
+        return;
+      }
+      note.textContent = "正在执行回滚…";
+      callWithTimeout("revert-last", function(out2){
+        rvLastBtn.disabled = false;
+        var msg2 = pvErrLine(out2), ok = /@XOK\trevert-last/.test(String(out2 || ""));
+        var sum = "";
+        String(out2 || "").split("\n").forEach(function(line){ if (line.indexOf("回滚完成") === 0 || line.indexOf("预演完成") === 0) sum = line; });
+        note.textContent = ok
+          ? "回滚完成。" + (sum ? " " + sum.replace(/@XOK.*$/, "").trim() : "") + " 详细逐条结果见模块 run/revert-report.tsv。"
+          : "回滚失败：" + (msg2 === "timeout" ? "请求超时" : (msg2 || "未知错误"));
+      }, 20000, true);
     }, 15000, true);
   };
 

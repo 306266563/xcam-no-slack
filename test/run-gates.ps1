@@ -256,6 +256,11 @@ $gates += NewGate 'LUT原生' 'pwsh' @('-NoProfile','-File',"$Root\test\lut-nati
 #     只在主机模拟环境跑，不碰真机；避免每次改动都要上真机反复验收。
 $gates += NewGate 'xaga真机夹具' $gateBash @("$R/test/xaga-real.sh", $R) '真机金样漂移、Camera2 诊断退化、误并微距或超广角、批量读退化' $true $false
 
+# 29.6 属性测试门（PRD-bug-property-tests-20261227）：把修过的每个 bug 变成一条性质断言。
+#     每条性质固定种子生成大量脏输入（空白/分隔符/占位值/截断/混写），
+#     失败打印 PROP-FAIL <BUG-ID> seed=<n> input=<最小反例>；账本 project-docs/BUG-PROPERTY-LEDGER.md。
+$gates += NewGate '属性测试' $gateBash @("$R/test/property/run-property.sh", $R) '修过的 bug 只锁了一种手写输入，换条脏输入再犯' $true $false
+
 # 29 全盘排查门
 #     12 类检查：语法 / toybox 兼容 / 死函数 / 未定义函数 / 配置键 /
 #     指令字段数 / 文件引用 / 版本号 / AI 痕迹 / 包内容 / 关键修复回归 / 危险写法。
