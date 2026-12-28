@@ -2,9 +2,18 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-25，v1.8.10 正式发布。整包新增应用结果六类事实、逐条明细、只读预检与 WebUI 预检/最近应用/脱敏导出，并修复成片与应用风险计时的 0s 问题；同时带上 WebUI 打磨三批（捐赠弹层、操作记录、搜索、预览、夜景只读值等）。正式提交与轻量标签 `v1.8.10` 已推 `origin`，Update 元数据指向本版附件。发布前完整门禁 **39/39、915.3 秒**，发布构建再次全过并出包；无 adb 真机，实际相机写入、WebView 目视与 `/sdcard` 导出仍属未验边界。发布提交、附件校验见下方「发布回执」。
+> 最近一次收尾：2026-12-28，v1.8.12 正式发布。新增 `xcamctl revert-last [--dry]`（只回滚最近一轮 apply 改过的项，逐条校验手动干预）与 WebUI 诊断弹层「回滚最近一轮」入口；未知子命令先加载库再提示；预检快照不再比对 mtime；合入属性测试门与 bug 台账工具。发布前完整门禁 **40/40、876.6 秒**全过，`verify-zip.ps1` **134 通过 / 0 失败**；tag `v1.8.12` 与 `master` 已推 `origin`，GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.12`。本轮无真机（adb 已断开），真机写入与相机出水印属未验边界。发布提交、附件校验见下方「发布回执」。
 
-### 发布回执（2026-12-25，已核远端）
+### 发布回执（2026-12-28，已核远端）
+
+- **GitHub Release**：[相机不摆烂 v1.8.12](https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.12)，非 draft / 非 prerelease，`releases/latest` 实测指向 `v1.8.12`，发布时间 `2026-12-28T09:44:45Z`。发布提交与轻量标签 `v1.8.12` 均为 `5f48fab8cd08650395dc5f12a350d50f9eebc7f7`；Release notes 取自 `changelogs/v1.8.12.md` 单版全文。
+- **发布构建**：`build.ps1` 完整门禁 **40/40 全部通过，876.6 秒**；`verify-zip.ps1` **134 通过 / 0 失败**；产物 `dist/xcam_no_slack-v1.8.12.zip`，**1328718 B**，SHA256 `6fb5a1ac545f1ed64527f4c61bfc669603679124ee3aeda7aa5ed13c414a325e`。包内 `xcam-lut`（AArch64 ELF）SHA256 `1d1230e407e50dd01a8fd7e8c37dd6ade660fc9d80e89b79e55b5dfc0d5b6bf0`。
+- **远端核对**：GitHub API 的 Release 资产名、大小 1328718 B、digest 与本地一致；`master` 的 `update.json` 实测 `version=v1.8.12`、数值 `versionCode=11812`、`zipUrl` 指向本 tag 附件，raw 取回 HTTP 200；`changelogs/v1.8.12.md` raw 取回 HTTP 200。
+- **未验边界**：本轮无 adb 真机；实际相机属性/文件写回、重启持久化、相机出水印与 WebView 目视均未做真机验收。此前 xaga 真机验证（RISK_LEVEL=safe 拦截、vendor 分区只读跳过 file| 补丁）属历史结论。
+
+> 上一次收尾：2026-12-25，v1.8.10 正式发布。整包新增应用结果六类事实、逐条明细、只读预检与 WebUI 预检/最近应用/脱敏导出，并修复成片与应用风险计时的 0s 问题；同时带上 WebUI 打磨三批（捐赠弹层、操作记录、搜索、预览、夜景只读值等）。正式提交与轻量标签 `v1.8.10` 已推 `origin`，Update 元数据指向本版附件。发布前完整门禁 **39/39、915.3 秒**，发布构建再次全过并出包；无 adb 真机，实际相机写入、WebView 目视与 `/sdcard` 导出仍属未验边界。发布提交、附件校验见下方「发布回执」。
+
+### 发布回执（2026-12-25，v1.8.10，已核远端）
 
 - **GitHub Release**：[相机不摆烂 v1.8.10](https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.10)，非 draft / 非 prerelease，`releases/latest` 实测指向 `v1.8.10`，发布时间 `2026-12-25T10:28:54Z`。发布提交与轻量标签 `v1.8.10` 均为 `7aba3a0fe82069315cc59e863175495f45eac581`；Release notes 为 `changelogs/v1.8.10.md` 单版全文并含圣诞尾句。
 - **发布构建**：`tools/release.ps1 -Force` 全流程成功；`build.ps1` 完整门禁 **39/39 全部通过，954.4 秒**；`verify-zip.ps1` **134 通过 / 0 失败**。产物 `dist/xcam_no_slack-v1.8.10.zip`，**1324518 B**，SHA256 `b28aabad13eb5924dd33cbdc39b87253ad600662d75e235763360b091902b895`。
