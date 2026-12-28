@@ -37,7 +37,7 @@ printf 'prop|ro.xcam.enh|on\n' > "$T_MOD/profiles/fast-camera/overrides.list"
 xc_conf_set ENABLE_FAST_CAMERA true >/dev/null
 printf 'old=before\n' > "$T_TMP/cam/cam.txt"; printf 'eq=1\n' > "$T_TMP/cam/same.txt"; printf '<Setting name="Other" value="x"/>\n' > "$T_TMP/cam/miss.xml"
 printf '[CPU]\nset_point 50000 51000\n' > "$T_TMP/therm/th.conf"; printf old > "$T_TMP/props/ro.xcam.same"
-snap(){ (find "$T_MOD" "$T_TMP/props" "$T_TMP/cam" "$T_TMP/therm" -type f -exec sha256sum {} + 2>/dev/null; ls -la "$T_MOD/run" "$T_TMP/cam" "$T_TMP/therm") | LC_ALL=C sort; }
+snap(){ (find "$T_MOD" "$T_TMP/props" "$T_TMP/cam" "$T_TMP/therm" -type f -exec sha256sum {} + 2>/dev/null; find "$T_MOD/run" "$T_TMP/cam" "$T_TMP/therm" -mindepth 1 -printf '%p\t%y\t%s\n' 2>/dev/null) | LC_ALL=C sort; }
 echo '== 一、只读预检：六类、继承/增强、零写入 =='
 B="$(snap)"; xc_plan_run pv > "$T_TMP/plan.out"; eq 'plan 成功' 0 $?; A="$(snap)"; eq 'plan 前后快照逐字节一致' "$B" "$A"
 has $'@XKV\tpl_total\t3\t2\t1\t2\t1\t1\t' "$(cat "$T_TMP/plan.out")" '六类预计覆盖 改值3/同值2/拦截1/缺项2/失败1/待合并1'

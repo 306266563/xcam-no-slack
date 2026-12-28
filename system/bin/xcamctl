@@ -4179,7 +4179,7 @@ main() {
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;
 		webui)    _xc_source_common; xc_cmd_webui "$@" ;;
 		help|--help|-h|"") xc_usage ;;
-		*) xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;
+		*) _xc_source_common; xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;
 	esac
 }
 
