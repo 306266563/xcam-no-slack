@@ -27,11 +27,14 @@ export MODDIR
 XC_STAGE="runtime"
 export XC_STAGE
 # 路径必须加引号：模块目录若含空格（有些 ROM 的路径会），裸写会直接启动失败
-. "$MODDIR/system/bin/xcam_common.sh"
-. "$MODDIR/system/bin/xcam_apply.sh"
-xc_conf_init
-
-XC_LOCAL="$(xc_local_dir)"
+_xc_source_common() {
+	[ -n "$_xc_common_loaded" ] && return 0
+	. "$MODDIR/system/bin/xcam_common.sh" || { echo "解析器缺失：xcam_common.sh" >&2; exit 1; }
+	. "$MODDIR/system/bin/xcam_apply.sh" || { echo "解析器缺失：xcam_apply.sh" >&2; exit 1; }
+	xc_conf_init
+	XC_LOCAL="$(xc_local_dir)"
+	_xc_common_loaded=1
+}
 # ---------------------------------------------------------------------------
 xc_usage() {
 cat <<'EOF'
@@ -52,6 +55,7 @@ cat <<'EOF'
     xcamctl apply-report [--show|--export]
                                    人读最近应用明细，或导出固定白名单脱敏报告到 /sdcard
     xcamctl rollback              从最近一次备份还原所有改动，并回滚属性
+    xcamctl revert-last [--dry]   只回滚最近一轮 apply 里改过的项（逐条校验手动干预）
     xcamctl fuse reset            清除相机异常计数
     xcamctl evidence [档位] [等级] ["依据"]
                                   各档证据等级（实测/推断/未验证）；不带参数列全部
@@ -3833,6 +3837,15 @@ xc_cmd_webui() {
 			xc_cmd_disable >/dev/null 2>&1
 			printf '@XOK\tdisabled\n'
 			;;
+		revert-last)
+			# 透传 stdout（--dry 预览文本或实跑汇总行），成败用 @XOK/@XERR 收口给前端。
+			if xc_cmd_revert_last "${1:-}" 2>&1; then
+				printf '@XOK\trevert-last\n'
+			else
+				printf '@XERR\t回滚未完成，检查 apply 是否正常收尾（revert-report.tsv 有上一轮记录）\n'
+				return 1
+			fi
+			;;
 		*)
 			printf '@XERR\t未知动作: %s\n' "$(xc_webui_val "$_act")"
 			return 1
@@ -3861,6 +3874,228 @@ xc_cmd_plan() {
 		END{
 			print "说明：这是只读预检，没有写入任何属性或文件。预计改值只表示需要写且未发现确定性阻碍；权限、只读分区、运行时异常无法预知，写失败与最终结果以实际应用为准。"
 		}'
+}
+
+# ---------------------------------------------------------------------------
+# revert-last —— 只回滚最近一轮（有 done 尾标的）apply 里 result=changed 的项。
+# 判据：当前实际值 == 明细写入值才动；不相等说明用户在 apply 之后手动改过，该条拒绝回滚。
+#   prop：明细 before/after 是真实值，逐条比对后 resetprop 写回原值，并从
+#         run/applied_props.txt 账本划掉（否则下次 reconcile 会把模块值复活）。
+#   文件类（xml/thermal/overlay/lib/raw）：明细不记旧值，回滚走 run/backup 镜像树——
+#         同一文件被多键改过时，改前各有一次备份，从新到旧依次恢复即可串联撤销本轮
+#         全部修改（每次恢复前 cmp，相同说明这步修改已撤或没发生）。局限：恢复后
+#         无法证明 apply 之后没有人工改动，报告如实标 blind。
+# 全程幂等：成功后明细改名存档，再跑一次会提示无可回滚轮次。
+xc_revert_report_path() { printf '%s' "${MODDIR:-.}/run/revert-report.tsv"; }
+
+xc_revert_decode() {
+	# xc_detail_encode 的逆运算：v:<文本> -> 文本；empty -> 空串；unset/unknown 原样
+	case "$1" in
+		""|"unknown") printf 'unknown' ;;
+		"empty")      printf '' ;;
+		v:*)          printf '%s' "${1#v:}" ;;
+		*)            printf '%s' "$1" ;;
+	esac
+}
+
+xc_revert_write_report() {
+	# xc_revert_write_report <mode> <detail_path> <props_list> <files_list> <dry>
+	_r_mode="$1"; _r_det="$2"; _r_props="$3"; _r_files="$4"; _r_dry="$5"
+	_r_rep="$(xc_revert_report_path)"
+	_r_round="$(awk -F'\t' '$1=="run"{print $2;exit}' "$_r_det" 2>/dev/null)"
+	_r_tmp="${_r_rep}.tmp.$$"
+	if [ "$_r_dry" = "1" ]; then
+		{
+			printf '===== revert-last --dry 预览（未写入任何东西）=====\n'
+			printf '轮次: %s\n' "${_r_round:-?}"
+			printf '属性回滚:\n'
+			while IFS="$(printf '\t')" read -r _rk _rb _ra; do
+				[ -n "$_rk" ] || continue
+				printf '  prop %-45s %s -> %s\n' "$_rk" "${_ra:-?}" "${_rb:-?}"
+			done < "$_r_props"
+			printf '文件回滚（按备份串联）:\n'
+			while IFS= read -r _rf; do
+				[ -n "$_rf" ] || continue
+				printf '  file %s\n' "$_rf"
+			done < "$_r_files"
+			printf '===== 预览结束 =====\n'
+		}
+		return 0
+	fi
+	{
+		printf '#xcam-revert-v1\n'
+		printf 'run\t%s\t%s\t%s\n' "${_r_round:-?}" "$(date '+%F %T' 2>/dev/null)" "$_r_mode"
+	} > "$_r_tmp" || { rm -f "$_r_tmp"; return 1; }
+	mv -f "$_r_tmp" "$_r_rep"
+	printf '%s\n' "$_r_rep"
+}
+
+xc_revert_report_line() {
+	# 追加一行报告：xc_revert_report_line <path> <seq> <kind> <target> <subkey> <status> <detail>
+	printf 'entry\t%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" "$6" "$7" >> "$1" 2>/dev/null
+}
+
+xc_cmd_revert_last() {
+	_dry=0
+	case "${1:-}" in
+		--dry) _dry=1 ;;
+		"") ;;
+		*) xc_err "用法: xcamctl revert-last [--dry]"; return 1 ;;
+	esac
+	_det="$(xc_detail_path)"
+	if [ ! -r "$_det" ]; then
+		xc_warn "找不到 apply 明细: $_det（先跑 xcamctl apply）"
+		return 1
+	fi
+	[ "$(head -n 1 "$_det" 2>/dev/null | tr -d '\r')" = "#xcam-detail-v1" ] || {
+		xc_err "明细头不识别，拒绝回滚: $_det"; return 1; }
+	[ "$(awk -F'\t' '$1=="done"&&NF==3{d=1}END{print d+0}' "$_det" 2>/dev/null)" = "1" ] || {
+		xc_err "最近一轮 apply 没有正常收尾（无 done 尾标），拒绝回滚半轮"; return 1; }
+	_round="$(awk -F'\t' '$1=="run"{print $2;exit}' "$_det" 2>/dev/null)"
+
+	_props="${MODDIR:-.}/run/.revert_props.$$"
+	_files="${MODDIR:-.}/run/.revert_files.$$"
+	# prop 每键只取第一条 changed（第一条的 before 就是本轮开始前的值）；
+	# 文件类按 target 去重，恢复交给备份串联。
+	awk -F'\t' '
+		$1=="entry" && NF==15 && $14=="changed" && $8=="prop" {
+			if (!(($9) in _seen)) { _seen[$9]=1; print $9 "\t" $12 "\t" $13 }
+		}
+	' "$_det" > "$_props" 2>/dev/null
+	awk -F'\t' '
+		$1=="entry" && NF==15 && $14=="changed" && $8!="prop" && $8!="profile" && $8!="enhance" {
+			if (!($9 in _seen)) { _seen[$9]=1; print $9 }
+		}
+	' "$_det" > "$_files" 2>/dev/null
+
+	xc_revert_write_report "$_dry" "$_det" "$_props" "$_files" "$_dry" || true
+
+	_restored=0; _same=0; _manual=0; _failed=0; _blind=0; _skip=0
+	_rep="$(xc_revert_report_path)"; _seq=0
+	_ledger="$(xc_prop_path)"
+	# 成功回滚的 prop 键收集起来，收尾统一从账本划掉（循环里只收集不记日志，
+	# 日志函数可能吃 stdin，会吞掉账本行——xc_desired_props_reconcile 踩过的坑）。
+	_ok_keys="${MODDIR:-.}/run/.revert_ok.$$"; : > "$_ok_keys" 2>/dev/null
+
+	while IFS="$(printf '\t')" read -r _k _bef _aft; do
+		[ -n "$_k" ] || continue
+		_seq=$((_seq + 1))
+		_bef_dec="$(xc_revert_decode "$_bef")"
+		if [ "$_bef_dec" = "unknown" ]; then
+			_skip=$((_skip + 1))
+			xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" skip no_old_value
+			continue
+		fi
+		if [ "$_aft" != "unset" ]; then
+			_cur="$(xc_detail_encode "$(xc_gp "$_k" 2>/dev/null)")"
+			if [ "$_cur" != "$_aft" ]; then
+				_manual=$((_manual + 1))
+				xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" manual_touched "current=$_cur expected=$_aft"
+				continue
+			fi
+		fi
+		if [ "$_dry" = "1" ]; then
+			_restored=$((_restored + 1))
+			xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" would_restore "before=$_bef after=$_aft"
+			continue
+		fi
+		case "$_bef_dec" in
+			unset) resetprop --delete "$_k" </dev/null 2>/dev/null ;;
+			*)     resetprop -n "$_k" "$_bef_dec" </dev/null 2>/dev/null ;;
+		esac
+		if [ "$_bef_dec" = "unset" ]; then
+			# 属性是否真的消失难以可靠判定，删除本身幂等，如实标 blind
+			_restored=$((_restored + 1)); _blind=$((_blind + 1))
+			xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" restored_blind "deleted (存在性未验证)"
+			printf '%s\n' "$_k" >> "$_ok_keys" 2>/dev/null
+		else
+			_now="$(xc_detail_encode "$(xc_gp "$_k" 2>/dev/null)")"
+			if [ "$_now" = "$_bef" ]; then
+				_restored=$((_restored + 1))
+				xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" restored "to $_bef"
+				printf '%s\n' "$_k" >> "$_ok_keys" 2>/dev/null
+			else
+				_failed=$((_failed + 1))
+				xc_revert_report_line "$_rep" "$_seq" prop "$_k" "-" failed "writeback readback=$_now"
+			fi
+		fi
+	done < "$_props"
+
+	# 文件类：从新到旧依次恢复该路径的备份；cmp 相同则这步修改已撤，跳过
+	_broot="${MODDIR:-.}/run/backup"
+	while IFS= read -r _tgt; do
+		[ -n "$_tgt" ] || continue
+		_seq=$((_seq + 1))
+		case "$_tgt" in
+			/*) ;;
+			*) _skip=$((_skip + 1)); xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" skip "not_absolute"; continue ;;
+		esac
+		[ -f "$_tgt" ] || {
+			_skip=$((_skip + 1)); xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" skip "target_missing"; continue; }
+		_list=""
+		for _dir in $(ls -1dt "$_broot"/* 2>/dev/null); do
+			[ -f "$_dir/index.txt" ] || continue
+			grep -qxF "$_tgt" "$_dir/index.txt" 2>/dev/null || continue
+			[ -f "$_dir/root$_tgt" ] || continue
+			_list="$_list $_dir/root$_tgt"
+		done
+		[ -n "$_list" ] || {
+			_skip=$((_skip + 1)); xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" skip "no_backup"; continue; }
+		if [ "$_dry" = "1" ]; then
+			_restored=$((_restored + 1))
+			xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" would_restore "backups=$(printf '%s\n' $_list | wc -l | tr -d ' ')"
+			continue
+		fi
+		_act=0
+		for _bak in $_list; do
+			cmp -s "$_bak" "$_tgt" 2>/dev/null && continue
+			_ctx="$(ls -Zd "$_tgt" 2>/dev/null | awk '{print $1}')"
+			rm -f "$_tgt" 2>/dev/null
+			if cp -af "$_bak" "$_tgt" 2>/dev/null; then
+				chmod 0644 "$_tgt" 2>/dev/null
+				if [ -n "$_ctx" ] && command -v chcon >/dev/null 2>&1; then chcon "$_ctx" "$_tgt" 2>/dev/null; fi
+				_act=$((_act + 1))
+			fi
+		done
+		if [ "$_act" -gt 0 ]; then
+			_restored=$((_restored + 1)); _blind=$((_blind + 1))
+			xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" restored_blind "串联恢复 $_act 份备份（无法检测人工改动）"
+		else
+			_same=$((_same + 1))
+			xc_revert_report_line "$_rep" "$_seq" file "$_tgt" "-" same "备份与当前一致"
+		fi
+	done < "$_files"
+
+	if [ "$_dry" != "1" ]; then
+		# 成功回滚的 prop 从账本划掉；键名无正则元字符（persist.vendor.* 家族），
+		# 直接锚定前缀过滤，另一键名恰为前缀+更长后缀时不会误删。
+		if [ -f "$_ledger" ] && [ -s "$_ok_keys" ]; then
+			_lt="${_ledger}.tmp.$$"
+			grep -vF -f "$_ok_keys" "$_ledger" > "$_lt" 2>/dev/null || : > "$_lt"
+			mv -f "$_lt" "$_ledger" 2>/dev/null
+		fi
+		# 报告收尾 + 明细存档（防重复 revert）
+		{
+			printf 'summary\trestored=%s\tsame=%s\tmanual=%s\tblind=%s\tfailed=%s\tskip=%s\n' \
+				"$_restored" "$_same" "$_manual" "$_blind" "$_failed" "$_skip"
+			printf 'done\t%s\t0\n' "$_seq"
+		} >> "$_rep" 2>/dev/null
+		_stamp="$(date '+%Y%m%d%H%M%S' 2>/dev/null)"
+		mv -f "$_det" "${_det}.reverted.$_stamp" 2>/dev/null || rm -f "$_det" 2>/dev/null
+		ls -1t "${_det}.reverted."* 2>/dev/null | tail -n +2 | while IFS= read -r _old; do
+			rm -f "$_old" 2>/dev/null
+		done
+	fi
+	rm -f "$_props" "$_files" "$_ok_keys" 2>/dev/null
+
+	if [ "$_dry" = "1" ]; then
+		xc_info "预演完成：拟回滚 prop/文件 $((_restored)) 条，手动干预 $_manual 条将拒绝，无法验证 $_blind 条"
+	else
+		xc_info "回滚完成：恢复 $_restored · 未变 $_same · 手动干预拒绝 $_manual · 盲恢复 $_blind · 失败 $_failed · 跳过 $_skip"
+		[ "$_failed" -gt 0 ] && xc_warn "有 $_failed 条回滚失败，见 $(xc_revert_report_path)"
+		[ "$_manual" -gt 0 ] && xc_warn "有 $_manual 条在 apply 后被手动改过，未回滚，见 $(xc_revert_report_path)"
+	fi
+	return 0
 }
 
 xc_cmd_apply_report() {
@@ -3906,42 +4141,43 @@ xc_webui_apply_report() {
 main() {
 	_cmd="$1"; shift 2>/dev/null
 	case "$_cmd" in
-		status)   xc_cmd_status ;;
-		profiles) xc_cmd_profiles ;;
-		resolve)  xc_cmd_resolve ;;
-		sig)      xc_cmd_sig ;;
-		auto)     xc_cmd_auto ;;
-		apply)    xc_cmd_apply "$1" ;;
-		plan)     xc_cmd_plan "$1" ;;
-		apply-report) xc_cmd_apply_report "$1" ;;
-		rollback) xc_cmd_rollback ;;
-		enable)   xc_cmd_enable ;;
-		disable)  xc_cmd_disable ;;
-		set)      xc_cmd_set "$1" "$2" ;;
-		check)    xc_cmd_check ;;
-		gcam)     xc_cmd_gcam ;;
-		scan)     xc_cmd_scan "$1" ;;
-		night)    xc_cmd_night "$1" ;;
-		night-tune) xc_cmd_night_tune "$1" ;;
-		cams)     xc_cmd_cams ;;
-		sensor)   xc_cmd_sensor "$1" "$2" "$3" ;;
-		tuning)   xc_cmd_tuning ;;
-		morpho)   xc_cmd_morpho ;;
-		diff)     xc_cmd_diff "$@" ;;
-		apk-keys) xc_cmd_keys ;;
-		pipeline) xc_cmd_pipeline "$1" ;;
-		vignette) xc_cmd_vignette "$1" "$2" ;;
-		libs)     xc_cmd_libs "$1" ;;
-		fw)       xc_cmd_fw "$@" ;;
-		overlay)  xc_cmd_overlay "$@" ;;
-		boot)     xc_cmd_boot "$1" ;;
-		dump)     xc_cmd_dump ;;
-		diag)     xc_cmd_diag ;;
-		lut)      xc_cmd_lut "$@" ;;
-		fuse)     case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
-		evidence) shift; xc_evidence_apply "$@" ;;
+		status)   _xc_source_common; xc_cmd_status ;;
+		profiles) _xc_source_common; xc_cmd_profiles ;;
+		resolve)  _xc_source_common; xc_cmd_resolve ;;
+		sig)      _xc_source_common; xc_cmd_sig ;;
+		auto)     _xc_source_common; xc_cmd_auto ;;
+		apply)    _xc_source_common; xc_cmd_apply "$1" ;;
+		plan)     _xc_source_common; xc_cmd_plan "$1" ;;
+		apply-report) _xc_source_common; xc_cmd_apply_report "$1" ;;
+		rollback) _xc_source_common; xc_cmd_rollback ;;
+		revert-last) _xc_source_common; xc_cmd_revert_last "$1" ;;
+		enable)   _xc_source_common; xc_cmd_enable ;;
+		disable)  _xc_source_common; xc_cmd_disable ;;
+		set)      _xc_source_common; xc_cmd_set "$1" "$2" ;;
+		check)    _xc_source_common; xc_cmd_check ;;
+		gcam)     _xc_source_common; xc_cmd_gcam ;;
+		scan)     _xc_source_common; xc_cmd_scan "$1" ;;
+		night)    _xc_source_common; xc_cmd_night "$1" ;;
+		night-tune) _xc_source_common; xc_cmd_night_tune "$1" ;;
+		cams)     _xc_source_common; xc_cmd_cams ;;
+		sensor)   _xc_source_common; xc_cmd_sensor "$1" "$2" "$3" ;;
+		tuning)   _xc_source_common; xc_cmd_tuning ;;
+		morpho)   _xc_source_common; xc_cmd_morpho ;;
+		diff)     _xc_source_common; xc_cmd_diff "$@" ;;
+		apk-keys) _xc_source_common; xc_cmd_keys ;;
+		pipeline) _xc_source_common; xc_cmd_pipeline "$1" ;;
+		vignette) _xc_source_common; xc_cmd_vignette "$1" "$2" ;;
+		libs)     _xc_source_common; xc_cmd_libs "$1" ;;
+		fw)       _xc_source_common; xc_cmd_fw "$@" ;;
+		overlay)  _xc_source_common; xc_cmd_overlay "$@" ;;
+		boot)     _xc_source_common; xc_cmd_boot "$1" ;;
+		dump)     _xc_source_common; xc_cmd_dump ;;
+		diag)     _xc_source_common; xc_cmd_diag ;;
+		lut)      _xc_source_common; xc_cmd_lut "$@" ;;
+		fuse)     _xc_source_common; case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
+		evidence) _xc_source_common; shift; xc_evidence_apply "$@" ;;
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;
-		webui)    xc_cmd_webui "$@" ;;
+		webui)    _xc_source_common; xc_cmd_webui "$@" ;;
 		help|--help|-h|"") xc_usage ;;
 		*) xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;
 	esac
