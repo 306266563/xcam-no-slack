@@ -2,9 +2,9 @@
 
 当前进度、已知问题、下次接手要看什么。原 PROJECT-STATE.md / NEXT-SESSION.md 已并入本文件。
 
-> 最近一次收尾：2026-12-29，v1.8.13「徕卡水印」按参考图改造（白底通栏条 + 红标右移 + 竖分隔线 + 右侧参数/经纬度左对齐），**未发版**（未 commit、未 push）。classic/light 走通栏条版式，红标放 x=370/635、宽 28/635、竖线 x=408/635；右侧两行统一起点 x=420/635 左对齐，机型行整行粗体（含 xiaomi 段）；参数/ISO/经纬度都取自 EXIF，随照片变化；outline/minimal 仍走旧四角块布局。门禁：`pwsh test/lut-native-gate.ps1` 98/0，`bash test/test-lut.sh` 65/0；交叉编译 `system/bin/xcam-lut` 302160 字节（NDK r27d，API 21，SHA256 d04e6384aab0862969caf86435e6df2e00f10aede60ff3c5682115af9e4415a3）。`adb devices` 无在线设备，xaga 真机二次实测待补。发 v1.8.13 待用户确认。
+> 最近一次收尾：2026-12-29，**v1.8.13 正式发布**。徕卡风格成片水印（离线红标 + 机型/参数/日期/GPS 底栏）已上线：`xcam-lut --watermark`、`xcamctl watermark show|set|reset`、`lut ... --watermark` 透传、WebUI 水印设置区与「给最近一张加水印」按钮。完整门禁 40/40 全过；`build.ps1` 出包 `dist/xcam_no_slack-v1.8.13.zip`（1365796 B，SHA256 `1d40ffa28669951b517e395a7bddd2b5f45f46bcb666b3f00d2d4835ea63568b`），`verify-zip.ps1` 134 通过 / 0 失败、134 个文件；tag `v1.8.13` 与 `master` 已推 `origin`，GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.13`。发布提交与轻量标签均为 `517ff0b7f7abd0b6391af585bb98b4ac34eaddb7`。无 adb 在线设备，真机端上二次实测仍属未验边界。发布回执见下方。
 
-### v1.8.13 徕卡水印（2026-12-29，未发版）
+### v1.8.13 徕卡水印（2026-12-29，已发版）
 
 - 功能：native `--watermark` / `--wm-preset classic|light|outline|minimal` / `--wm-pos br|bl|tr|tl` / `--wm-scale 5..200`（默认 60）/ `--wm-margin 0..200` / `--wm-fields model,params,date,gps|none`（默认 model,params,date,gps）；解析 EXIF IFD0→0x8825 GPS IFD 的度分秒与 N/S/E/W 转为十进制度，无 GPS 数据不画该行；带水印按 EXIF Orientation 旋正并把输出 Orientation 写为 1；输出 `原名_m9_wm.jpg` / `原名_m3_wm.jpg` / 仅水印 `原名_wm.jpg`；派生图 `_wm` / `_m9_wm` / `_m3_wm` 不进挑最新与批处理。
 - CLI：`xcamctl watermark [show]` / `set 键 值` / `reset`，配置 `run/watermark.conf` 五键 `WM_PRESET` / `WM_POS` / `WM_SCALE` / `WM_MARGIN` / `WM_FIELDS`（缺键坏值回默认；非法值报错 rc=1 不写）；`lut ... --watermark` 读配置转 `--wm-*`，命令行显式优先；`xc_err` 写 stdout。
@@ -12,6 +12,14 @@
 - 文件：native/xcam-lut/{xcam_lut.c, wm_render.h, wm_font.h, wm_mask.h, gen_wm_font.py, gen_wm_mask.py}、system/bin/xcamctl、system/bin/xcam-lut（重建）、webroot/index.html、test/test-lut.sh、test/lut-native-gate.ps1、native/xcam-lut/test_xcam_lut.py、README.md（§7.6 / §7.6.1、命令表、目录树、配置表）、changelogs/v1.8.13.md、changelog.md、module.prop、update.json、project-docs/PRD-v1.8.13-leica-watermark.md（§九执行记录）、本文件。
 - 门禁踩坑：更新链路门禁要求 changelog 每行显示宽 ≤68 列（CJK 记 2 列）且新 changelog 必须被 git 跟踪（`git ls-files --error-unmatch`）→ 折行 + `git add -N changelogs/v1.8.13.md` 后单跑 `test/check-update-json.ps1` 25 项通过。`test/test-lut.sh` 假 xcam-lut 需单步 `shift` 才能吃下无值开关 `--watermark`。
 - 未验边界：无 adb 在线设备，真机未验；不宣称相机直出徕卡水印；性能数字待真机。
+
+### 发布回执（2026-12-29，v1.8.13，已核远端）
+
+- **GitHub Release**：[相机不摆烂 v1.8.13](https://github.com/306266563/xcam-no-slack/releases/tag/v1.8.13)，非 draft / 非 prerelease，`releases/latest` 实测指向 `v1.8.13`，发布时间 `2026-12-29T14:04:47Z`。发布提交与轻量标签 `v1.8.13` 均为 `517ff0b7f7abd0b6391af585bb98b4ac34eaddb7`；Release notes 取自 `changelogs/v1.8.13.md` 单版全文。
+- **发布构建**：`build.ps1` 完整门禁 **40/40 全部通过**；`verify-zip.ps1` **134 通过 / 0 失败**；产物 `dist/xcam_no_slack-v1.8.13.zip`，**1365796 B**，SHA256 `1d40ffa28669951b517e395a7bddd2b5f45f46bcb666b3f00d2d4835ea63568b`。包内 `xcam-lut`（AArch64 ELF）302160 B，SHA256 `d04e6384aab0862969caf86435e6df2e00f10aede60ff3c5682115af9e4415a3`。
+- **远端核对**：GitHub API 的 Release 资产名、大小 1365796 B、digest 与本地一致；重新下载的 Release 附件实算 SHA256 与本地一致。`master` 的 `update.json` 实测 `version=v1.8.13`、数值 `versionCode=11813`、`zipUrl` 指向本 tag 附件；`changelogs/v1.8.13.md` raw 取回 HTTP 200。
+- **未验边界**：本轮无 adb 真机；端上 `xcam-lut` 实测、相机出水印与 WebView 目视均未做真机验收。相机属性/文件写回、重启持久化沿用历史结论。
+
 > 上一次收尾：2026-12-28，v1.8.12 正式发布。新增 `xcamctl revert-last [--dry]`（只回滚最近一轮 apply 改过的项，逐条校验手动干预）与 WebUI 诊断弹层「回滚最近一轮」入口；未知子命令先加载库再提示；预检快照不再比对 mtime；合入属性测试门与 bug 台账工具。发布前完整门禁 **40/40、876.6 秒**全过，`verify-zip.ps1` **134 通过 / 0 失败**；tag `v1.8.12` 与 `master` 已推 `origin`，GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.12`。本轮无真机（adb 已断开），真机写入与相机出水印属未验边界。发布提交、附件校验见下方「发布回执」。
 
 ### 发布回执（2026-12-28，已核远端）
