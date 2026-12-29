@@ -43,8 +43,9 @@ function Needs-Build([string]$artifact, [string[]]$inputs) {
 	return $false
 }
 
-$needHost = Needs-Build $hostExe @($source)
-$needCore = Needs-Build $coreExe @($source, $coreSrc)
+$headers = @('wm_render.h', 'wm_mask.h', 'wm_font.h') | ForEach-Object { Join-Path $srcDir $_ }
+$needHost = Needs-Build $hostExe (@($source) + $headers)
+$needCore = Needs-Build $coreExe (@($source, $coreSrc) + $headers)
 if ($zig -and ($needHost -or $needCore -or $env:XCAM_LUT_FORCE_REBUILD)) {
 	if (-not (Test-Path $build)) { New-Item -ItemType Directory -Path $build | Out-Null }
 	$common = @('cc', '-O2', '-std=c11', '-Wall', '-Wextra', '-Wno-unused-function', '-Wno-unused-parameter', '-Wno-sign-compare', '-static')

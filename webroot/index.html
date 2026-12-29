@@ -440,6 +440,13 @@ html[data-sheet="1"] #app,html[data-sheet="1"] #tabbar{pointer-events:none}
 .lut-actions{margin-top:13px}
 .lut-actions .btn{margin-top:7px}
 .lut-actions .btn:first-child{margin-top:0}
+.wm-card{margin-top:11px}
+.wm-buttons{display:flex;gap:8px;margin-top:9px}
+.wm-buttons .btn{flex:1}
+#lut-wm{width:100%;margin-top:10px}
+.wm-card .scope-field{margin-top:8px}
+.wm-card .scope-field:first-of-type{margin-top:4px}
+.wm-card .appearance-switch{margin-top:4px}
 #lutnote{margin-top:11px;padding:10px 12px;border-radius:15px;background:var(--surface-2);font-size:11.5px;line-height:1.62;color:var(--sub);overflow-wrap:anywhere}
 
 /* 底栏：悬浮玻璃胶囊，保留原有拖拽液体镜片效果 */
@@ -1782,6 +1789,73 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
             <button class="btn" type="button" id="lut-m3">M3 调色最近一张照片</button>
           </div>
         </div>
+        <section class="sheet-card wm-card" id="wm-settings" aria-label="徕卡水印样式">
+          <div class="nt-tune-head"><strong>徕卡水印</strong><small>红标 + 参数栏叠在成片上 · 原图不改</small></div>
+          <div class="scope-field">
+            <div class="scope-title"><strong>水印样式</strong><em>WM_PRESET</em></div>
+            <div class="seg mini" id="wm-preset">
+              <span class="seg-ink" aria-hidden="true"></span>
+              <button type="button" data-wm-preset="classic" aria-pressed="true">经典</button>
+              <button type="button" data-wm-preset="light" aria-pressed="false">浅色</button>
+              <button type="button" data-wm-preset="outline" aria-pressed="false">描边</button>
+              <button type="button" data-wm-preset="minimal" aria-pressed="false">极简</button>
+            </div>
+          </div>
+          <div class="scope-field">
+            <div class="scope-title"><strong>水印位置</strong><em>WM_POS</em></div>
+            <div class="seg mini" id="wm-pos">
+              <span class="seg-ink" aria-hidden="true"></span>
+              <button type="button" data-wm-pos="br" aria-pressed="true">右下</button>
+              <button type="button" data-wm-pos="bl" aria-pressed="false">左下</button>
+              <button type="button" data-wm-pos="tr" aria-pressed="false">右上</button>
+              <button type="button" data-wm-pos="tl" aria-pressed="false">左上</button>
+            </div>
+          </div>
+          <div class="stepper-field">
+            <div class="stepper-top">
+              <div class="stepper-copy"><strong>红标大小</strong><em>WM_SCALE · 千分比</em></div>
+              <div class="stepper" role="group" aria-label="红标大小">
+                <button class="step-btn" type="button" data-step="wm-scale" data-dir="-1" aria-label="减小红标大小">−</button>
+                <input class="num" id="wm-scale" type="number" min="5" max="200" step="1" inputmode="numeric" value="60" aria-label="红标大小">
+                <button class="step-btn" type="button" data-step="wm-scale" data-dir="1" aria-label="增大红标大小">+</button>
+              </div>
+            </div>
+            <p class="stepper-caption">相对照片短边的千分比：60 ≈ 短边 6%（红标直径）；5 ~ 200。</p>
+          </div>
+          <div class="stepper-field">
+            <div class="stepper-top">
+              <div class="stepper-copy"><strong>边距</strong><em>WM_MARGIN · 千分比</em></div>
+              <div class="stepper" role="group" aria-label="水印边距">
+                <button class="step-btn" type="button" data-step="wm-margin" data-dir="-1" aria-label="减小边距">−</button>
+                <input class="num" id="wm-margin" type="number" min="0" max="200" step="1" inputmode="numeric" value="20" aria-label="水印边距">
+                <button class="step-btn" type="button" data-step="wm-margin" data-dir="1" aria-label="增大边距">+</button>
+              </div>
+            </div>
+            <p class="stepper-caption">水印离最近两条边的距离，与红标大小同为千分比；0 ~ 200。</p>
+          </div>
+          <div class="appearance-switch">
+            <div class="t"><strong>机型</strong><em>EXIF Model，如 Xiaomi 15 Ultra</em></div>
+            <button class="sw" id="wm-f-model" type="button" role="switch" aria-checked="true" aria-label="显示机型"></button>
+          </div>
+          <div class="appearance-switch">
+            <div class="t"><strong>拍摄参数</strong><em>焦距 / 光圈 / 快门 / ISO</em></div>
+            <button class="sw" id="wm-f-params" type="button" role="switch" aria-checked="true" aria-label="显示拍摄参数"></button>
+          </div>
+          <div class="appearance-switch">
+            <div class="t"><strong>拍摄时间</strong><em>DateTimeOriginal</em></div>
+            <button class="sw" id="wm-f-date" type="button" role="switch" aria-checked="true" aria-label="显示拍摄时间"></button>
+          </div>
+          <div class="appearance-switch">
+            <div class="t"><strong>经纬度</strong><em>EXIF GPS · 十进制度（照片无 GPS 不显示）</em></div>
+            <button class="sw" id="wm-f-gps" type="button" role="switch" aria-checked="true" aria-label="显示经纬度"></button>
+          </div>
+          <div class="wm-buttons">
+            <button class="btn primary" type="button" id="wm-save">保存水印设置</button>
+            <button class="btn" type="button" id="wm-reset">恢复默认</button>
+          </div>
+          <div class="note" id="wm-note">保存在 run/watermark.conf，点保存才写入；四个字段都关等同 WM_FIELDS=none（只画红标）；照片没有 GPS 数据时不画经纬度行。</div>
+        </section>
+        <button class="btn" type="button" id="lut-wm">给最近一张加水印</button>
         <div class="note" id="lutnote">仅处理 /sdcard/DCIM/Camera 最新一张 JPEG；处理时可继续操作页面。</div>
       </div>
 
@@ -3326,6 +3400,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
       sheetEnterTimer = setTimeout(function(){ sheetLayer.classList.remove("entering"); }, 420);
     }
     if (name === "diag") arLoad();
+    if (name === "lut") wmOnOpen();
     requestAnimationFrame(function(){
       paintActiveInk();
       try { sheetPanel.focus({ preventScroll: true }); } catch (e) { sheetPanel.focus(); }
@@ -3598,15 +3673,17 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   function runLut(style){
     if (lutBusy) return;
     lutBusy = true;
-    var m9btn = $("lut-m9"), m3btn = $("lut-m3");
-    var active = style === "m3" ? m3btn : m9btn;
-    var label = style.toUpperCase();
+    var m9btn = $("lut-m9"), m3btn = $("lut-m3"), wmbtn = $("lut-wm");
+    var active = style === "m3" ? m3btn : (style === "wm" ? wmbtn : m9btn);
+    var label = style === "wm" ? "水印" : style.toUpperCase();
+    var actName = style === "wm" ? "加水印" : label + " 调色";
     var started = Date.now(), settled = false;
     m9btn.disabled = true; m3btn.disabled = true;
-    active.textContent = "正在生成 " + label + "…";
+    if (wmbtn) wmbtn.disabled = true;
+    active.textContent = style === "wm" ? "正在加水印…" : "正在生成 " + label + "…";
     $("lutnote").textContent = "正在处理最新 JPEG，完成后这里会保留成片路径、媒体库登记状态与耗时。";
-    toast("正在生成 " + label + " 成片…");
-    taskStart("lut", "正在生成 " + label + " 成片", started);
+    toast(style === "wm" ? "正在给最新照片加水印…" : "正在生成 " + label + " 成片…");
+    taskStart("lut", style === "wm" ? "正在加水印" : "正在生成 " + label + " 成片", started);
     function finish(out){
       if (settled) return;
       settled = true;
@@ -3620,36 +3697,37 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
           if (msg === "timeout") msg = "等待超过 5 分钟；处理可能仍在手机后台继续，请稍后检查输出文件。";
           else if (msg === "no-bridge") msg = "WebUI 桥不可用";
           else if (!msg) msg = "未收到错误详情";
-          $("lutnote").textContent = "调色失败：" + msg + "（耗时 " + elapsed + "s）";
+          $("lutnote").textContent = (style === "wm" ? "加水印失败：" : "调色失败：") + msg + "（耗时 " + elapsed + "s）";
           toast(msg, true);
-          histAdd(label + " 调色", false, started, msg);
+          histAdd(actName, false, started, msg);
         } else if (ok) {
           var parts = ok.split("\t");
           var dest = parts[2] || "", status = parts[3] || "";
-          histAdd(label + " 调色", true, started, dest);
-          var saved = label + " 成片已另存：" + dest;
+          histAdd(actName, true, started, dest);
+          var saved = (style === "wm" ? "水印成片已另存：" : label + " 成片已另存：") + dest;
           if (status === "indexed") {
             $("lutnote").textContent = saved + "；已加入媒体库（入库已确认）；耗时 " + elapsed + "s";
-            toast(label + " 调色完成，已加入媒体库");
+            toast(actName + "完成，已加入媒体库");
           } else if (status === "submitted") {
             $("lutnote").textContent = saved + "；已通知媒体库，等待系统确认；耗时 " + elapsed + "s";
             toast("成片已生成，已通知媒体库", "warn");
           } else if (status === "failed") {
             $("lutnote").textContent = saved + "；成片已生成，但媒体库登记失败；可稍后在相册刷新媒体库后重试；耗时 " + elapsed + "s";
-            toast(label + " 成片已生成，但媒体库登记失败", true);
+            toast((style === "wm" ? "水印成片" : label + " 成片") + "已生成，但媒体库登记失败", true);
           } else {
             $("lutnote").textContent = saved + "；成片已生成，但未收到媒体库登记状态；耗时 " + elapsed + "s";
             toast(label + " 成片已生成，媒体库状态未知", "warn");
           }
         } else {
           var noResult = "未收到调色结果";
-          $("lutnote").textContent = "调色失败：" + noResult + "（耗时 " + elapsed + "s）";
+          $("lutnote").textContent = (style === "wm" ? "加水印失败：" : "调色失败：") + noResult + "（耗时 " + elapsed + "s）";
           toast("调色失败：" + noResult, true);
-          histAdd(label + " 调色", false, started, noResult);
+          histAdd(actName, false, started, noResult);
         }
       } finally {
         lutBusy = false;
         m9btn.disabled = false; m3btn.disabled = false;
+        if (wmbtn) { wmbtn.disabled = false; wmbtn.textContent = "给最近一张加水印"; }
         m9btn.textContent = "M9 调色最近一张照片";
         m3btn.textContent = "M3 调色最近一张照片";
         taskEnd("lut");
@@ -3666,6 +3744,215 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
   }
   $("lut-m9").onclick = function(){ runLut("m9"); };
   $("lut-m3").onclick = function(){ runLut("m3"); };
+
+  // ---- 徕卡水印设置区（v1.8.13）----
+  // 保存/reset 才写 run/watermark.conf；打开页面只静默读一次 show，失败保留默认不改文件。
+  var wmSel = { preset: "classic", pos: "br", fields: { model: true, params: true, date: true, gps: true } };
+  var wmDirty = false, wmLoading = false, wmSaveBusy = false;
+  function wmErrLine(out){
+    var err = String(out || "").split("\n").filter(function(l){ return l.indexOf("@XERR") === 0; })[0];
+    if (!err) return "";
+    var msg = err.replace(/^@XERR\t?/, "");
+    if (msg === "no-bridge") return "WebUI 桥不可用";
+    if (msg === "timeout") return "读取超时";
+    return msg || "未收到错误详情";
+  }
+  function wmFieldsText(){
+    var list = [];
+    if (wmSel.fields.model) list.push("model");
+    if (wmSel.fields.params) list.push("params");
+    if (wmSel.fields.date) list.push("date");
+    if (wmSel.fields.gps) list.push("gps");
+    return list.length ? list.join(",") : "none";
+  }
+  function wmPaintSeg(id, attr, val){
+    var seg = $(id);
+    if (!seg) return;
+    Array.prototype.forEach.call(seg.querySelectorAll("button"), function(b){
+      b.setAttribute("aria-pressed", b.getAttribute(attr) === val ? "true" : "false");
+    });
+    paintInk(seg);
+  }
+  function wmPaintForm(){
+    wmPaintSeg("wm-preset", "data-wm-preset", wmSel.preset);
+    wmPaintSeg("wm-pos", "data-wm-pos", wmSel.pos);
+    $("wm-f-model").setAttribute("aria-checked", wmSel.fields.model ? "true" : "false");
+    $("wm-f-params").setAttribute("aria-checked", wmSel.fields.params ? "true" : "false");
+    $("wm-f-date").setAttribute("aria-checked", wmSel.fields.date ? "true" : "false");
+    $("wm-f-gps").setAttribute("aria-checked", wmSel.fields.gps ? "true" : "false");
+  }
+  function wmApplyKv(out){
+    var kv = {};
+    String(out || "").split("\n").forEach(function(line){
+      if (line.indexOf("@XKV\t") !== 0) return;
+      var p = line.split("\t");
+      kv[p[1]] = p[2] || "";
+    });
+    if (kv.wm_preset) wmSel.preset = kv.wm_preset;
+    if (kv.wm_pos) wmSel.pos = kv.wm_pos;
+    if (kv.wm_scale) $("wm-scale").value = kv.wm_scale;
+    if (kv.wm_margin) $("wm-margin").value = kv.wm_margin;
+    if (kv.wm_fields) {
+      var f = kv.wm_fields === "none" ? [] : kv.wm_fields.split(",");
+      wmSel.fields.model = f.indexOf("model") >= 0;
+      wmSel.fields.params = f.indexOf("params") >= 0;
+      wmSel.fields.date = f.indexOf("date") >= 0;
+      wmSel.fields.gps = f.indexOf("gps") >= 0;
+    }
+  }
+  function wmSummary(){
+    var names = { classic: "经典", light: "浅色", outline: "描边", minimal: "极简" };
+    var poss = { br: "右下", bl: "左下", tr: "右上", tl: "左上" };
+    return "当前保存值：" + (names[wmSel.preset] || wmSel.preset) + " / " + (poss[wmSel.pos] || wmSel.pos) + " / 红标 " + $("wm-scale").value + " / 边距 " + $("wm-margin").value + " / 字段 " + wmFieldsText();
+  }
+  function wmSummaryFromParts(parts){
+    return "已保存：" + (parts[2] || "") + " / " + (parts[3] || "") + " / 红标 " + (parts[4] || "") + " / 边距 " + (parts[5] || "") + " / 字段 " + (parts[6] || "");
+  }
+  function wmLoad(){
+    if (wmLoading || wmSaveBusy) return;
+    wmLoading = true;
+    callWithTimeout("watermark show", function(out){
+      wmLoading = false;
+      var err = wmErrLine(out);
+      if (err) {
+        $("wm-note").textContent = "读取水印设置失败：" + err + "；当前显示默认值，未写入任何文件。";
+        return;
+      }
+      wmApplyKv(out);
+      wmDirty = false;
+      wmPaintForm();
+      $("wm-note").textContent = wmSummary() + "。改完点「保存水印设置」才写入。";
+    }, 20000, true);
+  }
+  function wmOnOpen(){
+    if (wmDirty || wmSaveBusy || wmLoading) return;
+    wmLoad();
+  }
+  function wmShowSaved(parts){
+    wmSel.preset = parts[2] || wmSel.preset;
+    wmSel.pos = parts[3] || wmSel.pos;
+    if (parts[4]) $("wm-scale").value = parts[4];
+    if (parts[5] !== undefined && parts[5] !== "") $("wm-margin").value = parts[5];
+    if (parts[6]) {
+      var f = parts[6] === "none" ? [] : parts[6].split(",");
+      wmSel.fields.model = f.indexOf("model") >= 0;
+      wmSel.fields.params = f.indexOf("params") >= 0;
+      wmSel.fields.date = f.indexOf("date") >= 0;
+      wmSel.fields.gps = f.indexOf("gps") >= 0;
+    }
+    wmDirty = false;
+    wmPaintForm();
+    $("wm-note").textContent = wmSummaryFromParts(parts) + "。";
+  }
+  function wmSave(){
+    if (wmSaveBusy || lutBusy) return;
+    var sc = String($("wm-scale").value || "").trim();
+    var mg = String($("wm-margin").value || "").trim();
+    if (!/^[0-9]+$/.test(sc) || parseInt(sc, 10) < 5 || parseInt(sc, 10) > 200) {
+      $("wm-note").textContent = "保存失败：红标大小必须是 5..200 的整数。";
+      toast("红标大小必须是 5..200 的整数", true);
+      return;
+    }
+    if (!/^[0-9]+$/.test(mg) || parseInt(mg, 10) < 0 || parseInt(mg, 10) > 200) {
+      $("wm-note").textContent = "保存失败：边距必须是 0..200 的整数。";
+      toast("边距必须是 0..200 的整数", true);
+      return;
+    }
+    var started = Date.now();
+    wmSaveBusy = true;
+    $("wm-save").disabled = true;
+    $("wm-reset").disabled = true;
+    $("wm-note").textContent = "正在保存水印设置…";
+    var line = "watermark save " + wmSel.preset + " " + wmSel.pos + " " + parseInt(sc, 10) + " " + parseInt(mg, 10) + " " + wmFieldsText();
+    callWithTimeout(line, function(out){
+      try {
+        var lines = String(out || "").split("\n");
+        var ok = lines.filter(function(l){ return l.indexOf("@XOK\twatermark\t") === 0; })[0];
+        var err = wmErrLine(out);
+        if (err) {
+          $("wm-note").textContent = "保存失败：" + err + "；配置文件未改动。";
+          toast("保存水印设置失败：" + err, true);
+          histAdd("水印设置", false, started, err);
+        } else if (ok) {
+          wmShowSaved(ok.split("\t"));
+          toast("水印设置已保存");
+          histAdd("水印设置", true, started, wmFieldsText());
+        } else {
+          $("wm-note").textContent = "保存失败：未收到结果；请重新打开页面确认是否已写入。";
+          toast("保存水印设置失败：未收到结果", true);
+          histAdd("水印设置", false, started, "未收到结果");
+        }
+      } finally {
+        wmSaveBusy = false;
+        $("wm-save").disabled = false;
+        $("wm-reset").disabled = false;
+      }
+    }, 20000, true);
+  }
+  function wmReset(){
+    if (wmSaveBusy || lutBusy) return;
+    var started = Date.now();
+    wmSaveBusy = true;
+    $("wm-save").disabled = true;
+    $("wm-reset").disabled = true;
+    $("wm-note").textContent = "正在恢复默认水印设置…";
+    callWithTimeout("watermark reset", function(out){
+      try {
+        var lines = String(out || "").split("\n");
+        var ok = lines.filter(function(l){ return l.indexOf("@XOK\twatermark\t") === 0; })[0];
+        var err = wmErrLine(out);
+        if (err) {
+          $("wm-note").textContent = "恢复默认失败：" + err + "；配置文件未改动。";
+          toast("恢复默认失败：" + err, true);
+          histAdd("恢复默认水印设置", false, started, err);
+        } else if (ok) {
+          wmShowSaved(ok.split("\t"));
+          toast("水印样式已恢复默认");
+          histAdd("恢复默认水印设置", true, started, "classic");
+        } else {
+          $("wm-note").textContent = "恢复默认失败：未收到结果。";
+          toast("恢复默认失败：未收到结果", true);
+          histAdd("恢复默认水印设置", false, started, "未收到结果");
+        }
+      } finally {
+        wmSaveBusy = false;
+        $("wm-save").disabled = false;
+        $("wm-reset").disabled = false;
+      }
+    }, 20000, true);
+  }
+  $("lut-wm").onclick = function(){ runLut("wm"); };
+  $("wm-save").onclick = wmSave;
+  $("wm-reset").onclick = wmReset;
+  Array.prototype.forEach.call($("wm-preset").querySelectorAll("button"), function(b){
+    b.onclick = function(){
+      wmSel.preset = b.getAttribute("data-wm-preset");
+      wmDirty = true;
+      wmPaintSeg("wm-preset", "data-wm-preset", wmSel.preset);
+    };
+  });
+  Array.prototype.forEach.call($("wm-pos").querySelectorAll("button"), function(b){
+    b.onclick = function(){
+      wmSel.pos = b.getAttribute("data-wm-pos");
+      wmDirty = true;
+      wmPaintSeg("wm-pos", "data-wm-pos", wmSel.pos);
+    };
+  });
+  [["wm-f-model", "model"], ["wm-f-params", "params"], ["wm-f-date", "date"], ["wm-f-gps", "gps"]].forEach(function(pair){
+    $(pair[0]).onclick = function(){
+      wmSel.fields[pair[1]] = !wmSel.fields[pair[1]];
+      wmDirty = true;
+      wmPaintForm();
+    };
+  });
+  ["wm-scale", "wm-margin"].forEach(function(id){
+    var inp = $(id);
+    inp.addEventListener("input", function(){ wmDirty = true; });
+    inp.addEventListener("change", function(){ wmDirty = true; });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.step-btn[data-step="wm-scale"], .step-btn[data-step="wm-margin"]'), function(b){
+    b.addEventListener("click", function(){ setTimeout(function(){ wmDirty = true; }, 0); });
+  });
 
   var ntScope = "all", ntScopeDirty = false;
   var ntLiveSeq = 0;

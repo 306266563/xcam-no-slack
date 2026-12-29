@@ -196,7 +196,7 @@ static const char *base_name(const char *path)
     return p ? p + 1 : path;
 }
 
-/* 模块输出与批处理跳过都保留 _m9/_m3 后缀；这是保留后缀，避免反复处理生成物。 */
+/* 模块输出与批处理跳过都保留 _m9/_m3/_wm 后缀；这是保留后缀，避免反复处理生成物。 */
 static int is_generated_jpeg(const char *name)
 {
     const char *dot = strrchr(name, '.');
@@ -207,24 +207,43 @@ static int is_generated_jpeg(const char *name)
     stem_len = (size_t)(dot - name);
     if (stem_len >= 3) {
         suffix = name + stem_len - 3;
-        if (suffix[0] == '_' &&
-            (tolower((unsigned char)suffix[1]) == 'm') &&
-            (suffix[2] == '9' || suffix[2] == '3'))
+        if (suffix[0] == '_') {
+            if (tolower((unsigned char)suffix[1]) == 'm' &&
+                (suffix[2] == '9' || suffix[2] == '3'))
+                return 1;
+            if (tolower((unsigned char)suffix[1]) == 'w' &&
+                tolower((unsigned char)suffix[2]) == 'm')
+                return 1;
+        }
+    }
+    if (stem_len >= 6) {
+        suffix = name + stem_len - 6;
+        if (suffix[0] == '_' && tolower((unsigned char)suffix[1]) == 'm' &&
+            (suffix[2] == '9' || suffix[2] == '3') && suffix[3] == '_' &&
+            tolower((unsigned char)suffix[4]) == 'w' && tolower((unsigned char)suffix[5]) == 'm')
             return 1;
     }
     return 0;
 }
 
-static char *derive_output_name(const char *name, const char *style)
+static char *derive_output_name(const char *name, const char *style, int watermark)
 {
     const char *dot = strrchr(name, '.');
     size_t stem_len = dot && dot != name ? (size_t)(dot - name) : strlen(name);
-    size_t slen = strlen(style);
-    char *out = (char *)xmalloc(stem_len + slen + 6);
+    size_t slen = style ? strlen(style) : 0;
+    size_t pos = stem_len;
+    char *out = (char *)xmalloc(stem_len + slen + 10);
     memcpy(out, name, stem_len);
-    out[stem_len] = '_';
-    memcpy(out + stem_len + 1, style, slen);
-    memcpy(out + stem_len + 1 + slen, ".jpg", 5);
+    if (slen > 0) {
+        out[pos++] = '_';
+        memcpy(out + pos, style, slen);
+        pos += slen;
+    }
+    if (watermark) {
+        memcpy(out + pos, "_wm", 3);
+        pos += 3;
+    }
+    memcpy(out + pos, ".jpg", 5);
     return out;
 }
 
@@ -359,6 +378,8 @@ static int starts_with(const unsigned char *p, size_t n, const char *prefix, siz
 {
     return n >= plen && memcmp(p, prefix, plen) == 0;
 }
+
+#include "wm_render.h"
 
 /*
  * 只扫描 SOS 之前的结构化段。保留：源 JFIF APP0、EXIF/XMP APP1、ICC_PROFILE APP2。
@@ -589,12 +610,13 @@ static int write_atomic(const char *out_path, const unsigned char *data, size_t 
  * 不修改输入缓冲；先完成编码，再原子替换输出。
  */
 static int process_one(const unsigned char *lut, const char *style, const char *in_path,
-                       const char *out_path, int quality)
+                       const char *out_path, int quality, const WmOptions *wm)
 {
     unsigned char *src = NULL;
     unsigned char *pixels = NULL;
     unsigned char *encoded = NULL;
     unsigned char *final_data = NULL;
+    unsigned char *patched_meta = NULL;
     size_t src_len = 0, final_len = 0;
     int w = 0, h = 0, ch = 0;
     uint64_t pixels_count;
@@ -640,13 +662,47 @@ static int process_one(const unsigned char *lut, const char *style, const char *
         errmsg("JPEG 解码失败: %s（%s）", in_path, stbi_failure_reason());
         goto done;
     }
-    apply_lut(pixels, (size_t)pixels_count, lut);
+    if (lut)
+        apply_lut(pixels, (size_t)pixels_count, lut);
+    if (wm && wm->enabled) {
+        WmExif exif;
+        const unsigned char *tiff = NULL;
+        size_t tiff_len = 0;
+        memset(&exif, 0, sizeof(exif));
+        exif.orientation = 1;
+        if (wm_meta_exif(&meta, &tiff, &tiff_len))
+            wm_exif_parse(tiff, tiff_len, &exif);
+        if (exif.orientation >= 2 && exif.orientation <= 8) {
+            int nw = 0, nh = 0;
+            unsigned char *rot = wm_orient_pixels(pixels, w, h, exif.orientation, &nw, &nh);
+            if (rot) {
+                stbi_image_free(pixels);
+                pixels = rot;
+                w = nw;
+                h = nh;
+            }
+        }
+        wm_draw(pixels, w, h, wm, &exif);
+    }
     if (!stbi_write_jpg_to_func(write_jpg_callback, &mb, w, h, 3, pixels, quality) || mb.failed) {
         errmsg("JPEG 编码失败（内存不足或输出过大）: %s", in_path);
         goto done;
     }
     encoded = mb.data;
     mb.data = NULL;
+    if (wm && wm->enabled) {
+        size_t mi;
+        for (mi = 0; mi < meta.count; mi++) {
+            size_t nlen = 0;
+            unsigned char *np = wm_exif_orientation_one(&meta.items[mi], &nlen);
+            if (np) {
+                patched_meta = np;
+                meta.items[mi].data = np;
+                meta.items[mi].len = nlen;
+                break;
+            }
+        }
+    }
     final_data = replace_metadata(encoded, mb.len, &meta, &final_len);
     if (!final_data) {
         errmsg("组装输出 JPEG 元数据失败: %s", in_path);
@@ -654,13 +710,21 @@ static int process_one(const unsigned char *lut, const char *style, const char *
     }
     if (write_atomic(out_path, final_data, final_len) != 0)
         goto done;
-    printf("已处理: %s -> %s（%s，%dx%d，质量 %d）\n", in_path, out_path,
-           style[0] == 'm' ? (style[1] == '9' ? "M9" : "M3") : style, w, h, quality);
+    {
+        char label[96];
+        int ll = 0;
+        if (style)
+            ll = snprintf(label, sizeof(label), "%s", style[1] == '9' ? "M9" : "M3");
+        if (wm && wm->enabled)
+            snprintf(label + ll, sizeof(label) - (size_t)ll, "%s%s", ll ? " + " : "", "水印");
+        printf("已处理: %s -> %s（%s，%dx%d，质量 %d）\n", in_path, out_path, label, w, h, quality);
+    }
     rc = 0;
 
 done:
     free(error);
     free(meta.items);
+    free(patched_meta);
     free(src);
     stbi_image_free(pixels);
     free(encoded);
@@ -700,7 +764,7 @@ static int list_directory(const char *dir, NameList *out)
 }
 
 static int process_batch(const unsigned char *lut, const char *style, const char *in_dir,
-                         const char *out_dir, int quality, int out_explicit)
+                         const char *out_dir, int quality, int out_explicit, const WmOptions *wm)
 {
     NameList names;
     size_t i;
@@ -745,9 +809,9 @@ static int process_batch(const unsigned char *lut, const char *style, const char
             skipped++;
             continue;
         }
-        out_name = derive_output_name(name, style);
+        out_name = derive_output_name(name, style, wm && wm->enabled);
         out_path = join_path(out_dir, out_name);
-        if (process_one(lut, style, in_path, out_path, quality) == 0)
+        if (process_one(lut, style, in_path, out_path, quality, wm) == 0)
             ok++;
         else
             failed++;
@@ -875,20 +939,34 @@ static void usage(FILE *f)
         "xcam-lut " XCAM_LUT_VERSION " — 随包 Leica 64³ LUT 成片后处理（arm64）\n"
         "\n"
         "用法:\n"
-        "  xcam-lut --style m9|m3 --in 输入.jpg [--out 输出.jpg] [--quality 1..100]\n"
-        "  xcam-lut --style m9|m3 --in 目录 [--out 输出目录] [--quality 1..100]\n"
+        "  xcam-lut --style m9|m3 --in 输入.jpg [--watermark 水印选项] [--out 输出.jpg] [--quality 1..100]\n"
+        "  xcam-lut --style m9|m3 --in 目录 [--watermark 水印选项] [--out 输出目录] [--quality 1..100]\n"
+        "  xcam-lut --watermark --in 输入.jpg [水印选项] [--out 输出.jpg]\n"
         "  xcam-lut --help | --version\n"
         "\n"
         "说明:\n"
-        "  --style   必填，m9 或 m3，使用随包 leica_<style>_64.bin。\n"
-        "  --in      单张 JPEG 或目录。目录只处理顶层 .jpg/.jpeg，跳过 *_m9/*_m3 派生图。\n"
-        "  --out     单张省略则同目录另存 原名_<style>.jpg；目录省略则写在原目录。\n"
+        "  --style   可选（带 --watermark 时）；m9 或 m3，使用随包 leica_<style>_64.bin。\n"
+        "  --in      单张 JPEG 或目录。目录只处理顶层 .jpg/.jpeg，跳过 *_m9/*_m3/*_wm 派生图。\n"
+        "  --out     单张省略则同目录另存 原名_<style>.jpg（带水印再加 _wm）；目录省略则写在原目录。\n"
         "            单张显式输出是文件路径；目录显式输出是输出目录（可创建一层）。\n"
         "  --quality 输出 JPEG 质量，默认 95；>90 时 stb 编码为 4:4:4。\n"
         "\n"
+        "水印（v1.8.13，必须带 --watermark）:\n"
+        "  --watermark             给成片叠加徕卡风格红标与参数栏（默认 classic 预设）。\n"
+        "  --wm-preset classic|light|outline|minimal\n"
+        "                          classic（默认，底部通栏白底黑字，红标居中）| light（底部通栏黑底白字）|\n"
+        "                          outline（无底栏白字 1px 深色描边）| minimal（仅红标）。\n"
+        "  --wm-pos br|bl|tr|tl    四角位置，默认 br。\n"
+        "  --wm-scale 5..200       红标直径 ÷ 图像短边 × 1000，默认 60。\n"
+        "  --wm-margin 0..200      边距 ÷ 图像短边 × 1000，默认 20。\n"
+        "  --wm-fields 列表        model,params,date,gps 的逗号组合或 none，默认全显示；\n"
+        "                          gps 行显示十进制度经纬度（EXIF GPS IFD，无数据则不画）。\n"
+        "  --wm-* 不能离开 --watermark 单独出现。\n"
+        "  带水印时按 EXIF Orientation 把像素旋转/镜像到正向，并把输出 EXIF Orientation 改写为 1。\n"
+        "\n"
         "边界:\n"
         "  只处理 8 位 JPEG，最多 67,108,864 像素；不是 RAW/HEIF/PNG/视频转换器。\n"
-        "  只保留 JFIF/EXIF/XMP/ICC 标记，不改 EXIF 缩略图，不旋转像素；有损重编码。\n"
+        "  只保留 JFIF/EXIF/XMP/ICC 标记，不改 EXIF 缩略图；带水印时才旋转像素。有损重编码。\n"
         "  绝不覆盖输入文件。输出先写同目录临时文件，成功后原子替换；失败清理临时文件。\n"
         "  这是成片后处理，不是原厂相机 HAL 直出，也不保证与厂商插值逐像素一致。\n"
         "\n"
@@ -908,6 +986,18 @@ static int parse_quality(const char *s, int *out)
     return 0;
 }
 
+static int parse_int_range(const char *s, int lo, int hi, int *out)
+{
+    char *end = NULL;
+    long v;
+    errno = 0;
+    v = strtol(s, &end, 10);
+    if (errno != 0 || !s[0] || !end || *end != '\0' || v < lo || v > hi)
+        return -1;
+    *out = (int)v;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *style = NULL;
@@ -916,9 +1006,12 @@ int main(int argc, char **argv)
     int quality = XCAM_LUT_DEFAULT_QUALITY;
     int i;
     char *lut_path = NULL;
-    unsigned char *lut;
+    unsigned char *lut = NULL;
     int rc = 0;
+    WmOptions wm;
+    int wm_opt_seen = 0;
 
+    wm_options_defaults(&wm);
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) {
@@ -952,12 +1045,52 @@ int main(int argc, char **argv)
                 errmsg("--quality 必须是 1..100 的整数");
                 return 2;
             }
+        } else if (strcmp(a, "--watermark") == 0) {
+            wm.enabled = 1;
+        } else if (strcmp(a, "--wm-preset") == 0) {
+            wm_opt_seen = 1;
+            if (++i >= argc || wm_parse_preset(argv[i], &wm.preset) != 0) {
+                errmsg("--wm-preset 必须是 classic|light|outline|minimal");
+                return 2;
+            }
+        } else if (strcmp(a, "--wm-pos") == 0) {
+            wm_opt_seen = 1;
+            if (++i >= argc || wm_parse_pos(argv[i], &wm.pos) != 0) {
+                errmsg("--wm-pos 必须是 br|bl|tr|tl");
+                return 2;
+            }
+        } else if (strcmp(a, "--wm-scale") == 0) {
+            wm_opt_seen = 1;
+            if (++i >= argc || parse_int_range(argv[i], 5, 200, &wm.scale) != 0) {
+                errmsg("--wm-scale 必须是 5..200 的整数");
+                return 2;
+            }
+        } else if (strcmp(a, "--wm-margin") == 0) {
+            wm_opt_seen = 1;
+            if (++i >= argc || parse_int_range(argv[i], 0, 200, &wm.margin) != 0) {
+                errmsg("--wm-margin 必须是 0..200 的整数");
+                return 2;
+            }
+        } else if (strcmp(a, "--wm-fields") == 0) {
+            wm_opt_seen = 1;
+            if (++i >= argc || wm_parse_fields(argv[i], &wm.fields) != 0) {
+                errmsg("--wm-fields 只能是 model,params,date,gps 的组合或 none");
+                return 2;
+            }
         } else {
             errmsg("未知参数: %s（用 --help 看用法）", a);
             return 2;
         }
     }
-    if (!style || (strcmp(style, "m9") != 0 && strcmp(style, "m3") != 0)) {
+    if (wm_opt_seen && !wm.enabled) {
+        errmsg("--wm-* 选项必须与 --watermark 一起使用");
+        return 2;
+    }
+    if (style && strcmp(style, "m9") != 0 && strcmp(style, "m3") != 0) {
+        errmsg("--style 必须是 m9 或 m3");
+        return 2;
+    }
+    if (!style && !wm.enabled) {
         errmsg("--style 必须是 m9 或 m3");
         return 2;
     }
@@ -965,13 +1098,15 @@ int main(int argc, char **argv)
         errmsg("缺少 --in 输入路径");
         return 2;
     }
-    lut = load_lut(style, argv[0], &lut_path);
-    if (!lut)
-        return 3;
+    if (style) {
+        lut = load_lut(style, argv[0], &lut_path);
+        if (!lut)
+            return 3;
+    }
 
     if (path_is_dir(in_path)) {
         const char *out_dir = out_arg ? out_arg : in_path;
-        if (process_batch(lut, style, in_path, out_dir, quality, out_arg != NULL) != 0)
+        if (process_batch(lut, style, in_path, out_dir, quality, out_arg != NULL, &wm) != 0)
             rc = 1;
     } else if (path_is_regular(in_path)) {
         char *derived = NULL;
@@ -979,7 +1114,7 @@ int main(int argc, char **argv)
         if (out_arg)
             out_path = out_arg;
         else {
-            char *name = derive_output_name(base_name(in_path), style);
+            char *name = derive_output_name(base_name(in_path), style, wm.enabled);
             const char *slash = strrchr(in_path, '/');
             const char *bslash = strrchr(in_path, '\\');
             const char *sep = slash > bslash ? slash : bslash;
@@ -994,7 +1129,7 @@ int main(int argc, char **argv)
             free(name);
             out_path = derived;
         }
-        if (process_one(lut, style, in_path, out_path, quality) != 0)
+        if (process_one(lut, style, in_path, out_path, quality, &wm) != 0)
             rc = 1;
         free(derived);
     } else {

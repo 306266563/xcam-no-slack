@@ -86,9 +86,13 @@ cat <<'EOF'
                                   相机库清单与替换检查（确认某库是不是原厂版本）
     xcamctl gcam                  谷歌相机可行性与选型（不下载任何 APK，只做检测与指路）
     xcamctl diag                  采集诊断包（属性、配置清单、指纹、日志）到内部存储
-    xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100]
+    xcamctl lut m9|m3 [latest|输入] [--out 输出] [--quality 1..100] [--watermark]
                                   用随包 LUT 给已拍 JPEG 成片调色，另存 _m9/_m3，不改原图
                                   （仅 arm64；输入可为目录；不处理 RAW/HEIF/PNG）
+                                  --watermark 叠加徕卡风格红标与参数栏，读 run/watermark.conf，
+                                  命令行显式 --wm-preset/--wm-pos/--wm-scale/--wm-margin/--wm-fields 优先
+    xcamctl watermark [show|set <键> <值>|reset]
+                                  持久水印样式：preset/pos/scale/margin/fields（model,params,date,gps），存 run/watermark.conf
     xcamctl dump                  只打印相机相关属性与关键配置
     xcamctl version               只打印版本号（脚本里取值用）
     xcamctl webui state|toggle|profile|enable|disable
@@ -3045,7 +3049,10 @@ xc_lut_is_jpeg() {
 xc_lut_is_derived() {
 	case "$1" in
 		*_[Mm]9.[Jj][Pp][Gg]|*_[Mm]9.[Jj][Pp][Ee][Gg]|\
-		*_[Mm]3.[Jj][Pp][Gg]|*_[Mm]3.[Jj][Pp][Ee][Gg]) return 0 ;;
+		*_[Mm]3.[Jj][Pp][Gg]|*_[Mm]3.[Jj][Pp][Ee][Gg]|\
+		*_[Ww][Mm].[Jj][Pp][Gg]|*_[Ww][Mm].[Jj][Pp][Ee][Gg]|\
+		*_[Mm]9_[Ww][Mm].[Jj][Pp][Gg]|*_[Mm]9_[Ww][Mm].[Jj][Pp][Ee][Gg]|\
+		*_[Mm]3_[Ww][Mm].[Jj][Pp][Gg]|*_[Mm]3_[Ww][Mm].[Jj][Pp][Ee][Gg]) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -3154,6 +3161,7 @@ xc_lut_arg_value() {
 xc_lut_default_output() {
 	_ld_style="$1"
 	_ld_in="$2"
+	_ld_wm="${3:-0}"
 	case "$_ld_in" in
 		/*) _ld_dir="${_ld_in%/*}"; [ -n "$_ld_dir" ] || _ld_dir="/" ;;
 		*/*) _ld_dir="${_ld_in%/*}" ;;
@@ -3164,10 +3172,12 @@ xc_lut_default_output() {
 		*.*) _ld_stem="${_ld_name%.*}"; [ -n "$_ld_stem" ] || _ld_stem="$_ld_name" ;;
 		*) _ld_stem="$_ld_name" ;;
 	esac
+	_ld_suffix="$_ld_style"
+	[ "$_ld_wm" = "1" ] && _ld_suffix="${_ld_style}_wm"
 	if [ "$_ld_dir" = "/" ]; then
-		printf '/%s_%s.jpg' "$_ld_stem" "$_ld_style"
+		printf '/%s_%s.jpg' "$_ld_stem" "$_ld_suffix"
 	else
-		printf '%s/%s_%s.jpg' "$_ld_dir" "$_ld_stem" "$_ld_style"
+		printf '%s/%s_%s.jpg' "$_ld_dir" "$_ld_stem" "$_ld_suffix"
 	fi
 }
 
@@ -3184,6 +3194,225 @@ xc_lut_cli_media_note() {
 	esac
 }
 
+# ---------------------------------------------------------------------------
+# 水印样式持久配置（v1.8.13）。run/watermark.conf 五个键；缺键或坏值回默认。
+# 只在用户主动改时写（watermark set / reset、WebUI 保存），安装升级不动它。
+XCAM_WATERMARK_CONF="${XCAM_WATERMARK_CONF:-}"
+
+xc_wm_conf_path() {
+	if [ -n "$XCAM_WATERMARK_CONF" ]; then
+		printf '%s' "$XCAM_WATERMARK_CONF"
+	else
+		printf '%s/run/watermark.conf' "$MODDIR"
+	fi
+}
+
+xc_wm_valid_preset() {
+	case "$1" in classic|light|outline|minimal) return 0 ;; esac
+	return 1
+}
+
+xc_wm_valid_pos() {
+	case "$1" in br|bl|tr|tl) return 0 ;; esac
+	return 1
+}
+
+xc_wm_valid_u() {
+	case "$1" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
+}
+
+# 字段列表规范化：model/params/date/gps 的逗号子集（不可空项、不可重复）或 none。
+# 输出按固定顺序 model,params,date,gps；非法返回 1 且不输出。
+xc_wm_norm_fields() {
+	_wf_in="$1"
+	_wf_have=0
+	if [ "$_wf_in" = "none" ]; then
+		printf 'none'
+		return 0
+	fi
+	case "$_wf_in" in ''|,*|*,|*,,*) return 1 ;; esac
+	_wf_rest="$_wf_in"
+	while [ -n "$_wf_rest" ]; do
+		case "$_wf_rest" in
+			*,*) _wf_item="${_wf_rest%%,*}"; _wf_rest="${_wf_rest#*,}" ;;
+			*) _wf_item="$_wf_rest"; _wf_rest="" ;;
+		esac
+		case "$_wf_item" in
+			model) _wf_bit=1 ;;
+			params) _wf_bit=2 ;;
+			date) _wf_bit=4 ;;
+			gps) _wf_bit=8 ;;
+			*) return 1 ;;
+		esac
+		[ $((_wf_have & _wf_bit)) -ne 0 ] && return 1
+		_wf_have=$((_wf_have | _wf_bit))
+	done
+	[ "$_wf_have" -eq 0 ] && return 1
+	_wf_out=""
+	[ $((_wf_have & 1)) -ne 0 ] && _wf_out="model"
+	[ $((_wf_have & 2)) -ne 0 ] && _wf_out="${_wf_out:+$_wf_out,}params"
+	[ $((_wf_have & 4)) -ne 0 ] && _wf_out="${_wf_out:+$_wf_out,}date"
+	[ $((_wf_have & 8)) -ne 0 ] && _wf_out="${_wf_out:+$_wf_out,}gps"
+	printf '%s' "$_wf_out"
+}
+
+xc_wm_defaults() {
+	WM_PRESET="classic"
+	WM_POS="br"
+	WM_SCALE="60"
+	WM_MARGIN="20"
+	WM_FIELDS="model,params,date,gps"
+}
+
+# 读配置到 WM_* 变量；总是成功。手改出的坏值/缺键按默认，不让半坏的文件卡死命令。
+xc_wm_load() {
+	xc_wm_defaults
+	_wl_file="$(xc_wm_conf_path)"
+	[ -f "$_wl_file" ] || return 0
+	while IFS='=' read -r _wl_k _wl_v || [ -n "$_wl_k" ]; do
+		_wl_v="$(printf '%s' "$_wl_v" | tr -d '\r')"
+		case "$_wl_k" in
+			WM_PRESET) xc_wm_valid_preset "$_wl_v" && WM_PRESET="$_wl_v" ;;
+			WM_POS) xc_wm_valid_pos "$_wl_v" && WM_POS="$_wl_v" ;;
+			WM_SCALE) xc_wm_valid_u "$_wl_v" 5 200 && WM_SCALE="$_wl_v" ;;
+			WM_MARGIN) xc_wm_valid_u "$_wl_v" 0 200 && WM_MARGIN="$_wl_v" ;;
+			WM_FIELDS)
+				_wl_f="$(xc_wm_norm_fields "$_wl_v")" && [ -n "$_wl_f" ] && WM_FIELDS="$_wl_f"
+				;;
+		esac
+	done < "$_wl_file"
+	return 0
+}
+
+# 原子写整份配置（tmp + mv）；失败返回 1 并保留旧文件。
+xc_wm_save() {
+	_ws_file="$(xc_wm_conf_path)"
+	_ws_dir="${_ws_file%/*}"
+	[ "$_ws_dir" = "$_ws_file" ] || mkdir -p "$_ws_dir" 2>/dev/null
+	_ws_tmp="${_ws_file}.tmp.$$"
+	if {
+		printf '# xcam 水印样式（由 xcamctl watermark 维护）\n'
+		printf 'WM_PRESET=%s\n' "$WM_PRESET"
+		printf 'WM_POS=%s\n' "$WM_POS"
+		printf 'WM_SCALE=%s\n' "$WM_SCALE"
+		printf 'WM_MARGIN=%s\n' "$WM_MARGIN"
+		printf 'WM_FIELDS=%s\n' "$WM_FIELDS"
+	} > "$_ws_tmp" 2>/dev/null; then
+		mv -f "$_ws_tmp" "$_ws_file" 2>/dev/null && return 0
+	fi
+	rm -f "$_ws_tmp" 2>/dev/null
+	xc_err "水印设置写入失败：$_ws_file"
+	return 1
+}
+
+xc_wm_set() {
+	_wk="${1:-}"
+	_wv="${2:-}"
+	xc_wm_load
+	case "$_wk" in
+		preset)
+			xc_wm_valid_preset "$_wv" || { xc_err "水印预设只能是 classic / light / outline / minimal"; return 1; }
+			WM_PRESET="$_wv"
+			;;
+		pos)
+			xc_wm_valid_pos "$_wv" || { xc_err "水印位置只能是 br / bl / tr / tl"; return 1; }
+			WM_POS="$_wv"
+			;;
+		scale)
+			xc_wm_valid_u "$_wv" 5 200 || { xc_err "红标大小（scale）必须是 5..200 的整数"; return 1; }
+			WM_SCALE="$_wv"
+			;;
+		margin)
+			xc_wm_valid_u "$_wv" 0 200 || { xc_err "边距（margin）必须是 0..200 的整数"; return 1; }
+			WM_MARGIN="$_wv"
+			;;
+		fields)
+			_wf="$(xc_wm_norm_fields "$_wv")" && [ -n "$_wf" ] || { xc_err "显示字段只能是 model,params,date,gps 的逗号组合或 none"; return 1; }
+			WM_FIELDS="$_wf"
+			;;
+		*)
+			xc_err "用法: xcamctl watermark set preset|pos|scale|margin|fields 值"
+			return 1
+			;;
+	esac
+	xc_wm_save || return 1
+	printf '水印设置已保存：%s=%s\n' "$_wk" "$_wv"
+}
+
+xc_wm_print() {
+	xc_wm_load
+	printf '预设: %s\n位置: %s\n红标大小: %s\n边距: %s\n显示字段: %s\n' \
+		"$WM_PRESET" "$WM_POS" "$WM_SCALE" "$WM_MARGIN" "$WM_FIELDS"
+}
+
+xc_cmd_watermark() {
+	_wc="${1:-show}"
+	shift 2>/dev/null
+	case "$_wc" in
+		show)
+			xc_wm_print
+			;;
+		set)
+			xc_wm_set "${1:-}" "${2:-}"
+			;;
+		reset)
+			xc_wm_defaults
+			xc_wm_save || return 1
+			printf '水印样式已恢复默认（classic / br / 60 / 20 / model,params,date,gps）\n'
+			;;
+		-h|--help|help)
+			printf '%s\n' "用法: xcamctl watermark [show]" \
+				"      xcamctl watermark set preset classic|light|outline|minimal" \
+				"      xcamctl watermark set pos br|bl|tr|tl" \
+				"      xcamctl watermark set scale 5..200" \
+				"      xcamctl watermark set margin 0..200" \
+				"      xcamctl watermark set fields model,params,date,gps|none" \
+				"      xcamctl watermark reset" \
+				"  保存在 $(xc_wm_conf_path)；xcamctl lut ... --watermark 自动读取。"
+			;;
+		*)
+			xc_err "未知 watermark 动作: $_wc（show|set|reset）"
+			return 1
+			;;
+	esac
+}
+
+# 命令行带 --watermark 时，把 run/watermark.conf 转成 --wm-* 追加参数放进
+# XCAM_WM_EXTRA（值都无空格，调用处按空格展开）；命令行显式给出的 --wm-* 优先。
+xc_lut_wm_extra() {
+	XCAM_WM_EXTRA=""
+	_lwe_have=0
+	for _lwe_a in "$@"; do
+		[ "$_lwe_a" = "--watermark" ] && _lwe_have=1
+	done
+	[ "$_lwe_have" -eq 1 ] || return 0
+	xc_wm_load
+	_lwe_add() {
+		_lwe_flag="$1"
+		_lwe_val="$2"
+		shift 2
+		for _lwe_b in "$@"; do
+			[ "$_lwe_b" = "$_lwe_flag" ] && return 0
+		done
+		XCAM_WM_EXTRA="$XCAM_WM_EXTRA $_lwe_flag $_lwe_val"
+	}
+	_lwe_add --wm-preset "$WM_PRESET" "$@"
+	_lwe_add --wm-pos "$WM_POS" "$@"
+	_lwe_add --wm-scale "$WM_SCALE" "$@"
+	_lwe_add --wm-margin "$WM_MARGIN" "$@"
+	_lwe_add --wm-fields "$WM_FIELDS" "$@"
+	return 0
+}
+
+# 参数里是否带 --watermark；用于挑选输出后缀与默认输出名。
+xc_lut_has_wm() {
+	for _lhw_a in "$@"; do
+		[ "$_lhw_a" = "--watermark" ] && return 0
+	done
+	return 1
+}
+
 xc_cmd_lut() {
 	_lstyle="${1:-}"
 	case "$_lstyle" in
@@ -3196,7 +3425,10 @@ xc_cmd_lut() {
 				"  m9|m3    使用内置 leica_m9_64.bin 或 leica_m3_64.bin 真实调色" \
 				"  无输入或 latest  处理 $XCAM_LUT_CAMERA_DIR 最新一张非派生 JPEG" \
 				"  文件输入  默认另存同目录 <原名>_<样式>.jpg；目录输入逐张另存并跳过派生文件" \
-				"  --out     指定输出文件，或目录批处理的输出目录；默认质量为 95"
+				"  --out     指定输出文件，或目录批处理的输出目录；默认质量为 95" \
+				"  --watermark 叠加徕卡风格红标与参数栏（默认另存 <原名>_<样式>_wm.jpg）" \
+				"            自动读取 run/watermark.conf；命令行显式 --wm-preset/--wm-pos/--wm-scale/--wm-margin/--wm-fields 优先" \
+				"  水印设置用 xcamctl watermark show|set|reset 管理"
 			return 0
 			;;
 		m9|m3) shift ;;
@@ -3210,18 +3442,35 @@ xc_cmd_lut() {
 		xc_err "未找到可执行的 xcam-lut: $_lbin（当前仅支持 arm64）"
 		return 1
 	fi
-	if [ $# -eq 0 ] || [ "$1" = "latest" ]; then
+	# 无位置输入（空参 / latest / 只给 --质量、--watermark 这类选项）都按「最新一张」处理；
+	# 只有显式写了 --in 的高级调用才原样直传，不替它补 --in/--out。
+	_lmode=0
+	if [ $# -eq 0 ] || [ "${1:-}" = "latest" ]; then
+		_lmode=1
+	else
+		case "$1" in
+			-*) [ -z "$(xc_lut_arg_value --in "$@")" ] && _lmode=1 ;;
+		esac
+	fi
+	if [ "$_lmode" -eq 1 ]; then
 		_lphoto="$(xc_lut_latest_photo)"
 		if [ -z "$_lphoto" ]; then
 			xc_err "没有可处理的 JPEG：请先拍照（目录 $XCAM_LUT_CAMERA_DIR）"
 			return 1
 		fi
+		if [ "${1:-}" = "latest" ]; then shift; fi
+		_lwm=0
+		xc_lut_has_wm "$@" && _lwm=1
+		xc_lut_wm_extra "$@"
 		_ldir="${_lphoto%/*}"
 		_lname="${_lphoto##*/}"
 		_stem="${_lname%.*}"
-		_out="$_ldir/${_stem}_${_lstyle}.jpg"
-		if [ "$1" = "latest" ]; then shift; fi
-		"$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" "$@"
+		if [ "$_lwm" -eq 1 ]; then
+			_out="$_ldir/${_stem}_${_lstyle}_wm.jpg"
+		else
+			_out="$_ldir/${_stem}_${_lstyle}.jpg"
+		fi
+		"$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" $XCAM_WM_EXTRA "$@"
 		_lrc=$?
 		if [ "$_lrc" -eq 0 ]; then
 			_lmstatus="$(xc_lut_media_scan "$_out")" || true
@@ -3234,9 +3483,10 @@ xc_cmd_lut() {
 		# 已经手写 --in/--out/--quality 的高级调用照原样转发，不重复注入 --in。
 		_lin=""
 		_lout=""
+		xc_lut_wm_extra "$@"
 		case "$1" in
 			-*)
-				"$_lbin" --style "$_lstyle" "$@"
+				"$_lbin" --style "$_lstyle" $XCAM_WM_EXTRA "$@"
 				_lrc=$?
 				if [ "$_lrc" -eq 0 ]; then
 					_lin="$(xc_lut_arg_value --in "$@")"
@@ -3245,7 +3495,9 @@ xc_cmd_lut() {
 				;;
 			*)
 				_lin="$1"; shift
-				"$_lbin" --style "$_lstyle" --in "$_lin" "$@"
+				_lwm=0
+				xc_lut_has_wm "$@" && _lwm=1
+				"$_lbin" --style "$_lstyle" --in "$_lin" $XCAM_WM_EXTRA "$@"
 				_lrc=$?
 				if [ "$_lrc" -eq 0 ]; then
 					_lout="$(xc_lut_arg_value --out "$@")"
@@ -3254,7 +3506,11 @@ xc_cmd_lut() {
 		esac
 		# 仅成功的单文件处理登记最终输出；目录批处理保持原样，不逐张扫描。
 		if [ "$_lrc" -eq 0 ] && [ -n "$_lin" ] && [ -f "$_lin" ]; then
-			[ -n "$_lout" ] || _lout="$(xc_lut_default_output "$_lstyle" "$_lin")"
+			if [ -z "$_lout" ]; then
+				_lwm=0
+				xc_lut_has_wm "$@" && _lwm=1
+				_lout="$(xc_lut_default_output "$_lstyle" "$_lin" "$_lwm")"
+			fi
 			_lmstatus="$(xc_lut_media_scan "$_lout")" || true
 			case "$_lmstatus" in indexed|submitted|failed) ;; *) _lmstatus="failed" ;; esac
 			xc_lut_cli_media_note "$_lmstatus" "$_lout"
@@ -3803,7 +4059,8 @@ xc_cmd_webui() {
 		lut)
 			_lstyle="${1:-}"
 			case "$_lstyle" in
-				m9|m3) ;;
+				m9|m3) _lsuffix="_${_lstyle}.jpg" ;;
+				wm) _lsuffix="_wm.jpg" ;;
 				*) printf '@XERR\tLUT 样式只能是 m9 或 m3\n'; return 1 ;;
 			esac
 			_lphoto="$(xc_lut_latest_photo)"
@@ -3819,8 +4076,15 @@ xc_cmd_webui() {
 			_ldir="${_lphoto%/*}"
 			_lname="${_lphoto##*/}"
 			_stem="${_lname%.*}"
-			_out="$_ldir/${_stem}_${_lstyle}.jpg"
-			_log="$("$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" 2>&1)"
+			_out="$_ldir/${_stem}${_lsuffix}"
+			if [ "$_lstyle" = "wm" ]; then
+				# 仅水印：不带 LUT，按 run/watermark.conf 叠加红标与参数栏。
+				set -- --in "$_lphoto" --out "$_out" --watermark
+				xc_lut_wm_extra "$@"
+				_log="$("$_lbin" --in "$_lphoto" --out "$_out" $XCAM_WM_EXTRA --watermark 2>&1)"
+			else
+				_log="$("$_lbin" --style "$_lstyle" --in "$_lphoto" --out "$_out" 2>&1)"
+			fi
 			_lrc=$?
 			if [ "$_lrc" -eq 0 ]; then
 				_lmstatus="$(xc_lut_media_scan "$_out")" || true
@@ -3832,6 +4096,50 @@ xc_cmd_webui() {
 				printf '@XERR\t%s\n' "$(xc_webui_val "$_last")"
 				return 1
 			fi
+			;;
+		watermark)
+			# 水印样式设置区（v1.8.13）：show 读 run/watermark.conf；save 整体校验通过才写；
+			# reset 写回默认。全部走与命令行相同的 xc_wm_* 函数，不另起一套语义。
+			_wa="${1:-show}"
+			shift 2>/dev/null
+			case "$_wa" in
+				show)
+					xc_wm_load
+					printf '@XKV\twm_preset\t%s\n' "$WM_PRESET"
+					printf '@XKV\twm_pos\t%s\n' "$WM_POS"
+					printf '@XKV\twm_scale\t%s\n' "$WM_SCALE"
+					printf '@XKV\twm_margin\t%s\n' "$WM_MARGIN"
+					printf '@XKV\twm_fields\t%s\n' "$WM_FIELDS"
+					;;
+				save)
+					_wp="${1:-}"
+					_wps="${2:-}"
+					_wsc="${3:-}"
+					_wmg="${4:-}"
+					_wfd="${5:-}"
+					xc_wm_valid_preset "$_wp" || { printf '@XERR\t水印预设只能是 classic / light / outline / minimal\n'; return 1; }
+					xc_wm_valid_pos "$_wps" || { printf '@XERR\t水印位置只能是 br / bl / tr / tl\n'; return 1; }
+					xc_wm_valid_u "$_wsc" 5 200 || { printf '@XERR\t红标大小必须是 5..200 的整数\n'; return 1; }
+					xc_wm_valid_u "$_wmg" 0 200 || { printf '@XERR\t边距必须是 0..200 的整数\n'; return 1; }
+					_wfn="$(xc_wm_norm_fields "$_wfd")" && [ -n "$_wfn" ] || { printf '@XERR\t显示字段只能是 model,params,date,gps 的逗号组合或 none\n'; return 1; }
+					WM_PRESET="$_wp"
+					WM_POS="$_wps"
+					WM_SCALE="$_wsc"
+					WM_MARGIN="$_wmg"
+					WM_FIELDS="$_wfn"
+					xc_wm_save || { printf '@XERR\t水印设置写入失败\n'; return 1; }
+					printf '@XOK\twatermark\t%s\t%s\t%s\t%s\t%s\n' "$WM_PRESET" "$WM_POS" "$WM_SCALE" "$WM_MARGIN" "$WM_FIELDS"
+					;;
+				reset)
+					xc_wm_defaults
+					xc_wm_save || { printf '@XERR\t水印设置写入失败\n'; return 1; }
+					printf '@XOK\twatermark\t%s\t%s\t%s\t%s\t%s\n' "$WM_PRESET" "$WM_POS" "$WM_SCALE" "$WM_MARGIN" "$WM_FIELDS"
+					;;
+				*)
+					printf '@XERR\t未知 watermark 动作: %s\n' "$(xc_webui_val "$_wa")"
+					return 1
+					;;
+			esac
 			;;
 		disable)
 			xc_cmd_disable >/dev/null 2>&1
@@ -4174,6 +4482,8 @@ main() {
 		dump)     _xc_source_common; xc_cmd_dump ;;
 		diag)     _xc_source_common; xc_cmd_diag ;;
 		lut)      _xc_source_common; xc_cmd_lut "$@" ;;
+		watermark) _xc_source_common; xc_cmd_watermark "$@"
+			;;
 		fuse)     _xc_source_common; case "$1" in reset) xc_fuse_reset; xc_info "熔断计数已清零" ;; *) xc_err "用法: xcamctl fuse reset" ;; esac ;;
 		evidence) _xc_source_common; shift; xc_evidence_apply "$@" ;;
 		version)  grep -E '^version=' "$MODDIR/module.prop" ;;

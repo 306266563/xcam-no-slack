@@ -476,7 +476,7 @@ xcamctl status
 弹层只展示随包本地图片，不会发起支付或网络请求；点右上角关闭按钮、点遮罩或按 Esc 可退出。
 捐赠完全自愿，不影响模块功能。
 
-### 7.6 成片 LUT 后处理（M9 / M3）
+### 7.6 成片 LUT 后处理（M9 / M3）与徕卡水印
 
 设置页的「成片 LUT 后处理」卡片可把 `/sdcard/DCIM/Camera` 最新一张非模块生成的照片用随包
 M9 或 M3 的 64³ LUT 调色，同目录另存为 `原名_m9.jpg` 或 `原名_m3.jpg`，不覆盖原片。
@@ -499,6 +499,40 @@ xcam-lut --help                        # 原生 CLI：单张或顶层目录批�
 成片落盘后请求系统媒体库登记，CLI 与 WebUI 区分 `indexed`（已确认入库）、`submitted`
 （已通知，尚未确认）和 `failed`（登记失败）；登记失败不会删除已经生成的照片，可手动刷新相册。
 LUT 与诊断包同时运行时各有独立进度胶囊，互不清除。真机媒体库显示与耗时待验收。
+
+#### 7.6.1 徕卡水印叠加（v1.8.13）
+
+调色成片可以再叠一枚徕卡风格红标和可选的参数栏（机型 / 拍摄参数 / 日期 / GPS 经纬度，取自原片 EXIF），
+输出名在调色后缀后加 `_wm`：`原名_m9_wm.jpg`、`原名_m3_wm.jpg`；也可以不调色只加水印（`原名_wm.jpg`）。
+这些派生图不会被「最新一张」挑中，也不会被批处理再次处理。
+
+classic / light 为整宽通栏底条：红标在底条偏右（x≈370/635 处）并带 1px 竖分隔线，右侧上下两行
+（参数 + ISO、经纬度）统一左对齐；左侧机型行整行粗体（含 `xiaomi` 品牌段）。
+outline / minimal 仍按所选位置四角布局。
+
+「成片 LUT 后处理」卡片里有水印设置区：预设（`classic` 默认，黑半透明底栏白字四行 / `light` 白半透明底栏黑字 / `outline` 无底栏白字带深色描边 / `minimal` 仅红标）、
+位置（`br` 右下 / `bl` 左下 / `tr` 右上 / `tl` 左上，默认 `br`）、红标大小（5..200，默认 60，指红标直径 ÷ 图像短边 × 1000）、
+边距（0..200，默认 20，同样按短边千分比换算）、显示字段（`model` / `params` / `date` / `gps` 任意组合，默认全开；原片无 GPS 数据时自动省略经纬度行；`none` 不写参数栏文字、只保留红标）。点「保存」整体校验后写入模块的 `run/watermark.conf`；「恢复默认」写回默认值。
+旁边的「给最近一张加水印」按钮只叠加水印、不做 LUT 调色，处理时沿用 LUT 按钮的忙碌门闩与结果提示。
+
+```sh
+xcamctl watermark show                            # 查看当前水印设置（缺省值不落盘）
+xcamctl watermark set preset light                # 预设：classic | light | outline | minimal
+xcamctl watermark set pos bl                      # 位置：br | bl | tr | tl
+xcamctl watermark set scale 72                    # 红标大小 5..200
+xcamctl watermark set margin 24                   # 边距 0..200
+xcamctl watermark set fields model,date,gps       # 字段子集；none 只画红标
+xcamctl watermark reset                           # 恢复默认（classic / br / 60 / 20 / model,params,date,gps）
+xcamctl lut m9 --watermark                        # 调色并加水印，另存 原名_m9_wm.jpg
+xcamctl lut m3 latest --watermark --wm-preset minimal   # 一次性选项优先于配置
+xcam-lut --watermark --in /sdcard/DCIM/Camera/IMG_0001.jpg --out /sdcard/DCIM/Camera/IMG_0001_wm.jpg   # 仅水印
+```
+
+配置只有五个键 `WM_PRESET` / `WM_POS` / `WM_SCALE` / `WM_MARGIN` / `WM_FIELDS`，缺键或坏值回默认；
+`xcamctl watermark set` 遇到非法值报错并返回 1，且不写配置。`lut ... --watermark` 自动读这份配置并转成
+`--wm-*` 参数；命令行显式给出的 `--wm-*` 优先，不会被配置覆盖。只有用户主动保存/恢复默认时才写该文件。
+带水印时会按 EXIF Orientation 先把像素旋正，并把输出 EXIF 的 Orientation 改写为 1；日期、机型、拍摄参数取自原片 EXIF。
+水印是后处理叠加在成片上的，不等于原厂相机直出。
 
 ---
 
@@ -594,7 +628,8 @@ xcamctl set RISK_LEVEL safe     # 退回零风险
 | `xcamctl vignette [check <图>]` | 镜头暗角自检：拍一张纯白图，比四角与中心的亮度 |
 | `xcamctl overlay [build\|list\|clear\|diff]` | 只读分区机型：生成配置叠加层（需重启生效） |
 | `xcamctl evidence [档位] [等级] ["依据"]` | 各档证据等级（实测/推断/未验证），只读 |
-| `xcamctl lut m9\|m3 [latest\|输入] [--out 输出] [--quality 1..100]` | 成片 LUT 后处理：默认处理相机目录最新原图并另存，不覆盖原片 |
+| `xcamctl lut m9\|m3 [latest\|输入] [--out 输出] [--quality 1..100] [--watermark]` | 成片 LUT 后处理：默认处理相机目录最新原图并另存，不覆盖原片；带 `--watermark` 时读 `run/watermark.conf` 并叠加水印 |
+| `xcamctl watermark [show\|set 键 值\|reset]` | 查看 / 修改 / 恢复徕卡水印样式（预设、位置、红标大小、边距、显示字段），存 `run/watermark.conf` |
 
 这组命令都是只读或探测为主，不写系统分区。`night-tune apply` 是唯一会写配置的
 （且只在 `RISK_LEVEL=file` 下）；`overlay build` 生成叠加层后需重启才生效。
@@ -783,6 +818,7 @@ xcam_no_slack/
 ├── run/                        运行时状态、备份、日志
 │   ├── applied.conf            运行时覆盖值（优先级最高，自带档位说明）
 │   ├── applied_props.txt       实际注入了哪些属性与原值（回滚依据）
+│   ├── watermark.conf          水印样式（WM_PRESET/WM_POS/WM_SCALE/WM_MARGIN/WM_FIELDS，仅主动设置时生成）
 │   └── state                   当前档位
 ```
 
@@ -813,6 +849,7 @@ xcam_no_slack/
 | `config/xcam.conf` | 默认值（出厂设置） |
 | `run/applied.conf` | 运行时覆盖值，优先级最高，顶部自带档位选择说明 |
 | `run/applied_props.txt` | 实际注入了哪些属性与原值 |
+| `run/watermark.conf` | 徕卡水印样式（五键；不存在或坏值按默认，不被自动生成） |
 
 改动一律走命令，会自动记账，方便精确回滚：
 

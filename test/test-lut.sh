@@ -156,14 +156,27 @@ _want_m3="$_cam/IMG newest mixed_m3.jpg"
 printf '#!/bin/sh\n' > "$_tmp/fake-lut"
 cat >> "$_tmp/fake-lut" <<'EOF'
 for a in "$@"; do printf '%s\n' "$a" >> "$XCAM_FAKE_ARGS"; done
-inp=""; outp=""
+inp=""; outp=""; style=""; wm=0
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--in) shift; inp="${1:-}" ;;
 		--out) shift; outp="${1:-}" ;;
+		--style) shift; style="${1:-}" ;;
+		--watermark) wm=1 ;;
 	esac
-	shift 2>/dev/null || break
+	shift
 done
+# 模拟 native 的默认输出名：没给 --out 时自己按 原名[_style][_wm].jpg 推导
+if [ -z "$outp" ] && [ -n "$inp" ]; then
+	case "$inp" in
+		*.*) stem="${inp%.*}" ;;
+		*) stem="$inp" ;;
+	esac
+	if [ "$wm" = "1" ] && [ -n "$style" ]; then outp="${stem}_${style}_wm.jpg"
+	elif [ "$wm" = "1" ]; then outp="${stem}_wm.jpg"
+	elif [ -n "$style" ]; then outp="${stem}_${style}.jpg"
+	fi
+fi
 if [ "$FAKE_FAIL" = "1" ]; then
 	printf '第一行日志\n假失败详情\n' >&2
 	exit 3
@@ -250,6 +263,84 @@ set_scan id 0 0
 _norm_fn="$(sed -n '/^xc_lut_media_normalize_path()/,/^}/p' "$_dir/system/bin/xcamctl")"
 eval "$_norm_fn"
 check '媒体库查询路径把 /sdcard 别名规范到 /storage/emulated/0' "[ \"\$(xc_lut_media_normalize_path /sdcard/DCIM/a.jpg)\" = '/storage/emulated/0/DCIM/a.jpg' ] && [ \"\$(xc_lut_media_normalize_path /storage/emulated/0/DCIM/a.jpg)\" = '/storage/emulated/0/DCIM/a.jpg' ] && [ \"\$(xc_lut_media_normalize_path /sdcard2/a.jpg)\" = '/sdcard2/a.jpg' ]"
+
+echo '== 七、徕卡水印设置与 --watermark 透传（v1.8.13）=='
+export XCAM_WATERMARK_CONF="$_tmp/run/watermark.conf"
+_wm_conf="$XCAM_WATERMARK_CONF"
+_want_m9_wm="$_cam/IMG newest mixed_m9_wm.jpg"
+_want_wm="$_cam/IMG newest mixed_wm.jpg"
+
+# 新派生后缀 _wm / _m9_wm / _m3_wm 也不能被当成原图挑最新
+printf 'derived-wm' > "$_cam/zz_wm.jpg"
+printf 'derived-m9wm' > "$_cam/zz_m9_wm.jpg"
+printf 'derived-m3wm' > "$_cam/zz_m3_wm.JPG"
+touch -t 202601011000 "$_cam/zz_wm.jpg" "$_cam/zz_m9_wm.jpg" "$_cam/zz_m3_wm.JPG"
+run_ctl lut m9
+check '新后缀 _wm/_m9_wm/_m3_wm 派生图不参与挑最新' "[ $_rc -eq 0 ] && arg_is 4 '$_photo' && arg_count 6"
+
+run_ctl watermark show
+check '无配置文件时 watermark show 回默认且不写文件' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: classic' && printf '%s' \"\$_out\" | grep -q '位置: br' && printf '%s' \"\$_out\" | grep -q '红标大小: 60' && printf '%s' \"\$_out\" | grep -q '边距: 20' && printf '%s' \"\$_out\" | grep -q '显示字段: model,params,date,gps' && [ ! -e '$_wm_conf' ]"
+run_ctl watermark set preset light
+check 'watermark set preset 写入配置文件（其余键补默认）' "[ $_rc -eq 0 ] && [ -f '$_wm_conf' ] && grep -qx 'WM_PRESET=light' '$_wm_conf' && grep -qx 'WM_POS=br' '$_wm_conf' && grep -qx 'WM_SCALE=60' '$_wm_conf' && grep -qx 'WM_MARGIN=20' '$_wm_conf' && grep -qx 'WM_FIELDS=model,params,date,gps' '$_wm_conf'"
+run_ctl watermark show
+check 'set 后 watermark show 回读 light' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: light'"
+
+run_ctl lut m3
+check '配置文件存在也不向不带 --watermark 的调用追加 --wm-*' "[ $_rc -eq 0 ] && arg_count 6 && ! grep -q -- '--wm-' \"\$XCAM_FAKE_ARGS\""
+run_ctl lut m9 --watermark
+check 'lut --watermark 读配置转 --wm-* 参数并另存 _m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_photo' && arg_is 5 '--out' && arg_is 6 '$_want_m9_wm' && arg_is 7 '--wm-preset' && arg_is 8 'light' && arg_is 9 '--wm-pos' && arg_is 10 'br' && arg_is 11 '--wm-scale' && arg_is 12 '60' && arg_is 13 '--wm-margin' && arg_is 14 '20' && arg_is 15 '--wm-fields' && arg_is 16 'model,params,date,gps' && arg_is 17 '--watermark' && arg_count 17"
+check '水印成片写入默认 _m9_wm 路径且原图路径不被占用' "[ -s '$_want_m9_wm' ]"
+run_ctl lut m9 latest --watermark --wm-preset minimal
+check '命令行显式 --wm-preset 覆盖持久设置且不重复传' "[ $_rc -eq 0 ] && [ \"\$(grep -c '^--wm-preset$' \"\$XCAM_FAKE_ARGS\")\" = 1 ] && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 15 '--watermark' && arg_is 16 '--wm-preset' && arg_is 17 'minimal' && arg_count 17"
+run_ctl lut m9 "$_src" --watermark
+check '显式输入加 --watermark 默认另存 原名_m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_src' && arg_is 5 '--wm-preset' && arg_is 6 'light' && arg_is 15 '--watermark' && arg_count 15 && [ -s '$_tmp/source one_m9_wm.jpg' ]"
+
+set_scan id 0 0
+run_ctl webui lut wm
+check 'WebUI lut wm 只加水印：回传 @XOK lut + 成片 + 入库状态' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XOK[[:space:]]lut[[:space:]]$_want_wm[[:space:]]indexed$' && [ -s '$_want_wm' ]"
+check 'WebUI wm 参数为 --in/--out + 配置 --wm-* + --watermark' "arg_is 1 '--in' && arg_is 2 '$_photo' && arg_is 3 '--out' && arg_is 4 '$_want_wm' && arg_is 5 '--wm-preset' && arg_is 6 'light' && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 9 '--wm-scale' && arg_is 10 '60' && arg_is 11 '--wm-margin' && arg_is 12 '20' && arg_is 13 '--wm-fields' && arg_is 14 'model,params,date,gps' && arg_is 15 '--watermark' && arg_count 15"
+
+run_ctl webui watermark show
+check 'WebUI watermark show 回 @XKV 五行' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_preset[[:space:]]light$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_pos[[:space:]]br$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_scale[[:space:]]60$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_margin[[:space:]]20$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_fields[[:space:]]model,params,date,gps$'"
+run_ctl webui watermark save classic tl 55 8 params,date
+check 'WebUI watermark save 整体校验后写入并回显规范化值' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XOK[[:space:]]watermark[[:space:]]classic[[:space:]]tl[[:space:]]55[[:space:]]8[[:space:]]params,date$' && grep -qx 'WM_PRESET=classic' '$_wm_conf' && grep -qx 'WM_POS=tl' '$_wm_conf' && grep -qx 'WM_SCALE=55' '$_wm_conf' && grep -qx 'WM_MARGIN=8' '$_wm_conf' && grep -qx 'WM_FIELDS=params,date' '$_wm_conf'"
+run_ctl webui watermark save sepia br 30 20 model
+check 'WebUI 非法预设回 @XERR 且不改配置文件' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '@XERR[[:space:]]水印预设只能是' && grep -qx 'WM_PRESET=classic' '$_wm_conf'"
+run_ctl webui watermark save classic br 300 20 model
+check 'WebUI 越界红标大小被拒且不改配置文件' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '@XERR[[:space:]]红标大小必须是 5..200' && grep -qx 'WM_SCALE=55' '$_wm_conf'"
+run_ctl webui watermark save classic br 30 20 model,model
+check 'WebUI 重复字段被拒且不改配置文件' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '@XERR' && grep -qx 'WM_FIELDS=params,date' '$_wm_conf'"
+run_ctl webui watermark reset
+check 'WebUI watermark reset 回显并写回默认' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XOK[[:space:]]watermark[[:space:]]classic[[:space:]]br[[:space:]]60[[:space:]]20[[:space:]]model,params,date,gps$' && grep -qx 'WM_PRESET=classic' '$_wm_conf' && grep -qx 'WM_POS=br' '$_wm_conf' && grep -qx 'WM_FIELDS=model,params,date,gps' '$_wm_conf'"
+
+run_ctl watermark set fields date,model
+check 'CLI fields 子集规范成 model,date 顺序' "[ $_rc -eq 0 ] && grep -qx 'WM_FIELDS=model,date' '$_wm_conf'"
+run_ctl watermark set fields none
+check 'fields none 写入并回读（仅红标、不画文字）' "[ $_rc -eq 0 ] && grep -qx 'WM_FIELDS=none' '$_wm_conf'"
+run_ctl watermark show
+check 'show 显示 fields none' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '显示字段: none'"
+run_ctl watermark set preset vintage
+check 'CLI 非法预设 rc!=0 且不写配置' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '水印预设只能是' && grep -qx 'WM_PRESET=classic' '$_wm_conf'"
+run_ctl watermark set fields model,model
+check 'CLI 重复字段被拒且不写配置' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '显示字段只能是' && grep -qx 'WM_FIELDS=none' '$_wm_conf'"
+run_ctl watermark set scale 4
+check 'CLI 越界红标大小被拒且不写配置' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '5..200' && grep -qx 'WM_SCALE=60' '$_wm_conf'"
+run_ctl watermark set margin 201
+check 'CLI 越界边距被拒且不写配置' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '0..200' && grep -qx 'WM_MARGIN=20' '$_wm_conf'"
+run_ctl watermark set unknown 1
+check 'CLI 未知键被拒并给用法' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '用法: xcamctl watermark set'"
+run_ctl watermark bogus
+check 'CLI 未知 watermark 动作被拒' "[ $_rc -ne 0 ] && printf '%s' \"\$_out\" | grep -q '未知 watermark 动作'"
+run_ctl watermark --help
+check 'watermark --help 返回 0 并说明保存位置' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q 'xcamctl watermark set preset' && printf '%s' \"\$_out\" | grep -q 'watermark.conf'"
+
+printf 'WM_PRESET=bogus\nWM_POS=zz\nWM_SCALE=999\nWM_MARGIN=-1\nWM_FIELDS=model,bogus\n' > "$_wm_conf"
+run_ctl watermark show
+check '坏配置逐项回默认且 show 不崩' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: classic' && printf '%s' \"\$_out\" | grep -q '位置: br' && printf '%s' \"\$_out\" | grep -q '红标大小: 60' && printf '%s' \"\$_out\" | grep -q '边距: 20' && printf '%s' \"\$_out\" | grep -q '显示字段: model,params,date,gps'"
+
+check 'xcamctl 帮助登记 watermark 命令与 --watermark' "has 'xcamctl watermark' '$_dir/system/bin/xcamctl' && has '--watermark' '$_dir/system/bin/xcamctl'"
+check 'WebUI 有水印设置区与加水印按钮' "has 'id=\"wm-settings\"' '$_html' && has 'id=\"lut-wm\"' '$_html' && has 'id=\"wm-save\"' '$_html' && has 'id=\"wm-reset\"' '$_html' && has 'data-wm-preset=\"classic\"' '$_html' && has 'data-wm-pos=\"tl\"' '$_html' && has 'id=\"wm-f-model\"' '$_html' && has 'id=\"wm-f-gps\"' '$_html' && has 'watermark save ' '$_html'"
+check 'WebUI 水印按钮共用 LUT 忙碌门闩' "has 'wmbtn.disabled = true' '$_html' && has 'wmbtn.disabled = false' '$_html' && has 'runLut(\"wm\")' '$_html'"
 
 echo
 printf '通过: %s 失败: %s\n' "$_pass" "$_fail"
