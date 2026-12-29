@@ -1,3 +1,5 @@
+> 最近一次收尾：2026-12-30，**v1.8.14 正式发布**。徕卡主题联动自动水印（`ENABLE_LEICA_THEME=true` + `ENABLE_AUTO_WATERMARK=true` 时新成片自动另存 `原名_wm.jpg`，原图不动）+ `xcamctl autowm [watch|once|on|off|status]` + 推荐档开关修复（用户不手动关就不自动关）。完整门禁 41/41 全过；`build.ps1` 出包 `dist/xcam_no_slack-v1.8.14.zip`（1367816 B，SHA256 `d6cae60bd474a135b48f47ca5aae123b9d58ab70aac10567ee2ce96df30ab9e9`），包内 134 文件、`xcam-lut` 302160 B。tag `v1.8.14` 与 `master` 已推 `origin`（提交 `ce401e9c7354dbb1ce5065c0c679f3f66191ff84`）；GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.14`；远端重下附件实算 SHA256 与本地一致。真机（xaga，`XCEEQ4V4DAFAQ8FE`）端到端验过 `autowm once`（新照生成 `_wm`、幂等、原图不变、EXIF 参数随片读取）。**未验边界**：自动轮询 `watch` 在端上长时间运行未测（因端上采样在临时目录 autowm off/on 后 `ENABLE_AUTO_WATERMARK=false`，看门狗经 service.sh 与 CLI 确认生效），WebUI 目视未做端上验收。
+
 > 最近一次收尾：2026-12-29，**v1.8.14 完成、未发版**（未 commit、未 push）。徕卡主题联动自动水印（`ENABLE_LEICA_THEME=true` 且 `ENABLE_AUTO_WATERMARK=true` 时，新成片落盘数秒内自动另存 `原名_wm.jpg`，只叠水印不调色、原图不动）与推荐档开关修复（用户不手动关就不自动关）。主机门：`test/test-autowm.sh` 13/0、`test/test-lut.sh` 65/0、`test/lut-native-gate.ps1` 98/0、`test/check-update-json.ps1` 25/0；`test/run-gates.ps1` 已登记「自动水印」门（41 道），全量见执行记录。`adb devices` 无在线设备，真机端上实测未做。发 v1.8.14 待用户确认。
 
 ### v1.8.14 徕卡主题联动自动水印（2026-12-29，未发版）
@@ -7,6 +9,15 @@
 - 修复：本机推荐档开关——`webui recommend off` 不再写 `RECOMMEND_ON=false`（改为保持 true），用户不手动关闭就不会被自动关掉。
 - 文件：`config/xcam.conf`、`system/bin/xcamctl`、`service.sh`、`test/test-autowm.sh`、`test/run-gates.ps1`、`module.prop`、`update.json`、`changelog.md`、`changelogs/v1.8.14.md`、`preview/v1.8.14-watermark-crop.png`、`preview/v1.8.14-watermark-full.jpg`。
 - 未验边界：无 adb 在线设备，真机自动水印与推荐档开关行为未做端上实测。
+
+
+### 发布回执（2026-12-30，v1.8.14，已核远端）
+
+- **发布**：`pwsh -NoProfile -File tools/release.ps1 -Changelog <changelogs/v1.8.14.md> -Message "release: v1.8.14 徕卡主题联动自动水印 + 推荐档开关修复" -Force` 全流程成功；本地 commit/tag `ce401e9c7354dbb1ce5065c0c679f3f66191ff84`，`master` 与 `v1.8.14` 均已推 `origin`。
+- **包**：`dist/xcam_no_slack-v1.8.14.zip` 1367816 B，SHA256 `d6cae60bd474a135b48f47ca5aae123b9d58ab70aac10567ee2ce96df30ab9e9`；`verify-zip.ps1` 134 文件全过；`xcam-lut` 302160 B（未重编，与 v1.8.13 一致）。
+- **远端核对**：GitHub Release `v1.8.14`（`相机不摆烂 v1.8.14`）`draft=false`/`prerelease=false`，`releases/latest` 指向 `v1.8.14`，发布 `2026-12-29T16:06:08Z`；`gh release download` 重下附件实算 SHA256 与本地一致；`update.json` 远端 `version=v1.8.14` / `versionCode=11814`；`changelogs/v1.8.14.md` 远端 200（420 字节）。
+- **真机**（xaga，`XCEEQ4V4DAFAQ8FE`）：host 端到端验过 `autowm status` / `off` / `once`（新照 → 生成 `_wm` 3472×4640、原图不变、二次运行 0 张）；成片 EXIF 参数（Model `22041216C` / Focal 5.43 / F 1.89 / 1/25s / ISO 1222 / GPS）随片读取正确；底栏白底通栏、先机型后参数。
+- **未验边界**：真机 `autowm watch` 长跑未测（临时目录里 `autowm off/on` 动过 `applied.conf`，端上关闭后靠 `service.sh` 与 CLI 兜底）；WebUI 水印设置与自动水印开关未在端上目视验收；相机拍照后自动出水印依赖真实相机落盘，未做端上实拍触发验证。
 
 > 最近一次收尾：2026-12-29，**v1.8.13 正式发布**。徕卡风格成片水印（离线红标 + 机型/参数/日期/GPS 底栏）已上线：`xcam-lut --watermark`、`xcamctl watermark show|set|reset`、`lut ... --watermark` 透传、WebUI 水印设置区与「给最近一张加水印」按钮。完整门禁 40/40 全过；`build.ps1` 出包 `dist/xcam_no_slack-v1.8.13.zip`（1365796 B，SHA256 `1d40ffa28669951b517e395a7bddd2b5f45f46bcb666b3f00d2d4835ea63568b`），`verify-zip.ps1` 134 通过 / 0 失败、134 个文件；tag `v1.8.13` 与 `master` 已推 `origin`，GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.13`。发布提交与轻量标签均为 `517ff0b7f7abd0b6391af585bb98b4ac34eaddb7`。无 adb 在线设备，真机端上二次实测仍属未验边界。发布回执见下方。
 
