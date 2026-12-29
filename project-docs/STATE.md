@@ -1,7 +1,5 @@
 > 最近一次收尾：2026-12-30，**v1.8.14 正式发布**。徕卡主题联动自动水印（`ENABLE_LEICA_THEME=true` + `ENABLE_AUTO_WATERMARK=true` 时新成片自动另存 `原名_wm.jpg`，原图不动）+ `xcamctl autowm [watch|once|on|off|status]` + 推荐档开关修复（用户不手动关就不自动关）。完整门禁 41/41 全过；`build.ps1` 出包 `dist/xcam_no_slack-v1.8.14.zip`（1367816 B，SHA256 `d6cae60bd474a135b48f47ca5aae123b9d58ab70aac10567ee2ce96df30ab9e9`），包内 134 文件、`xcam-lut` 302160 B。tag `v1.8.14` 与 `master` 已推 `origin`（提交 `ce401e9c7354dbb1ce5065c0c679f3f66191ff84`）；GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.14`；远端重下附件实算 SHA256 与本地一致。真机（xaga，`XCEEQ4V4DAFAQ8FE`）端到端验过 `autowm once`（新照生成 `_wm`、幂等、原图不变、EXIF 参数随片读取）。**未验边界**：自动轮询 `watch` 在端上长时间运行未测（因端上采样在临时目录 autowm off/on 后 `ENABLE_AUTO_WATERMARK=false`，看门狗经 service.sh 与 CLI 确认生效），WebUI 目视未做端上验收。
 
-> 最近一次收尾：2026-12-29，**v1.8.14 完成、未发版**（未 commit、未 push）。徕卡主题联动自动水印（`ENABLE_LEICA_THEME=true` 且 `ENABLE_AUTO_WATERMARK=true` 时，新成片落盘数秒内自动另存 `原名_wm.jpg`，只叠水印不调色、原图不动）与推荐档开关修复（用户不手动关就不自动关）。主机门：`test/test-autowm.sh` 13/0、`test/test-lut.sh` 65/0、`test/lut-native-gate.ps1` 98/0、`test/check-update-json.ps1` 25/0；`test/run-gates.ps1` 已登记「自动水印」门（41 道），全量见执行记录。`adb devices` 无在线设备，真机端上实测未做。发 v1.8.14 待用户确认。
-
 ### v1.8.14 徕卡主题联动自动水印（2026-12-29，未发版）
 
 - 功能：`ENABLE_LEICA_THEME=true` 且 `ENABLE_AUTO_WATERMARK=true`（默认 true）时，`xcamctl autowm watch` 后台轮询（默认 2s，空闲只做一次目录 stat），发现新落盘的 JPEG 成片就调 `xcam-lut --watermark`（仅水印、不调色）另存 `原名_wm.jpg`，原图不改不删；已有 `_wm` 成片不重复生成；首次启用只处理此后的新照片（按 `run/autowm.state` 基准 mtime），旧照不补。
