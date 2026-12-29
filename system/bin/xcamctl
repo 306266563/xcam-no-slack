@@ -93,6 +93,9 @@ cat <<'EOF'
                                   命令行显式 --wm-preset/--wm-pos/--wm-scale/--wm-margin/--wm-fields 优先
     xcamctl watermark [show|set <键> <值>|reset]
                                   持久水印样式：preset/pos/scale/margin/fields（model,params,date,gps），存 run/watermark.conf
+    xcamctl autowm [watch|once|on|off|status]
+                                   ENABLE_LEICA_THEME=true 时给相机新成片自动叠加水印（另存 原名_wm.jpg）
+                                   watch 前台轮询（service.sh 开机后台拉起）；once 立即扫一遍补图
     xcamctl dump                  只打印相机相关属性与关键配置
     xcamctl version               只打印版本号（脚本里取值用）
     xcamctl webui state|toggle|profile|enable|disable
@@ -837,6 +840,7 @@ xc_cmd_disable() {
 	xc_rollback
 	xc_clear_persisted_selection
 	touch "$MODDIR/disable"
+	command -v xc_autowm_stop >/dev/null 2>&1 && xc_autowm_stop
 	xc_info "已停用并回滚"
 }
 
@@ -3961,6 +3965,16 @@ xc_cmd_webui() {
 			if xc_webui_needs_apply "$_k"; then
 				xc_webui_bg_apply ""
 			fi
+			# 徕卡主题开关变化时联动自动水印进程（v1.8.14）
+			if [ "$_k" = "ENABLE_LEICA_THEME" ]; then
+				if [ "$_v" = "true" ] && [ "$(xc_conf ENABLE_AUTO_WATERMARK true)" = "true" ]; then
+					if ! xc_autowm_pid_alive && command -v xcamctl >/dev/null 2>&1; then
+						( nohup xcamctl autowm watch >/dev/null 2>&1 & ) >/dev/null 2>&1
+					fi
+				else
+					xc_autowm_stop
+				fi
+			fi
 			printf '@XOK\ttoggle\t%s\t%s\n' "$_k" "$_v"
 			;;
 		profile)
@@ -4004,7 +4018,7 @@ xc_cmd_webui() {
 							xc_conf_set "$_rk" false ;;
 					esac
 					rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null
-					xc_conf_set RECOMMEND_ON false
+					xc_conf_set RECOMMEND_ON true
 					printf 'safe-defaults' > "$XC_MODSTATE" 2>/dev/null
 					xc_webui_bg_apply
 					printf '@XOK\trecommend\toff\n'
@@ -4454,6 +4468,7 @@ main() {
 		resolve)  _xc_source_common; xc_cmd_resolve ;;
 		sig)      _xc_source_common; xc_cmd_sig ;;
 		auto)     _xc_source_common; xc_cmd_auto ;;
+		autowm)   _xc_source_common; xc_cmd_autowm "$1" ;;
 		apply)    _xc_source_common; xc_cmd_apply "$1" ;;
 		plan)     _xc_source_common; xc_cmd_plan "$1" ;;
 		apply-report) _xc_source_common; xc_cmd_apply_report "$1" ;;
@@ -4490,6 +4505,149 @@ main() {
 		webui)    _xc_source_common; xc_cmd_webui "$@" ;;
 		help|--help|-h|"") xc_usage ;;
 		*) _xc_source_common; xc_err "未知命令: $_cmd"; xc_usage; return 1 ;;
+	esac
+}
+
+# ---------------------------------------------------------------------------
+# 自动水印（v1.8.14）：ENABLE_LEICA_THEME=true 且 ENABLE_AUTO_WATERMARK=true 时，
+# 给相机新成片自动叠加水印（只叠水印不调色，另存 原名_wm.jpg，不动原图）。
+# 相机 HAL 没有后处理回调，这里用目录轮询（默认 2s，空闲只是一次遍历 stat）。
+# ---------------------------------------------------------------------------
+XCAM_AUTOWM_POLL="${XCAM_AUTOWM_POLL:-2}"
+XCAM_AUTOWM_PID_FILE="${XCAM_AUTOWM_PID_FILE:-}"
+XCAM_AUTOWM_STATE_FILE="${XCAM_AUTOWM_STATE_FILE:-}"
+XCAM_AUTOWM_ONCE="${XCAM_AUTOWM_ONCE:-}"
+
+xc_autowm_state_path() {
+	if [ -n "$XCAM_AUTOWM_STATE_FILE" ]; then
+		printf '%s' "$XCAM_AUTOWM_STATE_FILE"
+	else
+		printf '%s/run/autowm.state' "$MODDIR"
+	fi
+}
+
+xc_autowm_pid_path() {
+	if [ -n "$XCAM_AUTOWM_PID_FILE" ]; then
+		printf '%s' "$XCAM_AUTOWM_PID_FILE"
+	else
+		printf '%s/run/autowm.pid' "$MODDIR"
+	fi
+}
+
+# 新照片判定基准：首次启用时记下当前时间，早于它的旧照不补（避免翻旧相册批量生成）。
+xc_autowm_base_mtime() {
+	_aos_file="$(xc_autowm_state_path)"
+	_aos=""
+	[ -f "$_aos_file" ] && _aos="$(cat "$_aos_file" 2>/dev/null)"
+	case "$_aos" in
+		''|*[!0-9]*)
+			_aos="$(date +%s)"
+			[ -d "${_aos_file%/*}" ] && printf '%s\n' "$_aos" > "$_aos_file" 2>/dev/null
+			;;
+	esac
+	printf '%s' "$_aos"
+}
+
+
+# 扫一遍当前目录，给 mtime >= 基准且还没有 _wm 成片的新照片叠水印。返回处理的张数（写到 stdout）。
+xc_autowm_once() {
+	_lbin="$(xc_lut_bin)"
+	[ -f "$_lbin" ] && [ -x "$_lbin" ] || return 0
+	[ -d "$XCAM_LUT_CAMERA_DIR" ] || return 0
+	_base="$(xc_autowm_base_mtime)"
+	WM_PRESET=classic; WM_POS=br; WM_SCALE=60; WM_MARGIN=20; WM_FIELDS=model,params,date,gps
+	xc_wm_load 2>/dev/null || true
+	_cnt=0
+	for _f in "$XCAM_LUT_CAMERA_DIR"/*; do
+		[ -f "$_f" ] || continue
+		_b="${_f##*/}"
+		xc_lut_is_jpeg "$_b" || continue
+		xc_lut_is_derived "$_b" && continue
+		_m="$(stat -c %Y "$_f" 2>/dev/null)"
+		case "$_m" in ''|*[!0-9]*) continue ;; esac
+		[ "$_m" -ge "$_base" ] || continue
+		_s="${_b%.*}"
+		_o="${_f%/*}/${_s}_wm.jpg"
+		[ -f "$_o" ] && continue
+		# 显式拼 --wm-*，避免 xc_lut_wm_extra 依赖 $@
+		if "$_lbin" --in "$_f" --out "$_o" --watermark \
+			--wm-preset "$WM_PRESET" --wm-pos "$WM_POS" --wm-scale "$WM_SCALE" \
+			--wm-margin "$WM_MARGIN" --wm-fields "$WM_FIELDS" >/dev/null 2>&1; then
+			xc_lut_media_scan "$_o" >/dev/null 2>&1 || true
+			_cnt=$((_cnt + 1))
+		fi
+	done
+	printf '%s' "$_cnt"
+}
+
+xc_autowm_pid_alive() {
+	_apa="$(cat "$(xc_autowm_pid_path)" 2>/dev/null)"
+	case "$_apa" in ''|*[!0-9]*) return 1 ;; esac
+	kill -0 "$_apa" 2>/dev/null
+}
+
+xc_autowm_watch() {
+	if xc_autowm_pid_alive; then return 0; fi
+	printf '%s\n' "$$" > "$(xc_autowm_pid_path)" 2>/dev/null
+	_xc_source_common 2>/dev/null || true
+	# 首次启用：基准 = 现在，旧照不补
+	xc_autowm_base_mtime >/dev/null
+	while :; do
+		xc_autowm_once >/dev/null
+		sleep "$XCAM_AUTOWM_POLL"
+	done
+	rm -f "$(xc_autowm_pid_path)" 2>/dev/null
+}
+
+xc_autowm_stop() {
+	if xc_autowm_pid_alive; then
+		kill "$(cat "$(xc_autowm_pid_path)" 2>/dev/null)" 2>/dev/null
+		rm -f "$(xc_autowm_pid_path)" 2>/dev/null
+	fi
+}
+
+xc_cmd_autowm() {
+	_aa="${1:-status}"
+	case "$_aa" in
+		once)
+			xc_autowm_once
+			;;
+		on)
+			xc_conf_set ENABLE_AUTO_WATERMARK true
+			xc_info "自动水印已开启"
+			return 0
+			;;
+		off)
+			xc_conf_set ENABLE_AUTO_WATERMARK false
+			xc_autowm_stop
+			xc_info "自动水印已关闭"
+			return 0
+			;;
+		status)
+			_xc_source_common 2>/dev/null || true
+			_lt="$(xc_conf ENABLE_LEICA_THEME false)"
+			_aw="$(xc_conf ENABLE_AUTO_WATERMARK true)"
+			_ru="否"
+			xc_autowm_pid_alive && _ru="是"
+			printf '徕卡主题: %s\n自动水印: %s\n后台轮询: %s\n' "$_lt" "$_aw" "$_ru"
+			;;
+		watch)
+			_ww=0
+			# 只有两个开关都开才轮询；否则直接退出
+			_xc_source_common 2>/dev/null || true
+			_lt="$(xc_conf ENABLE_LEICA_THEME false)"
+			_aw="$(xc_conf ENABLE_AUTO_WATERMARK true)"
+			_en="$(xc_conf ENABLE true)"
+			if [ "$_en" != "true" ] || [ "$_lt" != "true" ] || [ "$_aw" != "true" ]; then
+				exit 0
+			fi
+			[ -f "$MODDIR/disable" ] && exit 0
+			xc_autowm_watch
+			;;
+		*)
+			xc_err "用法: xcamctl autowm watch|once|on|off|status"
+			return 1
+			;;
 	esac
 }
 

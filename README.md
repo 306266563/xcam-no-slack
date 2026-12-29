@@ -534,6 +534,21 @@ xcam-lut --watermark --in /sdcard/DCIM/Camera/IMG_0001.jpg --out /sdcard/DCIM/Ca
 带水印时会按 EXIF Orientation 先把像素旋正，并把输出 EXIF 的 Orientation 改写为 1；日期、机型、拍摄参数取自原片 EXIF。
 水印是后处理叠加在成片上的，不等于原厂相机直出。
 
+#### 7.6.2 徕卡主题联动自动水印（v1.8.14）
+
+开启 `ENABLE_LEICA_THEME=true` 后，相机新拍的 JPEG 成片落盘数秒内会自动另存一张 `原名_wm.jpg`（只叠水印、不做 LUT 调色，原图不改不删）；
+`ENABLE_AUTO_WATERMARK=true`（默认开启）可单独关掉自动水印。首次启用只处理此后的新照片，旧照不补，已有 `_wm` 成片不重复生成。
+后台轮询由 `service.sh` 开机按两个开关拉起或停止（默认 2 秒一次，空闲只做一次目录 stat）。
+
+```sh
+xcamctl autowm status                             # 徕卡主题 / 自动水印 / 后台轮询状态
+xcamctl autowm once                               # 立刻对已落盘新照跑一次
+xcamctl autowm off                                # 关闭自动水印并停掉后台轮询
+xcamctl autowm on                                 # 重新开启自动水印
+```
+
+WebUI 里切换 `ENABLE_LEICA_THEME` 时会联动拉起或停止自动水印轮询；`xcamctl disable` 会一并停掉。
+
 ---
 
 ## 八、风险等级

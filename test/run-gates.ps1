@@ -250,6 +250,7 @@ $gates += NewGate '采集分析' $pyExe @('-X','utf8','-m','unittest','discover'
 #     显式输入缺 --in、WebUI @XOK/@XERR、跳过派生图等真实入口问题。
 $gates += NewGate 'LUT集成' $gateBash @("$R/test/test-lut.sh") 'lut 转发参数丢失、最新照片选错、WebUI 调色协议断链' $true $false
 $gates += NewGate 'LUT原生' 'pwsh' @('-NoProfile','-File',"$Root\test\lut-native-gate.ps1") 'LUT 三线性参考不一致、误覆盖原图、元数据/失败路径回归' $false $true
+$gates += NewGate '自动水印' $gateBash @("$R/test/test-autowm.sh") 'ENABLE_LEICA_THEME 联动失效、旧照重复生成水印、派生图自激' $true $false
 
 # 29.5 xaga 真机整包夹具：v1.8.7/v1.8.8 的 cams / 夜景 keys 真机金样，
 #     Camera2 不可读的权限诊断，5 颗摄像头的去重与角色，以及主机批量读微基准。
@@ -323,6 +324,7 @@ $checkPaths = @{
 	'采集分析' = "$Root\test\test_capture_analyzer.py"
 	'LUT集成'   = "$Root\test\test-lut.sh"
 	'LUT原生'   = "$Root\test\lut-native-gate.ps1"
+'自动水印'   = "$Root\test\test-autowm.sh"
 	'xaga真机夹具' = "$Root\test\xaga-real.sh"
 	'全盘排查'  = "$Root\test\full-audit.ps1"
 }

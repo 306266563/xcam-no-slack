@@ -149,7 +149,7 @@ printf 'ENABLE_PERF_THREAD=true\nENABLE_LEICA_THEME=true\n' >> "$_mod/run/applie
 printf 'ENABLE_PERF_THREAD' > "$_mod/run/recommend.key"
 eq '准备：用户自选徕卡已开' 'true' "$(conf ENABLE_LEICA_THEME)"
 run_xc webui recommend off
-eq '推荐标记已清' 'false' "$(conf RECOMMEND_ON)"
+eq '推荐标记保持（不手动关就不自动关）' 'true' "$(conf RECOMMEND_ON)"
 eq '推荐管理的 perf-thread 已关' 'false' "$(conf ENABLE_PERF_THREAD)"
 eq '用户自选的徕卡保持开' 'true' "$(conf ENABLE_LEICA_THEME)"
 [ ! -f "$_mod/run/recommend.key" ] && ok '推荐管理键记录已删' || bad '推荐管理键记录残留'

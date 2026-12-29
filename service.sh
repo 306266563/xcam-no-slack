@@ -145,5 +145,21 @@ fi
 # 留个标记，下次开机检查这次改动是否把相机弄坏
 : > "$MODDIR/run/pending_check"
 
+# 自动水印（v1.8.14）：徕卡主题开 + 自动水印开 → 后台轮询新成片叠水印；
+# 否则杀掉上次遗留的轮询进程。watch 自己也会二次校验两个开关与 disable 标记。
+if [ "$(xc_conf ENABLE_LEICA_THEME false)" = "true" ] && \
+   [ "$(xc_conf ENABLE_AUTO_WATERMARK true)" = "true" ]; then
+	xc_info "自动水印: 徕卡主题已开，拉起后台轮询"
+	( nohup xcamctl autowm watch >/dev/null 2>&1 & ) >/dev/null 2>&1
+else
+	xc_debug "自动水印: 未开启（ENABLE_LEICA_THEME / ENABLE_AUTO_WATERMARK）"
+	_pidf="$MODDIR/run/autowm.pid"
+	_pid="$(cat "$_pidf" 2>/dev/null)"
+	case "$_pid" in
+		''|*[!0-9]*) ;;
+		*) kill "$_pid" 2>/dev/null; rm -f "$_pidf" 2>/dev/null ;;
+	esac
+fi
+
 xc_info "==== service.sh 结束 ===="
 exit 0
