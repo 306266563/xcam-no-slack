@@ -5,43 +5,58 @@
 # 种子：XCAM_PROP_SEED=20261227（与 prop-parsing.sh 默认一致）
 
 ## BUG-001  RED-OK（变异被性质测试抓住）
-变异：xc_platform 去掉 *sdm* 分支（回到 1.0.1 之前：sdm845 判 unknown）
+变异：xc_platform 去掉 *sdm* 分支（回到 1.0.1 之前：sdm845 判 unknown）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-001 seed=20261227 t=8s input=platform=[sdm845] hardware=[] (expected=[qcom] actual=[unknown])
+命中行：PROP-FAIL BUG-001 seed=20261227 t=6s input=platform=[sdm845] hardware=[] (expected=[qcom] actual=[unknown])
 
 ## BUG-002  RED-OK（变异被性质测试抓住）
-变异：xc_soc_series 删掉 sdm845 精确分支（让 sdm845 掉进兜底）
+变异：xc_soc_series 删掉 sdm845 精确分支（让 sdm845 掉进兜底）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-002 seed=20261227 t=4s input=soc=sdm845 (expected=[qcom-845] actual=[qcom-legacy])
+命中行：PROP-FAIL BUG-002 seed=20261227 t=2s input=soc=sdm845 (expected=[qcom-845] actual=[qcom-legacy])
 
 ## BUG-003  RED-OK（变异被性质测试抓住）
-变异：xc_sensor_pattern 回退为纯数字后缀（S5KHM2 等混合型号匹配不上）
+变异：xc_sensor_pattern 回退为纯数字后缀（S5KHM2 等混合型号匹配不上）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
 命中行：PROP-FAIL BUG-003 seed=20261227 t=4s input=model=S5KAZUM (expected=[S5KAZUM] actual=[])
 
 ## BUG-004  RED-OK（变异被性质测试抓住）
-变异：xc_cam_field_value 删掉分隔符后剥空白的 while 循环（'versionName= v' 取到前导空格）
+变异：xc_cam_field_value 删掉分隔符后剥空白的 while 循环（'versionName= v' 取到前导空格）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：2
 命中行：PROP-FAIL BUG-004 seed=20261227 t=2s input=line=[ 	versionCode	=	X.3.1.1] key=versionCode (expected=[X.3.1.1] actual=[])
 
 ## BUG-005  RED-OK（变异被性质测试抓住）
-变异：xc_cam_tuple_parse 的版本名校验整条删掉（未知/非法字符/包名冒充版本都被当合法接受）
+变异：xc_cam_tuple_parse 的版本名校验整条删掉（未知/非法字符/包名冒充版本都被当合法接受）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：2
-命中行：PROP-FAIL BUG-005 seed=20261227 t=2s input=line=[com.miui.camera||290000] should reject (should differ from [0])
+命中行：PROP-FAIL BUG-005 seed=20261227 t=3s input=line=[com.miui.camera||290000] should reject (should differ from [0])
 
 ## BUG-006  RED-OK（变异被性质测试抓住）
-变异：xc_cam_pkg_fields 去掉版本名白名单 tr（脏字符原样进缓存）
+变异：xc_cam_pkg_fields 去掉版本名白名单 tr（脏字符原样进缓存）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-006 seed=20261227 t=13s input=dirty char in _xcpf_vn=[3NR0中] from [3NR0中]
+命中行：PROP-FAIL BUG-006 seed=20261227 t=12s input=dirty char in _xcpf_vn=[3NR0中] from [3NR0中]
 
 ## BUG-007  RED-OK（变异被性质测试抓住）
-变异：xc_cam_pkg_cached 删掉探测失败时回退旧值的分支
+变异：xc_cam_pkg_cached 删掉探测失败时回退旧值的分支（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-007 seed=20261227 t=12s input=old=[com.android.camera|870769.1|290000] probe-fail should rc=0 (expected=[0] actual=[1])
+命中行：PROP-FAIL BUG-007 seed=20261227 t=10s input=old=[com.android.camera|870769.1|290000] probe-fail should rc=0 (expected=[0] actual=[1])
 
 ## BUG-008  RED-OK（变异被性质测试抓住）
-变异：xc_stock_camera_pkgs 兜底正则把 xiaomi 改回拼错的 xioami
+变异：xc_stock_camera_pkgs 兜底正则把 xiaomi 改回拼错的 xioami（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
 命中行：PROP-FAIL BUG-008 seed=20261227 t=1s input=pm had com.xiaomi.camera.cn, candidates miss it
+
+## BUG-009  RED-OK（变异被性质测试抓住）
+变异：xc_conf_set 写成 += 追加（重复行翻倍，回到未去重行为）（目标文件 xcam_common.sh）
+退出码：1；全部 PROP-FAIL 行数：1
+命中行：PROP-FAIL BUG-009 seed=20261227 t=3s input=iter=1 duplicate lines (expected=[1] actual=[3])
+
+## BUG-014  RED-OK（变异被性质测试抓住）
+变异：xc_wm_norm_fields 不再拒绝重复字段（重复项被接受）（目标文件 xcamctl）
+退出码：1；全部 PROP-FAIL 行数：1
+命中行：PROP-FAIL BUG-014 seed=20261227 t=0s input=非法输入 'model,model' 应返回 1
+
+## BUG-016  RED-OK（变异被性质测试抓住）
+变异：xc_lut_is_derived 的 _wm 分支去掉（_wm 派生图被判非派生，会自激）（目标文件 xcamctl）
+退出码：1；全部 PROP-FAIL 行数：1
+命中行：PROP-FAIL BUG-016 seed=20261227 t=0s input=derived a_wm.jpg
 
 SUMMARY: ALL-RED-OK

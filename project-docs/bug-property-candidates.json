@@ -7,7 +7,7 @@
   },
   {
    "file": "changelog.md",
-   "candidates": 36
+   "candidates": 37
   },
   {
    "file": "changelogs/v1.8.10.md",
@@ -22,6 +22,14 @@
    "candidates": 0
   },
   {
+   "file": "changelogs/v1.8.13.md",
+   "candidates": 0
+  },
+  {
+   "file": "changelogs/v1.8.14.md",
+   "candidates": 1
+  },
+  {
    "file": "changelogs/v1.8.8.md",
    "candidates": 1
   },
@@ -30,7 +38,7 @@
    "candidates": 3
   }
  ],
- "total_candidates": 116,
+ "total_candidates": 118,
  "candidates": [
   {
    "version": "1.8.8",
@@ -561,292 +569,300 @@
    "id": "C-066"
   },
   {
-   "version": "1.8.11",
+   "version": "1.8.14",
    "section": "修复",
-   "line": 13,
-   "text": "修复夜景多帧与降噪设为 1 后刷新状态被误转为布尔值、导致页面数值跳回 0 的问题。",
+   "line": 15,
+   "text": "重启后页面只显示「运行中/已启用」：本机推荐开关在关闭时不写回 `RECOMMEND_ON=false`，重启后又被读成开启。",
    "source": "changelog.md",
    "id": "C-067"
   },
   {
-   "version": "1.8.10",
+   "version": "1.8.11",
    "section": "修复",
-   "line": 19,
-   "text": "修复生成成片、应用风险等级等场景的「已用 Ns」计时停在 0s 不动的问题。",
+   "line": 71,
+   "text": "修复夜景多帧与降噪设为 1 后刷新状态被误转为布尔值、导致页面数值跳回 0 的问题。",
    "source": "changelog.md",
    "id": "C-068"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 21,
-   "text": "应用结果按事实分六类：改值、同值、拦截、缺项、失败、待合并。同值重写不再虚报新增，safe/功能开关拦截与缺键不再混成「已生效」。",
+   "line": 77,
+   "text": "修复生成成片、应用风险等级等场景的「已用 Ns」计时停在 0s 不动的问题。",
    "source": "changelog.md",
    "id": "C-069"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 23,
-   "text": "每轮完整应用写 run/last_apply.tsv；继承条目汇总到最外层，增强档记录触发开关与各自结果，缺失档位不默认为成功。",
+   "line": 79,
+   "text": "应用结果按事实分六类：改值、同值、拦截、缺项、失败、待合并。同值重写不再虚报新增，safe/功能开关拦截与缺键不再混成「已生效」。",
    "source": "changelog.md",
    "id": "C-070"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 25,
-   "text": "xcamctl status 展示主档与已启用增强档六类计数、最近应用阶段；冲突告警列出对象、中文原因与信号强弱，明确只是启发式候选。",
+   "line": 81,
+   "text": "每轮完整应用写 run/last_apply.tsv；继承条目汇总到最外层，增强档记录触发开关与各自结果，缺失档位不默认为成功。",
    "source": "changelog.md",
    "id": "C-071"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 27,
-   "text": "xcamctl diag 增加冲突详情段，保留模块/属性候选与证据供人工核对。",
+   "line": 83,
+   "text": "xcamctl status 展示主档与已启用增强档六类计数、最近应用阶段；冲突告警列出对象、中文原因与信号强弱，明确只是启发式候选。",
    "source": "changelog.md",
    "id": "C-072"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 28,
-   "text": "属性与文件/XML 写入返回结构化结果；同值不重写，缺文件或字段归缺项。",
+   "line": 85,
+   "text": "xcamctl diag 增加冲突详情段，保留模块/属性候选与证据供人工核对。",
    "source": "changelog.md",
    "id": "C-073"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 30,
-   "text": "新增 `xcamctl plan <档位>` 只读预检：按当前门控、继承与增强档预计六类结果，不触碰属性或文件。",
+   "line": 86,
+   "text": "属性与文件/XML 写入返回结构化结果；同值不重写，缺文件或字段归缺项。",
    "source": "changelog.md",
    "id": "C-074"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 32,
-   "text": "每轮完整应用另写 `run/last_apply_detail.tsv`，逐条记录目标、键、旧值、回读值、结果与原因，带收尾标志。",
+   "line": 88,
+   "text": "新增 `xcamctl plan <档位>` 只读预检：按当前门控、继承与增强档预计六类结果，不触碰属性或文件。",
    "source": "changelog.md",
    "id": "C-075"
   },
   {
    "version": "1.8.10",
    "section": "修复",
-   "line": 34,
-   "text": "WebUI 档位预览内嵌只读预检；诊断弹层显示最近应用，可导出固定字段白名单的脱敏应用报告（非整机诊断包）。",
+   "line": 90,
+   "text": "每轮完整应用另写 `run/last_apply_detail.tsv`，逐条记录目标、键、旧值、回读值、结果与原因，带收尾标志。",
    "source": "changelog.md",
    "id": "C-076"
   },
   {
-   "version": "1.8.9",
+   "version": "1.8.10",
    "section": "修复",
-   "line": 54,
-   "text": "关闭单个增强开关后立即撤销它写入的属性，不再需要重启才恢复。",
+   "line": 92,
+   "text": "WebUI 档位预览内嵌只读预检；诊断弹层显示最近应用，可导出固定字段白名单的脱敏应用报告（非整机诊断包）。",
    "source": "changelog.md",
    "id": "C-077"
   },
   {
    "version": "1.8.9",
    "section": "修复",
-   "line": 56,
-   "text": "回滚后清空推荐与增强开关并停用模块，重启不再复活，重新启用从安全档开始。",
+   "line": 112,
+   "text": "关闭单个增强开关后立即撤销它写入的属性，不再需要重启才恢复。",
    "source": "changelog.md",
    "id": "C-078"
   },
   {
    "version": "1.8.9",
    "section": "修复",
-   "line": 58,
-   "text": "关闭推荐只收回它自己启用的增强项，手动开启的徕卡开关不再被一起关掉。",
+   "line": 114,
+   "text": "回滚后清空推荐与增强开关并停用模块，重启不再复活，重新启用从安全档开始。",
    "source": "changelog.md",
    "id": "C-079"
   },
   {
-   "version": "1.8.8",
+   "version": "1.8.9",
    "section": "修复",
-   "line": 80,
-   "text": "纠正 polaris 首张成片的 HAL 活动相机：JPEG 完成前只有id0，id5 在首张完成后才建立。该张不再误记 `0,5`，其余 14 张配对不变。",
+   "line": 116,
+   "text": "关闭推荐只收回它自己启用的增强项，手动开启的徕卡开关不再被一起关掉。",
    "source": "changelog.md",
    "id": "C-080"
   },
   {
-   "version": "1.8.7",
+   "version": "1.8.8",
    "section": "修复",
-   "line": 91,
-   "text": "修复真机 Android shell 下相机版本及其他条目解析为空的问题。",
+   "line": 138,
+   "text": "纠正 polaris 首张成片的 HAL 活动相机：JPEG 完成前只有id0，id5 在首张完成后才建立。该张不再误记 `0,5`，其余 14 张配对不变。",
    "source": "changelog.md",
    "id": "C-081"
   },
   {
    "version": "1.8.7",
    "section": "修复",
-   "line": 92,
-   "text": "修复相机版本缓存过期后可能重复探测，失败时不回退旧值的问题。",
+   "line": 149,
+   "text": "修复真机 Android shell 下相机版本及其他条目解析为空的问题。",
    "source": "changelog.md",
    "id": "C-082"
   },
   {
    "version": "1.8.7",
    "section": "修复",
-   "line": 93,
-   "text": "修复增强档应用时可能覆盖用户主档状态的问题。",
+   "line": 150,
+   "text": "修复相机版本缓存过期后可能重复探测，失败时不回退旧值的问题。",
    "source": "changelog.md",
    "id": "C-083"
   },
   {
-   "version": "1.8.6",
+   "version": "1.8.7",
    "section": "修复",
-   "line": 98,
-   "text": "修复 LUT 成片时底部任务已用时间停在 0 秒的问题。",
+   "line": 151,
+   "text": "修复增强档应用时可能覆盖用户主档状态的问题。",
    "source": "changelog.md",
    "id": "C-084"
   },
   {
    "version": "1.8.6",
    "section": "修复",
-   "line": 99,
-   "text": "修复夜景多帧与降噪首次点加号会一次跳两档的问题。",
+   "line": 156,
+   "text": "修复 LUT 成片时底部任务已用时间停在 0 秒的问题。",
    "source": "changelog.md",
    "id": "C-085"
   },
   {
    "version": "1.8.6",
    "section": "修复",
-   "line": 100,
-   "text": "修复夜景步进、摘要和应用结果可能不一致的问题。",
+   "line": 157,
+   "text": "修复夜景多帧与降噪首次点加号会一次跳两档的问题。",
    "source": "changelog.md",
    "id": "C-086"
   },
   {
-   "version": "1.8.5",
+   "version": "1.8.6",
    "section": "修复",
-   "line": 115,
-   "text": "修复点按底栏切页时整页重影发虚，改为只切换一次。",
+   "line": 158,
+   "text": "修复夜景步进、摘要和应用结果可能不一致的问题。",
    "source": "changelog.md",
    "id": "C-087"
   },
   {
    "version": "1.8.5",
    "section": "修复",
-   "line": 116,
-   "text": "修复切回全宽底栏时偏左错位，展开全程保持居中。",
+   "line": 173,
+   "text": "修复点按底栏切页时整页重影发虚，改为只切换一次。",
    "source": "changelog.md",
    "id": "C-088"
   },
   {
    "version": "1.8.5",
    "section": "修复",
-   "line": 117,
-   "text": "修复拖动手势结束后底栏动画失效，后续点按仍有平滑过渡。",
+   "line": 174,
+   "text": "修复切回全宽底栏时偏左错位，展开全程保持居中。",
    "source": "changelog.md",
    "id": "C-089"
   },
   {
-   "version": "1.8.2",
+   "version": "1.8.5",
    "section": "修复",
-   "line": 139,
-   "text": "修复相机版本仍显示未知：兼容字段空白与占位值",
+   "line": 175,
+   "text": "修复拖动手势结束后底栏动画失效，后续点按仍有平滑过渡。",
    "source": "changelog.md",
    "id": "C-090"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 140,
-   "text": "拿不到版本名时展示真实版本码，并继续查找后续真实相机包",
+   "line": 197,
+   "text": "修复相机版本仍显示未知：兼容字段空白与占位值",
    "source": "changelog.md",
    "id": "C-091"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 141,
-   "text": "临时补齐系统命令路径，仅轻量包清单可用时也能回退版本码",
+   "line": 198,
+   "text": "拿不到版本名时展示真实版本码，并继续查找后续真实相机包",
    "source": "changelog.md",
    "id": "C-092"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 142,
-   "text": "点击 M9 / M3 先显示进度胶囊、旋转指示与按钮忙碌文案",
+   "line": 199,
+   "text": "临时补齐系统命令路径，仅轻量包清单可用时也能回退版本码",
    "source": "changelog.md",
    "id": "C-093"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 143,
-   "text": "绘制一帧后才调用同步桥，不再结束后才首次显示提示",
+   "line": 200,
+   "text": "点击 M9 / M3 先显示进度胶囊、旋转指示与按钮忙碌文案",
    "source": "changelog.md",
    "id": "C-094"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 144,
-   "text": "入库完成明确写「调色完成，已加入媒体库」",
+   "line": 201,
+   "text": "绘制一帧后才调用同步桥，不再结束后才首次显示提示",
    "source": "changelog.md",
    "id": "C-095"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 145,
-   "text": "失败、待确认与超时继续使用各自的告警或错误提示",
+   "line": 202,
+   "text": "入库完成明确写「调色完成，已加入媒体库」",
    "source": "changelog.md",
    "id": "C-096"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 146,
-   "text": "诊断、档位、风险、多帧降噪与自动启用同样先上屏处理中",
+   "line": 203,
+   "text": "失败、待确认与超时继续使用各自的告警或错误提示",
    "source": "changelog.md",
    "id": "C-097"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 147,
-   "text": "开关处理时显示底部胶囊；风险先预览，失败刷新回真值",
+   "line": 204,
+   "text": "诊断、档位、风险、多帧降噪与自动启用同样先上屏处理中",
    "source": "changelog.md",
    "id": "C-098"
   },
   {
    "version": "1.8.2",
    "section": "修复",
-   "line": 148,
-   "text": "耗时动作成功后仍明确提示完成；并发忙碌状态独立计数",
+   "line": 205,
+   "text": "开关处理时显示底部胶囊；风险先预览，失败刷新回真值",
    "source": "changelog.md",
    "id": "C-099"
   },
   {
-   "version": "1.8.1",
-   "section": "新增",
-   "line": 161,
-   "text": "修复 WebUI 相机版本与 HAL 指纹显示",
+   "version": "1.8.2",
+   "section": "修复",
+   "line": 206,
+   "text": "耗时动作成功后仍明确提示完成；并发忙碌状态独立计数",
    "source": "changelog.md",
    "id": "C-100"
   },
   {
-   "version": "1.7.1",
-   "section": "修复",
-   "line": 193,
-   "text": "WebUI 切档后所有档位报「未知指令: 」且生效 0 条apply 脚本的行和指令名归一化不再调用 tr，改用纯 shell 参数展开外部环境提供的 tr 不认 [:space:] 字符类也不会再把指令名抹空",
+   "version": "1.8.1",
+   "section": "新增",
+   "line": 219,
+   "text": "修复 WebUI 相机版本与 HAL 指纹显示",
    "source": "changelog.md",
    "id": "C-101"
   },
   {
    "version": "1.7.1",
    "section": "修复",
-   "line": 196,
-   "text": "未知指令告警附上原始行文本空指令名、拼写错误、分隔符问题可直接定位",
+   "line": 251,
+   "text": "WebUI 切档后所有档位报「未知指令: 」且生效 0 条apply 脚本的行和指令名归一化不再调用 tr，改用纯 shell 参数展开外部环境提供的 tr 不认 [:space:] 字符类也不会再把指令名抹空",
    "source": "changelog.md",
    "id": "C-102"
+  },
+  {
+   "version": "1.7.1",
+   "section": "修复",
+   "line": 254,
+   "text": "未知指令告警附上原始行文本空指令名、拼写错误、分隔符问题可直接定位",
+   "source": "changelog.md",
+   "id": "C-103"
   },
   {
    "version": "1.8.10",
@@ -854,7 +870,7 @@
    "line": 4,
    "text": "修复生成成片、应用风险等级等场景的「已用 Ns」计时停在 0s 不动的问题。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-103"
+   "id": "C-104"
   },
   {
    "version": "1.8.10",
@@ -862,7 +878,7 @@
    "line": 6,
    "text": "应用结果按事实分六类：改值、同值、拦截、缺项、失败、待合并。同值重写不再虚报新增，safe/功能开关拦截与缺键不再混成「已生效」。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-104"
+   "id": "C-105"
   },
   {
    "version": "1.8.10",
@@ -870,7 +886,7 @@
    "line": 8,
    "text": "每轮完整应用写 run/last_apply.tsv；继承条目汇总到最外层，增强档记录触发开关与各自结果，缺失档位不默认为成功。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-105"
+   "id": "C-106"
   },
   {
    "version": "1.8.10",
@@ -878,7 +894,7 @@
    "line": 10,
    "text": "xcamctl status 展示主档与已启用增强档六类计数、最近应用阶段；冲突告警列出对象、中文原因与信号强弱，明确只是启发式候选。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-106"
+   "id": "C-107"
   },
   {
    "version": "1.8.10",
@@ -886,7 +902,7 @@
    "line": 12,
    "text": "xcamctl diag 增加冲突详情段，保留模块/属性候选与证据供人工核对。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-107"
+   "id": "C-108"
   },
   {
    "version": "1.8.10",
@@ -894,7 +910,7 @@
    "line": 13,
    "text": "属性与文件/XML 写入返回结构化结果；同值不重写，缺文件或字段归缺项。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-108"
+   "id": "C-109"
   },
   {
    "version": "1.8.10",
@@ -902,7 +918,7 @@
    "line": 15,
    "text": "新增 `xcamctl plan <档位>` 只读预检：按当前门控、继承与增强档预计六类结果，不触碰属性或文件。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-109"
+   "id": "C-110"
   },
   {
    "version": "1.8.10",
@@ -910,7 +926,7 @@
    "line": 17,
    "text": "每轮完整应用另写 `run/last_apply_detail.tsv`，逐条记录目标、键、旧值、回读值、结果与原因，带收尾标志。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-110"
+   "id": "C-111"
   },
   {
    "version": "1.8.10",
@@ -918,7 +934,7 @@
    "line": 19,
    "text": "WebUI 档位预览内嵌只读预检；诊断弹层显示最近应用，可导出固定字段白名单的脱敏应用报告（非整机诊断包）。",
    "source": "changelogs/v1.8.10.md",
-   "id": "C-111"
+   "id": "C-112"
   },
   {
    "version": "1.8.11",
@@ -926,7 +942,15 @@
    "line": 4,
    "text": "修复夜景多帧与降噪设为 1 后刷新状态被误转为布尔值、导致页面数值跳回 0 的问题。",
    "source": "changelogs/v1.8.11.md",
-   "id": "C-112"
+   "id": "C-113"
+  },
+  {
+   "version": "1.8.14",
+   "section": "修复",
+   "line": 15,
+   "text": "重启后页面只显示「运行中/已启用」：本机推荐开关在关闭时不写回 `RECOMMEND_ON=false`，重启后又被读成开启。",
+   "source": "changelogs/v1.8.14.md",
+   "id": "C-114"
   },
   {
    "version": "1.8.8",
@@ -934,7 +958,7 @@
    "line": 20,
    "text": "纠正 polaris 首张成片的 HAL 活动相机：JPEG 完成前只有id0，id5 在首张完成后才建立。该张不再误记 `0,5`，其余 14 张配对不变。",
    "source": "changelogs/v1.8.8.md",
-   "id": "C-113"
+   "id": "C-115"
   },
   {
    "version": "1.8.9",
@@ -942,7 +966,7 @@
    "line": 16,
    "text": "关闭单个增强开关后立即撤销它写入的属性，不再需要重启才恢复。",
    "source": "changelogs/v1.8.9.md",
-   "id": "C-114"
+   "id": "C-116"
   },
   {
    "version": "1.8.9",
@@ -950,7 +974,7 @@
    "line": 18,
    "text": "回滚后清空推荐与增强开关并停用模块，重启不再复活，重新启用从安全档开始。",
    "source": "changelogs/v1.8.9.md",
-   "id": "C-115"
+   "id": "C-117"
   },
   {
    "version": "1.8.9",
@@ -958,10 +982,20 @@
    "line": 20,
    "text": "关闭推荐只收回它自己启用的增强项，手动开启的徕卡开关不再被一起关掉。",
    "source": "changelogs/v1.8.9.md",
-   "id": "C-116"
+   "id": "C-118"
   }
  ],
  "git_fix_commits": [
+  {
+   "hash": "5f48fab",
+   "date": "2026-12-28",
+   "subject": "fix: 未知命令先加载库再提示；预检快照不比对 mtime"
+  },
+  {
+   "hash": "ed0ed19",
+   "date": "2026-12-28",
+   "subject": "fix: full-audit 白名单补上运行时目录 run/backup"
+  },
   {
    "hash": "a213d2a",
    "date": "2026-12-24",

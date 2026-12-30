@@ -549,6 +549,8 @@ xcamctl autowm on                                 # 重新开启自动水印
 
 WebUI 里切换 `ENABLE_LEICA_THEME` 时会联动拉起或停止自动水印轮询；`xcamctl disable` 会一并停掉。
 
+水印预设只保留经典（classic）；浅色 / 描边 / 极简三个预设已砍掉，旧配置里的这三个值读取时自动回退 classic。
+
 ---
 
 ## 八、风险等级

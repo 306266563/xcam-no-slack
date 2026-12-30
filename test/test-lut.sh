@@ -280,28 +280,28 @@ check '新后缀 _wm/_m9_wm/_m3_wm 派生图不参与挑最新' "[ $_rc -eq 0 ] 
 
 run_ctl watermark show
 check '无配置文件时 watermark show 回默认且不写文件' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: classic' && printf '%s' \"\$_out\" | grep -q '位置: br' && printf '%s' \"\$_out\" | grep -q '红标大小: 60' && printf '%s' \"\$_out\" | grep -q '边距: 20' && printf '%s' \"\$_out\" | grep -q '显示字段: model,params,date,gps' && [ ! -e '$_wm_conf' ]"
-run_ctl watermark set preset light
-check 'watermark set preset 写入配置文件（其余键补默认）' "[ $_rc -eq 0 ] && [ -f '$_wm_conf' ] && grep -qx 'WM_PRESET=light' '$_wm_conf' && grep -qx 'WM_POS=br' '$_wm_conf' && grep -qx 'WM_SCALE=60' '$_wm_conf' && grep -qx 'WM_MARGIN=20' '$_wm_conf' && grep -qx 'WM_FIELDS=model,params,date,gps' '$_wm_conf'"
+run_ctl watermark set preset classic
+check 'watermark set preset 写入配置文件（其余键补默认）' "[ $_rc -eq 0 ] && [ -f '$_wm_conf' ] && grep -qx 'WM_PRESET=classic' '$_wm_conf' && grep -qx 'WM_POS=br' '$_wm_conf' && grep -qx 'WM_SCALE=60' '$_wm_conf' && grep -qx 'WM_MARGIN=20' '$_wm_conf' && grep -qx 'WM_FIELDS=model,params,date,gps' '$_wm_conf'"
 run_ctl watermark show
-check 'set 后 watermark show 回读 light' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: light'"
+check 'set 后 watermark show 回读 classic' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '预设: classic'"
 
 run_ctl lut m3
 check '配置文件存在也不向不带 --watermark 的调用追加 --wm-*' "[ $_rc -eq 0 ] && arg_count 6 && ! grep -q -- '--wm-' \"\$XCAM_FAKE_ARGS\""
 run_ctl lut m9 --watermark
-check 'lut --watermark 读配置转 --wm-* 参数并另存 _m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_photo' && arg_is 5 '--out' && arg_is 6 '$_want_m9_wm' && arg_is 7 '--wm-preset' && arg_is 8 'light' && arg_is 9 '--wm-pos' && arg_is 10 'br' && arg_is 11 '--wm-scale' && arg_is 12 '60' && arg_is 13 '--wm-margin' && arg_is 14 '20' && arg_is 15 '--wm-fields' && arg_is 16 'model,params,date,gps' && arg_is 17 '--watermark' && arg_count 17"
+check 'lut --watermark 读配置转 --wm-* 参数并另存 _m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_photo' && arg_is 5 '--out' && arg_is 6 '$_want_m9_wm' && arg_is 7 '--wm-preset' && arg_is 8 'classic' && arg_is 9 '--wm-pos' && arg_is 10 'br' && arg_is 11 '--wm-scale' && arg_is 12 '60' && arg_is 13 '--wm-margin' && arg_is 14 '20' && arg_is 15 '--wm-fields' && arg_is 16 'model,params,date,gps' && arg_is 17 '--watermark' && arg_count 17"
 check '水印成片写入默认 _m9_wm 路径且原图路径不被占用' "[ -s '$_want_m9_wm' ]"
-run_ctl lut m9 latest --watermark --wm-preset minimal
-check '命令行显式 --wm-preset 覆盖持久设置且不重复传' "[ $_rc -eq 0 ] && [ \"\$(grep -c '^--wm-preset$' \"\$XCAM_FAKE_ARGS\")\" = 1 ] && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 15 '--watermark' && arg_is 16 '--wm-preset' && arg_is 17 'minimal' && arg_count 17"
+run_ctl lut m9 latest --watermark --wm-preset classic
+check '命令行显式 --wm-preset 覆盖持久设置且不重复传' "[ $_rc -eq 0 ] && [ \"\$(grep -c '^--wm-preset$' \"\$XCAM_FAKE_ARGS\")\" = 1 ] && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 15 '--watermark' && arg_is 16 '--wm-preset' && arg_is 17 'classic' && arg_count 17"
 run_ctl lut m9 "$_src" --watermark
-check '显式输入加 --watermark 默认另存 原名_m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_src' && arg_is 5 '--wm-preset' && arg_is 6 'light' && arg_is 15 '--watermark' && arg_count 15 && [ -s '$_tmp/source one_m9_wm.jpg' ]"
+check '显式输入加 --watermark 默认另存 原名_m9_wm.jpg' "[ $_rc -eq 0 ] && arg_is 1 '--style' && arg_is 2 'm9' && arg_is 3 '--in' && arg_is 4 '$_src' && arg_is 5 '--wm-preset' && arg_is 6 'classic' && arg_is 15 '--watermark' && arg_count 15 && [ -s '$_tmp/source one_m9_wm.jpg' ]"
 
 set_scan id 0 0
 run_ctl webui lut wm
 check 'WebUI lut wm 只加水印：回传 @XOK lut + 成片 + 入库状态' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XOK[[:space:]]lut[[:space:]]$_want_wm[[:space:]]indexed$' && [ -s '$_want_wm' ]"
-check 'WebUI wm 参数为 --in/--out + 配置 --wm-* + --watermark' "arg_is 1 '--in' && arg_is 2 '$_photo' && arg_is 3 '--out' && arg_is 4 '$_want_wm' && arg_is 5 '--wm-preset' && arg_is 6 'light' && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 9 '--wm-scale' && arg_is 10 '60' && arg_is 11 '--wm-margin' && arg_is 12 '20' && arg_is 13 '--wm-fields' && arg_is 14 'model,params,date,gps' && arg_is 15 '--watermark' && arg_count 15"
+check 'WebUI wm 参数为 --in/--out + 配置 --wm-* + --watermark' "arg_is 1 '--in' && arg_is 2 '$_photo' && arg_is 3 '--out' && arg_is 4 '$_want_wm' && arg_is 5 '--wm-preset' && arg_is 6 'classic' && arg_is 7 '--wm-pos' && arg_is 8 'br' && arg_is 9 '--wm-scale' && arg_is 10 '60' && arg_is 11 '--wm-margin' && arg_is 12 '20' && arg_is 13 '--wm-fields' && arg_is 14 'model,params,date,gps' && arg_is 15 '--watermark' && arg_count 15"
 
 run_ctl webui watermark show
-check 'WebUI watermark show 回 @XKV 五行' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_preset[[:space:]]light$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_pos[[:space:]]br$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_scale[[:space:]]60$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_margin[[:space:]]20$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_fields[[:space:]]model,params,date,gps$'"
+check 'WebUI watermark show 回 @XKV 五行' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_preset[[:space:]]classic$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_pos[[:space:]]br$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_scale[[:space:]]60$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_margin[[:space:]]20$' && printf '%s' \"\$_out\" | grep -q '^@XKV[[:space:]]wm_fields[[:space:]]model,params,date,gps$'"
 run_ctl webui watermark save classic tl 55 8 params,date
 check 'WebUI watermark save 整体校验后写入并回显规范化值' "[ $_rc -eq 0 ] && printf '%s' \"\$_out\" | grep -q '^@XOK[[:space:]]watermark[[:space:]]classic[[:space:]]tl[[:space:]]55[[:space:]]8[[:space:]]params,date$' && grep -qx 'WM_PRESET=classic' '$_wm_conf' && grep -qx 'WM_POS=tl' '$_wm_conf' && grep -qx 'WM_SCALE=55' '$_wm_conf' && grep -qx 'WM_MARGIN=8' '$_wm_conf' && grep -qx 'WM_FIELDS=params,date' '$_wm_conf'"
 run_ctl webui watermark save sepia br 30 20 model

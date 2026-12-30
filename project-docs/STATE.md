@@ -1,6 +1,16 @@
 > 最近一次收尾：2026-12-30，**v1.8.14 正式发布**。徕卡主题联动自动水印（`ENABLE_LEICA_THEME=true` + `ENABLE_AUTO_WATERMARK=true` 时新成片自动另存 `原名_wm.jpg`，原图不动）+ `xcamctl autowm [watch|once|on|off|status]` + 推荐档开关修复（用户不手动关就不自动关）。完整门禁 41/41 全过；`build.ps1` 出包 `dist/xcam_no_slack-v1.8.14.zip`（1367816 B，SHA256 `d6cae60bd474a135b48f47ca5aae123b9d58ab70aac10567ee2ce96df30ab9e9`），包内 134 文件、`xcam-lut` 302160 B。tag `v1.8.14` 与 `master` 已推 `origin`（提交 `ce401e9c7354dbb1ce5065c0c679f3f66191ff84`）；GitHub Release 非 draft / 非 prerelease，`releases/latest` 指向 `v1.8.14`；远端重下附件实算 SHA256 与本地一致。真机（xaga，`XCEEQ4V4DAFAQ8FE`）端到端验过 `autowm once`（新照生成 `_wm`、幂等、原图不变、EXIF 参数随片读取）。**未验边界**：自动轮询 `watch` 在端上长时间运行未测（因端上采样在临时目录 autowm off/on 后 `ENABLE_AUTO_WATERMARK=false`，看门狗经 service.sh 与 CLI 确认生效），WebUI 目视未做端上验收。
 
+### 属性测试第二轮（2026-12-30，未 commit）
+
+- 账本 100% 四选一：81 条规范条目 → covered-new 8（BUG-001~008）、covered-existing 40、manual-only 29、obsolete 4、pending 0；`tools/bug_ledger_build.py` 新增 CLASSIFIED 与动态计数。
+- 新增 `test/property/prop-state.sh`（B 类 5 条 72 case，约 15 秒）：BUG-009 `xc_conf_set` 幂等、BUG-010 布尔归一、BUG-011 `recommend off` 不清 `RECOMMEND_ON`、BUG-014 `xc_wm_norm_fields`、BUG-016 `xc_lut_is_derived`。
+- `test/property/red-check.py` 支持 xcamctl 变异；全量 red-check 11/11 RED-OK（证据 `project-docs/bug-property-red-evidence.txt`）；新挖缺口 NEW-003（`a_wm0123456789.jpg` 被 `_wm` 规则误判派生，未修，另开 PRD）。
+- 属性门（run-property.sh）两文件全过，45 秒内；未改产品代码、未改 run-gates.ps1、未 commit。
+
 ### v1.8.14 徕卡主题联动自动水印（2026-12-29，未发版）
+
+- 预设收窄（2026-12-30 用户反馈）：水印预设只保留 classic；`xcamctl` 的 `xc_wm_valid_preset` 只接受 classic，WebUI 水印区只留「经典」按钮，旧配置 light/outline/minimal 读取回退 classic；native 渲染层仍保留四预设兼容。
+- 参数溢出修复（2026-12-30）：`wm_draw_bar` 参数行（焦距/光圈/快门）在右侧放不下时逐级降字号（pk），ISO 细体同字号放不下再降一级（ik），直到 k=1，不再整段跳过导致「参数不显示/缺 ISO」。native 门禁 100/0（新增长焦 120mm f/2.8 1/1000s ISO3200 断言：参数区暗像素延伸到 ISO 段 x>760）；`system/bin/xcam-lut` 重新交叉编译 302560 B，SHA256 f3ba35be44099b7d1d9b95cbf02d6d396a003548a58e642e93a57a0b09faca1b。
 
 - 功能：`ENABLE_LEICA_THEME=true` 且 `ENABLE_AUTO_WATERMARK=true`（默认 true）时，`xcamctl autowm watch` 后台轮询（默认 2s，空闲只做一次目录 stat），发现新落盘的 JPEG 成片就调 `xcam-lut --watermark`（仅水印、不调色）另存 `原名_wm.jpg`，原图不改不删；已有 `_wm` 成片不重复生成；首次启用只处理此后的新照片（按 `run/autowm.state` 基准 mtime），旧照不补。
 - CLI：`xcamctl autowm [watch|once|on|off|status]`；`service.sh` 开机按两个开关拉起或停止后台轮询（用 `run/autowm.pid`）；`disable` 时停轮询；WebUI `toggle ENABLE_LEICA_THEME` 时联动拉起/停止自动水印进程。

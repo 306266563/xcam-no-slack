@@ -3212,7 +3212,7 @@ xc_wm_conf_path() {
 }
 
 xc_wm_valid_preset() {
-	case "$1" in classic|light|outline|minimal) return 0 ;; esac
+	case "$1" in classic) return 0 ;; esac
 	return 1
 }
 
@@ -3316,7 +3316,7 @@ xc_wm_set() {
 	xc_wm_load
 	case "$_wk" in
 		preset)
-			xc_wm_valid_preset "$_wv" || { xc_err "水印预设只能是 classic / light / outline / minimal"; return 1; }
+			xc_wm_valid_preset "$_wv" || { xc_err "水印预设只能是 classic（其余预设已砍掉）"; return 1; }
 			WM_PRESET="$_wv"
 			;;
 		pos)
@@ -3367,7 +3367,7 @@ xc_cmd_watermark() {
 			;;
 		-h|--help|help)
 			printf '%s\n' "用法: xcamctl watermark [show]" \
-				"      xcamctl watermark set preset classic|light|outline|minimal" \
+				"      xcamctl watermark set preset classic" \
 				"      xcamctl watermark set pos br|bl|tr|tl" \
 				"      xcamctl watermark set scale 5..200" \
 				"      xcamctl watermark set margin 0..200" \
@@ -4131,7 +4131,7 @@ xc_cmd_webui() {
 					_wsc="${3:-}"
 					_wmg="${4:-}"
 					_wfd="${5:-}"
-					xc_wm_valid_preset "$_wp" || { printf '@XERR\t水印预设只能是 classic / light / outline / minimal\n'; return 1; }
+					xc_wm_valid_preset "$_wp" || { printf '@XERR\t水印预设只能是 classic（其余预设已砍掉）\n'; return 1; }
 					xc_wm_valid_pos "$_wps" || { printf '@XERR\t水印位置只能是 br / bl / tr / tl\n'; return 1; }
 					xc_wm_valid_u "$_wsc" 5 200 || { printf '@XERR\t红标大小必须是 5..200 的整数\n'; return 1; }
 					xc_wm_valid_u "$_wmg" 0 200 || { printf '@XERR\t边距必须是 0..200 的整数\n'; return 1; }

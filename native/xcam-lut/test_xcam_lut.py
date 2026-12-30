@@ -625,6 +625,31 @@ def main():
             else:
                 check(False, "旋转后找到红标", "none")
 
+        # 7.5b 长焦高 ISO：参数行 120mm f/2.8 1/1000s 加 ISO3200 在 3472 宽下
+        # 原字号放不下，必须降字号把 ISO 也画出来（不能整段跳过 ISO）。
+        lf_in = t / "wm_longfocal_in.jpg"
+        lf_out = t / "wm_longfocal_out.jpg"
+        Image.new("RGB", (3472, 4640), (120, 140, 160)).save(lf_in, "JPEG", quality=85)
+        lf_raw = lf_in.read_bytes()
+        lf_tiff = build_exif_tiff(model="22041216C", exposure=(1, 1000),
+                                  fnum=(28, 10), focal=(120, 1), iso=3200)
+        lf_in.write_bytes(lf_raw[:2] + in_segment(0xE1, b"Exif\0\0" + lf_tiff) + lf_raw[2:])
+        rc, out, err = run_tool(exe, ["--watermark", "--in", str(lf_in), "--out", str(lf_out)])
+        check(rc == 0 and lf_out.is_file(), "长焦高 ISO 样片加水印成功", out + err)
+        if lf_out.is_file():
+            with Image.open(lf_out) as im:
+                w, h = im.size
+            la = wm_rgb(lf_out)
+            bar_y0 = h - int(w * 70.0 / 635.0 + 0.5)
+            rx = int(w * 420.0 / 635.0 + 0.5)
+            right = w - int(w * 23.0 / 635.0 + 0.5)
+            top1 = bar_y0 + int(w * 20.0 / 635.0 + 0.5)
+            top2 = bar_y0 + int(w * 41.0 / 635.0 + 0.5)
+            reg = la[top1:top2, rx:right].mean(axis=2)
+            cols = np.nonzero((reg < 120).any(axis=0))[0]
+            check(cols.size > 0 and int(cols.max()) > 760,
+                  "长焦高 ISO 参数区延伸到 ISO 段（x>760）", f"cols.max={int(cols.max()) if cols.size else None}")
+
         # 7.6 无 EXIF 输入：正常出图，只画红标
         plain = t / "wm_plain.jpg"
         Image.new("RGB", (320, 240), (60, 120, 180)).save(plain, "JPEG", quality=95)

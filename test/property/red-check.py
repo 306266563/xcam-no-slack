@@ -20,8 +20,13 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 COMMON = ROOT / "system" / "bin" / "xcam_common.sh"
+XCTL = ROOT / "system" / "bin" / "xcamctl"
 PROP = ROOT / "test" / "property" / "prop-parsing.sh"
+PROP_STATE = ROOT / "test" / "property" / "prop-state.sh"
 OUT = ROOT / "project-docs" / "bug-property-red-evidence.txt"
+
+# 每条：BUG-ID -> (说明, [(old, new), ...], 目标文件, prop 文件)
+# 目标文件：源文件路径；prop 文件：要跑的 prop 脚本
 
 # 每条：BUG-ID -> (说明, [(old, new), ...])
 MUTATIONS = {
@@ -52,6 +57,22 @@ MUTATIONS = {
          "grep -E '^(com\\.(android|miui|xioami)\\.camera|com\\.xioami\\.camera|com\\.miui\\.camera)'"),
     ]),
 }
+
+# --- 第二轮新增：状态型变异（B/C 批），目标是 xcamctl 或 xcam_common.sh ---
+MUTATIONS.update({
+    "BUG-009": ("xc_conf_set 写成 += 追加（重复行翻倍，回到未去重行为）", [
+        ("if grep -qE \"^${_key}=\" \"$XC_CONF_APPLIED\" 2>/dev/null; then",
+         "if false; then"),
+    ], COMMON, PROP_STATE),
+    "BUG-014": ("xc_wm_norm_fields 不再拒绝重复字段（重复项被接受）", [
+        ("[ $((_wf_have & _wf_bit)) -ne 0 ] && return 1",
+         "[ $((_wf_have & _wf_bit)) -ne 0 ] && :"),
+    ], XCTL, PROP_STATE),
+    "BUG-016": ("xc_lut_is_derived 的 _wm 分支去掉（_wm 派生图被判非派生，会自激）", [
+        ("*_[Ww][Mm].[Jj][Pp][Gg]|", "*_NEVER.[Jj][Pp][Gg]|"),
+    ], XCTL, PROP_STATE),
+})
+
 
 GIT_BASH = r"D:\Git\bin\bash.exe"
 
@@ -86,8 +107,14 @@ def main():
     all_red = True
     try:
         for bid in ids:
-            desc, reps = MUTATIONS[bid]
+            ent = MUTATIONS[bid]
+            desc, reps = ent[0], ent[1]
+            tgt = ent[2] if len(ent) > 2 else COMMON
+            prop = ent[3] if len(ent) > 3 else PROP
+            src = COMMON.read_text(encoding="utf-8") if tgt == COMMON else XCTL.read_text(encoding="utf-8")
             text = src
+            USING_ALT = tgt != COMMON
+            ALT_TGT = tgt
             for old, new in reps:
                 cnt = text.count(old)
                 if cnt != 1:
@@ -96,13 +123,17 @@ def main():
                     print("[%s] MUTATION-INVALID count=%d" % (bid, cnt))
                     continue
                 text = text.replace(old, new)
-            mut = pathlib.Path(tmpdir) / ("xcam_common_%s.sh" % bid.replace("-", "_"))
+            mutname = "xcamctl_%s" % bid.replace("-", "_") if tgt != COMMON else "xcam_common_%s.sh" % bid.replace("-", "_")
+            mut = pathlib.Path(tmpdir) / mutname
             mut.write_text(text, encoding="utf-8")
             env = os.environ.copy()
-            env["XCAM_PROP_COMMON"] = str(mut)
+            if tgt != COMMON:
+                env["XCAM_PROP_XCTL"] = str(mut)
+            else:
+                env["XCAM_PROP_COMMON"] = str(mut)
             env["XCAM_PROP_SEED"] = env.get("XCAM_PROP_SEED", "20261227")
             env["PYTHONIOENCODING"] = "utf-8"
-            r = subprocess.run([bash, str(PROP)], capture_output=True, text=True,
+            r = subprocess.run([bash, str(prop)], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", env=env, timeout=400)
             out = (r.stdout or "") + (r.stderr or "")
             fails = [l for l in out.splitlines() if l.startswith("PROP-FAIL ")]
@@ -114,7 +145,7 @@ def main():
             if ok:
                 print("     " + hit[0][:300])
             lines.append("## %s  %s" % (bid, verdict))
-            lines.append("变异：%s" % desc)
+            lines.append("变异：%s（目标文件 %s）" % (desc, tgt.name))
             lines.append("退出码：%s；全部 PROP-FAIL 行数：%d" % (r.returncode, len(fails)))
             if ok:
                 lines.append("命中行：%s" % hit[0][:400])

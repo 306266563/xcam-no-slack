@@ -951,16 +951,28 @@ static void wm_draw_bar(unsigned char *pixels, int w, int h, const WmOptions *op
         if (mainp[0] || iso[0]) {
             int x = rx;
             int maxx = right;
+            int pk = k;
             if (mainp[0]) {
-                int pw = wm_text_width_ex(mainp, k, 1);
+                int pw = wm_text_width_ex(mainp, pk, 1);
+                /* 长焦/高 ISO 时参数行会超出右侧空间：逐级缩小字号，保证焦距/光圈/快门不丢。 */
+                while (pw > maxx - x && pk > 1) {
+                    pk--;
+                    pw = wm_text_width_ex(mainp, pk, 1);
+                }
                 if (x + pw <= maxx)
-                    wm_draw_text_ex(pixels, w, h, x, top1, mainp, k, ink[0], ink[1], ink[2], 0, 1);
+                    wm_draw_text_ex(pixels, w, h, x, top1, mainp, pk, ink[0], ink[1], ink[2], 0, 1);
                 x += pw;
             }
             if (iso[0]) {
-                int iw = wm_text_width_ex(iso, k, 0);
+                int iw = wm_text_width_ex(iso, pk, 0);
+                /* ISO 用与主行同一字号；仍放不下就再降一级，直到能放下（最小 k=1）。 */
+                int ik = pk;
+                while (ik > 1 && x + gap + iw > maxx) {
+                    ik--;
+                    iw = wm_text_width_ex(iso, ik, 0);
+                }
                 if (x + gap + iw <= maxx)
-                    wm_draw_text_ex(pixels, w, h, x + gap, top1, iso, k, sub[0], sub[1], sub[2], 0, 0);
+                    wm_draw_text_ex(pixels, w, h, x + gap, top1, iso, ik, sub[0], sub[1], sub[2], 0, 0);
             }
         }
         /* 下行左：日期（细体） */

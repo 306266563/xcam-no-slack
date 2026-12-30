@@ -1796,9 +1796,6 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
             <div class="seg mini" id="wm-preset">
               <span class="seg-ink" aria-hidden="true"></span>
               <button type="button" data-wm-preset="classic" aria-pressed="true">经典</button>
-              <button type="button" data-wm-preset="light" aria-pressed="false">浅色</button>
-              <button type="button" data-wm-preset="outline" aria-pressed="false">描边</button>
-              <button type="button" data-wm-preset="minimal" aria-pressed="false">极简</button>
             </div>
           </div>
           <div class="scope-field">
@@ -3801,7 +3798,7 @@ html[data-compact="on"] .tile{min-height:94px;padding:9px 10px}
     }
   }
   function wmSummary(){
-    var names = { classic: "经典", light: "浅色", outline: "描边", minimal: "极简" };
+    var names = { classic: "经典" };
     var poss = { br: "右下", bl: "左下", tr: "右上", tl: "左上" };
     return "当前保存值：" + (names[wmSel.preset] || wmSel.preset) + " / " + (poss[wmSel.pos] || wmSel.pos) + " / 红标 " + $("wm-scale").value + " / 边距 " + $("wm-margin").value + " / 字段 " + wmFieldsText();
   }
