@@ -74,6 +74,19 @@ check '原图字节不变' "[ \"\$(cat '$_tmp/cam/new.jpg')\" = 'B' ]"
 run_ctl autowm once
 check '二次运行不重复生成（幂等）' "[ $_rc -eq 0 ] && [ \"\$_out\" = '0' ] && [ ! -s '$_tmp/fake.log' ]"
 
+echo '== 二·续、自动水印沿用 watermark.conf 样式（v1.8.19）=='
+# 预设只剩 classic（v1.8.15 砍掉其余预设），这里改 pos/scale/margin/fields 验证 conf 真的被读到。
+printf 'WM_PRESET=classic\nWM_POS=tl\nWM_SCALE=40\nWM_MARGIN=10\nWM_FIELDS=model,date\n' > "$XCAM_WATERMARK_CONF"
+printf 'C' > "$_tmp/cam/new2.jpg"
+touch -t 202612292300 "$_tmp/cam/new2.jpg"
+run_ctl autowm once
+check 'watermark.conf 的样式被自动水印使用' "[ $_rc -eq 0 ] && [ \"\$_out\" = '1' ] && grep -q -- '--in .*new2.jpg --out .*new2_wm.jpg --watermark --wm-preset classic --wm-pos tl --wm-scale 40 --wm-margin 10 --wm-fields model,date' '$_tmp/fake.log'"
+rm -f "$XCAM_WATERMARK_CONF"
+printf 'D' > "$_tmp/cam/new3.jpg"
+touch -t 202612292330 "$_tmp/cam/new3.jpg"
+run_ctl autowm once
+check '没有 watermark.conf 时回默认 classic' "[ $_rc -eq 0 ] && [ \"\$_out\" = '1' ] && grep -q -- '--in .*new3.jpg --out .*new3_wm.jpg --watermark --wm-preset classic --wm-pos br --wm-scale 60 --wm-margin 20 --wm-fields model,params,date,gps' '$_tmp/fake.log'"
+
 echo '== 三、开关 off/on =='
 run_ctl autowm off
 check 'off 写 applied.conf 为 false 且返回 0' "[ $_rc -eq 0 ] && grep -qx 'ENABLE_AUTO_WATERMARK=false' '$_tmp/run/applied.conf'"

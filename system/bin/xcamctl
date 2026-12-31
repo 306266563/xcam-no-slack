@@ -4712,7 +4712,8 @@ xc_autowm_once() {
 	[ -f "$_lbin" ] && [ -x "$_lbin" ] || return 0
 	[ -d "$XCAM_LUT_CAMERA_DIR" ] || return 0
 	_base="$(xc_autowm_base_mtime)"
-	WM_PRESET=classic; WM_POS=br; WM_SCALE=60; WM_MARGIN=20; WM_FIELDS=model,params,date,gps
+	# 样式读 run/watermark.conf（与「成片 LUT 后处理」卡片共用，xcamctl watermark set 写入）；
+	# 文件不存在或坏值回默认 classic/br/60/20，不在这里写死一份样式（v1.8.19）。
 	xc_wm_load 2>/dev/null || true
 	_cnt=0
 	for _f in "$XCAM_LUT_CAMERA_DIR"/*; do
