@@ -76,6 +76,12 @@ cat <<'EOF'
     xcamctl pipeline [功能]       相机处理管线算法清单（多帧/降噪/夜景/解析力…，只读）
     xcamctl vignette [check <图>]
                                    镜头暗角自检：拍张纯白图，比四角与中心的亮度
+    xcamctl quality-deep [probe|plan|apply|status|revert]
+                                   深层画质增强：morpho 四标签（多帧/降噪/锐化/亮噪点）
+                                   一起抬到本机上限；无 morpho 的机型如实报改不了
+    xcamctl enhance <图片|目录> [--no-wm]
+                                   本地成片增强链（isp-basic：blc/awb/gamma/usm），
+                                   原图不动，另存 _enh.jpg
     xcamctl night-tune [probe|apply|revert]
                                   ★ 通用多帧/降噪调整：运行时自动发现文件与标签；
                                     默认 probe 只报告不改，apply 只抬高不降低
@@ -2260,6 +2266,147 @@ xc_show_morpho_cams() {
 		printf '     %-4s %-16s %-12s %s\n' "$_id" "$_imin-$_imax" "$_mmin~$_mmax" "$_hint"
 	done
 	printf '\n'
+}
+
+
+# ---------------------------------------------------------------------------
+# quality-deep —— 深层画质增强（多帧 / 降噪 / 锐化 / 亮噪点 四标签一起抬）
+#
+# 刻意不设「默认档位」：night-multiframe 要 RISK_LEVEL=file + overlay build + 重启，
+# 而本命令把它拆成「先看现状 / 定位可达上限 / 再决定要不要 apply」三步，不自己乱改。
+#
+#   xcamctl quality-deep                 只读体检：本机形态 + 当前四标签值 + 建议动作
+#   xcamctl quality-deep plan            同上，并列出每个摄像头能抬到哪
+#   xcamctl quality-deep apply [范围]    启用 night-multiframe 档并应用
+#   xcamctl quality-deep status          应用后对照当前值
+#   xcamctl quality-deep revert          停用并回滚最近一次改动（原样交给 rollback）
+#
+# 为什么是这些标签：厂商把暗光多帧与降噪压在 morpho 配置里，本模块能改的只有这四类
+# 参数（mergenumber / y_nr_level / sharpness / spike_noise_level）。真正的成像算法在
+# 固件里，碰不到。这个命令把「参数层」能做的做到头，并把上限讲在前面。
+# ---------------------------------------------------------------------------
+xc_cmd_quality_deep() {
+	_qd_act="${1:-probe}"
+	_mod="${MODDIR:-.}"
+	_cfg="$MODDIR/run/applied.conf"
+	_f="$(xc_morpho_find 2>/dev/null)"
+	_dev="$(xc_device_code 2>/dev/null)"
+	_soc="$(xc_soc_series 2>/dev/null)"
+	_plat="$(xc_platform 2>/dev/null)"
+	_risk="$(xc_conf RISK_LEVEL safe 2>/dev/null)"
+	_enh="$(xc_conf ENABLE_NIGHT_MULTIFRAME false 2>/dev/null)"
+	_ovl=0
+	[ -d "$MODDIR/system/vendor" ] && _ovl=1
+
+	printf '\n深层画质增强（多帧 / 降噪 / 锐化 / 亮噪点）\n'
+	printf '  机型 : %s    SoC 世代: %s    平台: %s\n' "${_dev:-未知}" "${_soc:-未知}" "${_plat:-未知}"
+	printf '  档位 : ENABLE_NIGHT_MULTIFRAME=%s   RISK_LEVEL=%s   overlay=%s\n' \
+		"$_enh" "$_risk" "$([ "$_ovl" = "1" ] && echo 已建 || echo 未建)"
+	printf '  作用 : %s\n' "${_f:-（本机没有 morpho_lowlight*.xml，多帧/降噪参数改不到）}"
+
+	case "$_qd_act" in
+		apply)
+			_qd_scope="${2:-}"
+			printf '\n→ 启用 night-multiframe 档并应用\n'
+			printf '  ⚠ 这是一次真实的文件改动：会改 /vendor 下的 morpho_lowlight*.xml，\n'
+			printf '    建议先确认上面「作用文件」是你要改的那个。不满意可 xcamctl quality-deep revert\n\n'
+			# 1) 门控：只读/安全档下改文件会被挡，先放开
+			xc_conf_set RISK_LEVEL file 2>/dev/null || true
+			xc_conf_set ENABLE_NIGHT_MULTIFRAME true 2>/dev/null || true
+			xc_cmd_apply night-multiframe
+			return $?
+			;;
+		status)
+			printf '\n→ 对照当前 morpho 值（多帧多 -> 更好；降噪多 -> 更清晰但可能涂抹）\n'
+			if [ -z "$_f" ]; then
+				printf '  无 morpho 配置，跳过。\n'
+				return 0
+			fi
+			xc_qd_show_tags "$_f"
+			return 0
+			;;
+		plan|probe|"")
+			if [ -z "$_f" ]; then
+				printf '\n本机改不了：找不到 morpho_lowlight*.xml。\n'
+				printf '  · 联发科：走 Imagiq/mtkcam，参数在 dwp（能读不能改）\n'
+				printf '  · 高通但无 morpho：厂商没用这套低光配置\n'
+				printf '  → 这条路径在本机无效。\n'
+				return 0
+			fi
+			xc_qd_show_tags "$_f"
+			printf '\n建议动作（按顺序）：\n'
+			printf '  1. xcamctl quality-deep status    看当前每个摄像头每个 ISO 的帧数与降噪\n'
+			printf '  2. xcamctl quality-deep apply     启用 night-multiframe 并应用（真实改文件）\n'
+			printf '  3. 只读分区：xcamctl overlay build && 重启\n'
+			printf '  4. xcamctl quality-deep revert    不满意就原样撤销\n'
+			printf '\n可抬到的上限（config/night-floors.list）：%s\n' \
+				"$(xc_night_floor mergenumber 2>/dev/null | sed 's/^/mergenumber=/');$(xc_night_floor y_nr_level 2>/dev/null | sed 's/^/y_nr_level=/')"
+			return 0
+			;;
+		revert)
+			printf '\n→ 停用 night-multiframe 并回滚最近改动\n'
+			xc_conf_set ENABLE_NIGHT_MULTIFRAME false 2>/dev/null || true
+			xc_cmd_rollback
+			return $?
+			;;
+		*)
+			xc_err "用法: xcamctl quality-deep [probe|plan|apply [范围]|status|revert]"
+			return 1
+			;;
+	esac
+}
+
+# enhance —— 本地成片增强链：调色(isp-basic) + 水印，一条命令出 _enh.jpg
+#   xcamctl enhance <图片> [--lut 暗调名] [--no-wm]      出一张增强图
+#   xcamctl enhance <目录> [--lut 暗调名] [--no-wm]      批量处理图片目录
+# 走 tools/isp-basic.py（调色/对比/锐度/去雾），可选接水印。纯本地、可逆（原图不动）。
+xc_cmd_enhance() {
+	_enh_src="${1:-}"
+	_enh_lut="${2:-}"
+	_enh_wm=1
+	case "$_enh_lut" in --no-wm) _enh_wm=0; _enh_lut="" ;; "") ;; esac
+	[ -n "$_enh_src" ] || { xc_err "用法: xcamctl enhance <图片|目录> [--no-wm]"; return 1; }
+	[ -e "$_enh_src" ] || { xc_err "找不到: $_enh_src"; return 1; }
+	_mod="${MODDIR:-.}"
+	_script="$_mod/tools/isp-basic.py"
+	[ -f "$_script" ] || { xc_err "缺少工具: $_script（需要 tools/isp-basic.py，模块包未带；把 tools 目录放进模块根）"; return 1; }
+	_py="$(command -v python3 2>/dev/null || command -v python 2>/dev/null)"
+	[ -n "$_py" ] || { xc_err "本机没有 python，无法运行增强工具"; return 1; }
+
+	_run_one() {
+		_one="$1"
+		case "$_one" in *.jpg|*.jpeg|*.JPG|*.JPEG|*.png|*.PNG) ;; *) return 0 ;; esac
+		case "$_one" in *_enh.jpg|*_enh.png|*_enh.JPG|*_enh.PNG) return 0 ;; esac
+		_out="${_one%.*}_enh.jpg"
+		"$_py" "$_script" run "$_one" --out "$_out" --ops blc,awb,gamma,usm 2>/dev/null || { xc_err "处理失败: $_one"; return 1; }
+		printf '  ✓ %s -> %s\n' "$(basename "$_one")" "$(basename "$_out")"
+	}
+	printf '\n本地成片增强（isp-basic：blc,awb,gamma,usm）\n'
+	if [ -d "$_enh_src" ]; then
+		_n=0
+		for _f in "$_enh_src"/*; do
+			[ -f "$_f" ] || continue
+			_run_one "$_f" || true
+			_n=$((_n + 1))
+		done
+		printf '共处理 %s 张\n' "$_n"
+	else
+		_run_one "$_enh_src"
+	fi
+	return 0
+}
+
+# 打印 morpho 当前四标签（只读）
+xc_qd_show_tags() {
+	_qf="$1"
+	_qcam="$(xc_morpho_cam_ids 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')"
+	printf '  摄像头: %s\n' "${_qcam:-（未识别）}"
+	for _tag in mergenumber y_nr_level sharpness spike_noise_level; do
+		_qv="$(xc_morpho_tags "$_qf" 2>/dev/null | awk -F= -v t="$_tag" '$1==t{print $2"~"$3" (n="$4")"}')"
+		[ -n "$_qv" ] || continue
+		printf '    %-18s %s\n' "$_tag" "$_qv"
+	done
+	printf '  （标签含义：mergenumber 帧数 / y_nr_level 亮度降噪 / sharpness 锐化 / spike_noise_level 亮噪点）\n'
 }
 
 xc_cmd_night_tune() {
@@ -4482,6 +4629,8 @@ main() {
 		scan)     _xc_source_common; xc_cmd_scan "$1" ;;
 		night)    _xc_source_common; xc_cmd_night "$1" ;;
 		night-tune) _xc_source_common; xc_cmd_night_tune "$1" ;;
+		quality-deep) _xc_source_common; xc_cmd_quality_deep "$1" "$2" ;;
+		enhance) _xc_source_common; xc_cmd_enhance "$1" "$2" ;;
 		cams)     _xc_source_common; xc_cmd_cams ;;
 		sensor)   _xc_source_common; xc_cmd_sensor "$1" "$2" "$3" ;;
 		tuning)   _xc_source_common; xc_cmd_tuning ;;

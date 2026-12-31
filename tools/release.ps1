@@ -41,7 +41,7 @@ if (-not $Version.StartsWith('v')) { throw "version 应以 v 开头：$Version" 
 if ($VersionCode -notmatch '^\d+$') { throw "versionCode 应为纯数字：$VersionCode" }
 
 # 版本号与 versionCode 必须同步递进：v1.8.1 -> 1 + 1.8 + 两位修订号 = 11801。
-$vm = [regex]::Match($Version, '^v(\d+)\.(\d+)\.(\d+)$')
+$vm = [regex]::Match($Version, '^v(\d+)\.(\d+)\.(\d+)(?:-(\w+))?$')
 if ($vm.Success) {
 	$expectCode = '1' + $vm.Groups[1].Value + $vm.Groups[2].Value + $vm.Groups[3].Value.PadLeft(2, '0')
 	if ($VersionCode -ne $expectCode) {

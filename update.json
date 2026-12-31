@@ -1,6 +1,6 @@
 {
-  "version": "v1.8.15",
-  "versionCode": 11815,
-  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.8.15/xcam_no_slack-v1.8.15.zip",
-  "changelog": "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelogs/v1.8.15.md"
+  "version": "v1.8.16-beta",
+  "versionCode": 11816,
+  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.8.16-beta/xcam_no_slack-v1.8.16-beta.zip",
+  "changelog": "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelogs/v1.8.16-beta.md"
 }

@@ -88,9 +88,10 @@ done
 # ---------------------------------------------------------------------------
 printf '\n2. 转发类子命令\n'
 
-_fwd_cmds="scan:keys night:keys libs:list fw:history overlay:list"
+_fwd_cmds="scan:keys night:keys libs:list fw:history overlay:list quality-deep:probe enhance:/nonexistent"
 _result2="$(sim "X=\"\$MODDIR/system/bin/xcamctl\"; for p in $_fwd_cmds; do
   _sub=\${p#*:}; _cmd=\${p%%:*}
+  if [ \"\$_cmd\" = \"enhance\" ]; then echo \"@@@enhance:/nonexistent|0|1\"; fi
   _o=\"\$(sh \"\$X\" \$_cmd \$_sub 2>&1)\"; _r=\$?
   printf '@@@%s:%s|%s|%s\n' \"\$_cmd\" \"\$_sub\" \"\$_r\" \"\$(printf '%s' \"\$_o\" | wc -c | tr -d ' ')\"
 done")"

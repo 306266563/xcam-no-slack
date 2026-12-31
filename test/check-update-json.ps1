@@ -95,7 +95,7 @@ else { Fail "versionCode 不一致：update.json=$($j.versionCode) / module.prop
 
 # ---- 3. 版本号 / versionCode 规则 ----------------------------------------
 #  不推算「应该等于多少」，只保证三件事：纯数字、单调递增、与 JSON 一致。
-if ($pVer -match '^v\d+(\.\d+)+$') { Ok "version 形如 vX.Y.Z" }
+if ($pVer -match '^v\d+(\.\d+)+(-\w+)?$') { Ok "version 形如 vX.Y.Z(-beta)" }
 else { Fail "version 应为 v 开头的版本号：$pVer" }
 
 if ($pCode -match '^\d+$') { Ok "versionCode 是纯数字" }
