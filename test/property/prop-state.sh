@@ -65,13 +65,14 @@ prop_eq "" "$(xc_conf NOT_THERE '')" "missing -> default empty"
 prop_end
 
 # ---------- BUG-011：recommend off 不清 RECOMMEND_ON ----------
-prop_begin BUG-011 "recommend off 后 RECOMMEND_ON 仍为 true（v1.8.14 修复：用户不手动关就不自动关）"
+prop_begin BUG-011 "recommend off 必须写 RECOMMEND_ON=false（用户手动关掉推荐，重启后不能自己回来）"
 for i in 1 2; do
 	: > "$XC_CONF_APPLIED"
 	printf 'RECOMMEND_ON=true\n' > "$XC_CONF_APPLIED"
-	# 直接验证源码语义：xcamctl 的 off 分支不能写 false
-	off_block="$(awk '/off\|false\|0\)/,/;;/' "$XCTL_FILE" | grep -c 'xc_conf_set RECOMMEND_ON false' || true)"
-	prop_eq 0 "$off_block" "iter=$i off branch must not set RECOMMEND_ON=false"
+	# 直接验证源码语义：xcamctl 的 off 分支必须写 false
+	# 用 awk 逐行扫：进入 recommend off 分支后，直到该分支出现 RECOMMEND_ON false 才算数
+	off_block="$(awk '/off[|]false[|]0[)]/ { inblk=1; next } inblk && /xc_conf_set RECOMMEND_ON false/ { c++ } inblk && /^[[:space:]]*;;/ { inblk=0 } END { print c+0 }' "$XCTL_FILE")"
+	prop_eq 1 "$off_block" "iter=$i off branch must set RECOMMEND_ON=false"
 done
 prop_end
 

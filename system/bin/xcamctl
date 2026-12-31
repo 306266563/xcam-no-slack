@@ -4134,7 +4134,10 @@ xc_cmd_webui() {
 				*/*|*..*) printf '@XERR\t非法档位名\n'; return 1 ;;
 			esac
 			# 后台 apply：档位存在性上面已校验；先记下当前档位，再异步跑完整 apply
-			xc_conf_set RECOMMEND_ON false
+			# 手动选档 = 退出推荐跟随；但 RECOMMEND_ON 不能写成 false：
+			# 那会让重启后 post-fs-data/service 按非推荐档恢复，用户手动选的档位被冲掉。
+			# 清掉推荐键记录即可。
+			rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null
 			xc_webui_bg_apply "$_p"
 			printf '@XOK\tprofile\t%s\n' "$_p"
 			;;
@@ -4165,7 +4168,8 @@ xc_cmd_webui() {
 							xc_conf_set "$_rk" false ;;
 					esac
 					rm -f "$XC_RECOMMEND_KEY_FILE" 2>/dev/null
-					xc_conf_set RECOMMEND_ON true
+					# 关闭推荐 = 真关：写 RECOMMEND_ON=false，重启后不再按推荐档重算。
+					xc_conf_set RECOMMEND_ON false
 					printf 'safe-defaults' > "$XC_MODSTATE" 2>/dev/null
 					xc_webui_bg_apply
 					printf '@XOK\trecommend\toff\n'

@@ -1,3 +1,13 @@
+## [1.8.16-ci] - 2026-12-31
+
+> 自动构建的 CI 版（auto-built CI），未经长期稳定性验证。
+
+### 改动
+- 修复子命令冒烟与 usage 列表：`quality-deep`、`enhance` 进白名单。
+- `release.ps1`、`check-update-json.ps1` 放行 `-ci` 后缀。
+- 合并 `changelog.md` 截断修复。
+- 修复推荐档重启后被关：手动选档不再把 `RECOMMEND_ON` 写成 false；关闭推荐改为真写 false（此前误写 true，推荐重启会自动回来）。
+
 ## [1.8.16-beta] - 2026-12-31
 
 > 自动构建的测试版（auto-built beta），未经长期稳定性验证，想稳请留 v1.8.15。

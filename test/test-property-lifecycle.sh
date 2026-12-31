@@ -119,6 +119,19 @@ eq '重启后推荐档生效' 'yes' "$(prop ro.xcam.test.safe)"
 eq '重启后仍开的 fast 生效' 'TRUE' "$(prop persist.vendor.camera.enableFPSLog)"
 eq '重启后已关的 leica 没有复活' 'orig-leica' "$(prop ro.leica.camera)"
 
+echo '== 四b、手动选档不写 RECOMMEND_ON=false；推荐仍开时重启按推荐档生效 =='
+run_xc auto
+eq '前置：推荐已开' 'true' "$(conf RECOMMEND_ON)"
+run_xc webui profile main
+eq '手动选档后 RECOMMEND_ON 仍为 true' 'true' "$(conf RECOMMEND_ON)"
+run_xc webui recommend off
+eq '关闭推荐后 RECOMMEND_ON 写 false' 'false' "$(conf RECOMMEND_ON)"
+run_xc auto
+eq '重开推荐后 RECOMMEND_ON 回 true' 'true' "$(conf RECOMMEND_ON)"
+reboot_props
+run_early
+eq '重启后推荐档仍生效' 'yes' "$(prop ro.xcam.test.safe)"
+
 echo '== 五、回滚还原全部属性、清除选择并写停用标记；重启不复活 =='
 run_xc rollback
 eq '主档原值还原' 'orig-main' "$(prop ro.xcam.test.main)"
@@ -149,7 +162,7 @@ printf 'ENABLE_PERF_THREAD=true\nENABLE_LEICA_THEME=true\n' >> "$_mod/run/applie
 printf 'ENABLE_PERF_THREAD' > "$_mod/run/recommend.key"
 eq '准备：用户自选徕卡已开' 'true' "$(conf ENABLE_LEICA_THEME)"
 run_xc webui recommend off
-eq '推荐标记保持（不手动关就不自动关）' 'true' "$(conf RECOMMEND_ON)"
+eq '推荐标记已关（关闭推荐即写 false）' 'false' "$(conf RECOMMEND_ON)"
 eq '推荐管理的 perf-thread 已关' 'false' "$(conf ENABLE_PERF_THREAD)"
 eq '用户自选的徕卡保持开' 'true' "$(conf ENABLE_LEICA_THEME)"
 [ ! -f "$_mod/run/recommend.key" ] && ok '推荐管理键记录已删' || bad '推荐管理键记录残留'
