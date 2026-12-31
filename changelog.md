@@ -6,7 +6,7 @@
 - 修复子命令冒烟与 usage 列表：`quality-deep`、`enhance` 进白名单。
 - `release.ps1`、`check-update-json.ps1` 放行 `-ci` 后缀。
 - 合并 `changelog.md` 截断修复。
-- 修复推荐档重启后被关：手动选档不再把 `RECOMMEND_ON` 写成 false；关闭推荐改为真写 false（此前误写 true，推荐重启会自动回来）。
+- 修复推荐档重启被关：手动选档不再写 false，关推荐才写 false。
 
 ## [1.8.16-beta] - 2026-12-31
 
