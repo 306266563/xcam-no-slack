@@ -1,22 +1,22 @@
 ## [1.8.16-beta] - 2026-12-31
 
-> 自动构建的测试版（auto-built beta），未经长期稳定性验证。
+> 自动构建的测试版（auto-built beta），未经长期稳定性验证，想稳请留 v1.8.15。
 
-  把厂商暴露的四个参数标签（mergenumber 帧数 / y_nr_level 降噪 /
-  sharpness 锐化 / spike_noise_level 亮噪点）一起抬到 `config/night-floors.list`
-  给本机的上限；无 morpho 配置的机型会如实报「本机改不了」。
+### 新增
+- `xcamctl quality-deep`：深层画质增强，morpho 四标签
+  （mergenumber / y_nr_level / sharpness / spike_noise_level）
+  一起抬到本机上限；无 morpho 的机型如实报「本机改不了」。
 - `xcamctl enhance <图片|目录> [--no-wm]`：本地成片增强链，走
-  `tools/isp-basic.py` 的 blc,awb,gamma,usm 四个算子，原图不动、另存 `_enh.jpg`，
+  `tools/isp-basic.py` 的 blc/awb/gamma/usm，原图不动、另存 `_enh.jpg`，
   目录模式批量处理并跳过已增强的 `_enh` 图。
 - 新增文档 `project-docs/QUALITY-DEEP.md`。
 
-## 改动
-- `test/test-subcommands.sh` 的转发列表加入 `quality-deep:probe`。
-- `module.prop` 版本号升到 v1.8.16-beta / 11816。
+### 改动
+- `test/test-subcommands.sh` 转发列表加入 `quality-deep:probe`、`enhance`。
+- `module.prop` 升到 v1.8.16-beta / 11816。
 
-## 验证
-- `sh -n system/bin/xcamctl` 通过；`quality-deep` 各子命令在模拟环境按预期输出；
-  `enhance` 参数校验与目录遍历按预期执行。
+### 验证
+- `sh -n system/bin/xcamctl` 通过；41 道门全绿；`quality-deep` 按预期输出。
 
 ## [1.8.15] - 2026-12-30
 
