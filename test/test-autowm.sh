@@ -87,6 +87,21 @@ touch -t 202612292330 "$_tmp/cam/new3.jpg"
 run_ctl autowm once
 check '没有 watermark.conf 时回默认 classic' "[ $_rc -eq 0 ] && [ \"\$_out\" = '1' ] && grep -q -- '--in .*new3.jpg --out .*new3_wm.jpg --watermark --wm-preset classic --wm-pos br --wm-scale 60 --wm-margin 20 --wm-fields model,params,date,gps' '$_tmp/fake.log'"
 
+
+echo '== 二·续二、停摆空窗在恢复时被复位到 catchup 窗口（v1.8.20）=='
+# 模拟停摆：基准停在 40 分钟前，此时落盘一张 10 分钟前的照片；恢复后应补上它、且不碰更早的旧照。
+_now=$(date +%s); echo $((_now - 2400)) > "$_tmp/run/autowm.state"
+printf 'E' > "$_tmp/cam/stale1.jpg"
+touch -d "@$((_now - 600))" "$_tmp/cam/stale1.jpg"
+printf 'F' > "$_tmp/cam/too_old.jpg"
+touch -d "@$((_now - 7200))" "$_tmp/cam/too_old.jpg"
+XCAM_AUTOWM_CATCHUP=900 sh "$_dir/system/bin/xcamctl" autowm watch >/dev/null 2>&1 &
+_wpid=$!
+# 并发跑时机器慢，轮询首轮可能晚于 3s；多等一轮，最多 15s，看到结果就停
+_i=0; while [ $_i -lt 15 ] && [ ! -f "$_tmp/cam/stale1_wm.jpg" ]; do sleep 1; _i=$((_i + 1)); done
+kill "$_wpid" 2>/dev/null || true
+check '停摆空窗内的照片在恢复后被补上' "[ -f '$_tmp/cam/stale1_wm.jpg' ]"
+check '停摆前的旧照仍不会被补' "[ ! -e '$_tmp/cam/too_old_wm.jpg' ]"
 echo '== 三、开关 off/on =='
 run_ctl autowm off
 check 'off 写 applied.conf 为 false 且返回 0' "[ $_rc -eq 0 ] && grep -qx 'ENABLE_AUTO_WATERMARK=false' '$_tmp/run/applied.conf'"

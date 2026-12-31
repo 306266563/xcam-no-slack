@@ -540,6 +540,7 @@ xcam-lut --watermark --in /sdcard/DCIM/Camera/IMG_0001.jpg --out /sdcard/DCIM/Ca
 `ENABLE_AUTO_WATERMARK=true`（默认开启）可单独关掉自动水印。首次启用只处理此后的新照片，旧照不补，已有 `_wm` 成片不重复生成。
 后台轮询由 `service.sh` 开机按两个开关拉起或停止（默认 2 秒一次，空闲只做一次目录 stat）。
 样式沿用 `run/watermark.conf`（`xcamctl watermark set` 或 WebUI 里保存的那份），文件不存在时回默认 classic/br/60/20。
+轮询会随拍随推进基准；若停摆（关机/杀进程/模块停用）后恢复，只补扫最近 `XCAM_AUTOWM_CATCHUP` 秒（默认 60）内的新照，更早的仍不碰。
 
 ```sh
 xcamctl autowm status                             # 徕卡主题 / 自动水印 / 后台轮询状态

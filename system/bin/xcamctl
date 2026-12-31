@@ -4705,6 +4705,34 @@ xc_autowm_base_mtime() {
 	printf '%s' "$_aos"
 }
 
+# 把基准抬到 now（只升不降）：轮询每轮结束后调用，让停摆窗口在恢复时
+# 至多按 XCAM_AUTOWM_CATCHUP 秒（默认 60）补扫，而不是把整个停摆期都算成新照。
+xc_autowm_advance_base() {
+	_aab_file="$(xc_autowm_state_path)"
+	_aab_now="$(date +%s)"
+	_aab_cur=""
+	[ -f "$_aab_file" ] && _aab_cur="$(cat "$_aab_file" 2>/dev/null)"
+	case "$_aab_cur" in ''|*[!0-9]*) _aab_cur="";; esac
+	if [ -z "$_aab_cur" ] || [ "$_aab_now" -gt "$_aab_cur" ]; then
+		[ -d "${_aab_file%/*}" ] && printf '%s\n' "$_aab_now" > "$_aab_file" 2>/dev/null
+	fi
+}
+
+# 桌上的基准若落后 now 超过 catchup 秒，说明轮询断过一段（关机/杀进程/模块停用）；
+# 复位成 now-catchup，让这段空窗里拍的片仍能被补上，更早的旧照依旧不碰。
+xc_autowm_rebase_gap() {
+	_arb_gap="${XCAM_AUTOWM_CATCHUP:-60}"
+	case "$_arb_gap" in ''|*[!0-9]*) _arb_gap=60 ;; esac
+	_arb_file="$(xc_autowm_state_path)"
+	_arb_cur=""
+	[ -f "$_arb_file" ] && _arb_cur="$(cat "$_arb_file" 2>/dev/null)"
+	_arb_now="$(date +%s)"
+	case "$_arb_cur" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$_arb_cur" -lt $((_arb_now - _arb_gap)) ] || return 0
+	_arb_base=$((_arb_now - _arb_gap))
+	[ -d "${_arb_file%/*}" ] && printf '%s\n' "$_arb_base" > "$_arb_file" 2>/dev/null
+	return 0
+}
 
 # 扫一遍当前目录，给 mtime >= 基准且还没有 _wm 成片的新照片叠水印。返回处理的张数（写到 stdout）。
 xc_autowm_once() {
@@ -4748,10 +4776,12 @@ xc_autowm_watch() {
 	if xc_autowm_pid_alive; then return 0; fi
 	printf '%s\n' "$$" > "$(xc_autowm_pid_path)" 2>/dev/null
 	_xc_source_common 2>/dev/null || true
-	# 首次启用：基准 = 现在，旧照不补
+	# 首次启用：基准 = 现在，旧照不补；若检测到停摆空窗先复位到 catchup 窗口（v1.8.20）
+	xc_autowm_rebase_gap >/dev/null
 	xc_autowm_base_mtime >/dev/null
 	while :; do
 		xc_autowm_once >/dev/null
+		xc_autowm_advance_base
 		sleep "$XCAM_AUTOWM_POLL"
 	done
 	rm -f "$(xc_autowm_pid_path)" 2>/dev/null

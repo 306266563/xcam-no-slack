@@ -1,6 +1,6 @@
 {
-  "version": "v1.8.19-ci",
-  "versionCode": 11820,
-  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.8.19-ci/xcam_no_slack-v1.8.19-ci.zip",
-  "changelog": "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelogs/v1.8.19-ci.md"
+  "version": "v1.8.20-ci",
+  "versionCode": 11821,
+  "zipUrl": "https://github.com/306266563/xcam-no-slack/releases/download/v1.8.20-ci/xcam_no_slack-v1.8.20-ci.zip",
+  "changelog": "https://raw.githubusercontent.com/306266563/xcam-no-slack/master/changelogs/v1.8.20-ci.md"
 }
