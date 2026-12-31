@@ -4,7 +4,7 @@
 
 - 账本 100% 四选一：81 条规范条目 → covered-new 8（BUG-001~008）、covered-existing 40、manual-only 29、obsolete 4、pending 0；`tools/bug_ledger_build.py` 新增 CLASSIFIED 与动态计数。
 - 新增 `test/property/prop-state.sh`（B 类 5 条 72 case，约 15 秒）：BUG-009 `xc_conf_set` 幂等、BUG-010 布尔归一、BUG-011 `recommend off` 不清 `RECOMMEND_ON`、BUG-014 `xc_wm_norm_fields`、BUG-016 `xc_lut_is_derived`。
-- `test/property/red-check.py` 支持 xcamctl 变异；全量 red-check 11/11 RED-OK（证据 `project-docs/bug-property-red-evidence.txt`）；新挖缺口 NEW-003（`a_wm0123456789.jpg` 被 `_wm` 规则误判派生，未修，另开 PRD）。
+- `test/property/red-check.py` 支持 xcamctl 变异；全量 red-check 11/11 RED-OK（证据 `project-docs/bug-property-red-evidence.txt`）；（NEW-001/NEW-002 已修：MediaTek 驼峰、versionName=N/A 占位；NEW-003 复核不成立，原版 `*_[Ww][Mm].[Jj][Pp][Gg]` 里 wm 后必须紧跟 `.jpg`，`a_wm0123456789.jpg` 本来就返回非派生 → 作废）。
 - 属性门（run-property.sh）两文件全过，45 秒内；未改产品代码、未改 run-gates.ps1、未 commit。
 
 ### v1.8.14 徕卡主题联动自动水印（2026-12-29，未发版）

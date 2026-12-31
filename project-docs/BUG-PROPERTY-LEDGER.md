@@ -18,7 +18,7 @@
 | pending（待补属性 / 待分类） | 0 |
 | 四项合计数 | 81 |
 | 新增守卫（无候选，源码注释声明的历史坑） | 1（BUG-002） |
-| 属性测试挖出的新缺口（未修） | 3（NEW-001 / NEW-002 / NEW-003） |
+| 属性测试挖出的新缺口（未修） | 0（） |
 
 状态图例：`covered-new` = 本次新增属性测试锁定；`covered-existing` = 既有手写门禁已锁；`manual-only` = 只能人工/真机验；`obsolete` = 代码已删；`pending` = 未做（按 Phase 1 解析型 → Phase 2 状态机型 → Phase 3 数值/渲染型 补）。
 
@@ -40,13 +40,17 @@ A 类解析型在 `test/property/prop-parsing.sh`；B 类状态型在 `test/prop
 | **BUG-010** | —（守卫，不占候选） | — | xc_conf 布尔值归一与缺省：1/yes/on/TRUE → true，0/no/off/false → false；缺键回默认 | 配置文件可能写 1/0、yes/no、ON/OFF 等不同写法 | system/bin/xcam_common.sh:88 xc_conf（归一段） | prop-state.sh prop_begin BUG-010：17 case —— 12 种写法归一 + 三种默认值 | （守卫性质：归一代码未被回退，变异不影响；见 PRD 说明） |
 | **BUG-011** | ? | 1.8.14 | recommend off 分支应保持 RECOMMEND_ON=true（用户不手动关就不自动关），修复前会写回 false | v1.8.14 修复：recommend off 不再写 RECOMMEND_ON=false | system/bin/xcamctl:4011 xc_conf_set RECOMMEND_ON true | prop-state.sh prop_begin BUG-011：2 case —— 读 xcamctl off 分支源码，断言不存在 xc_conf_set RECOMMEND_ON false | （静态源码断言：源码里已无该串；属性靠 grep 锁） |
 
+## 已修缺口（2026-12-31，NEW-001 / NEW-002）
+
+| 缺口 | 首修 | 现象 | 修复点 | 属性 / 红-绿 |
+|---|---|---|---|---|
+| NEW-001 | 2026-12-31 | ro.soc.manufacturer=MediaTek（驼峰 T）→ xc_platform 返回 unknown | system/bin/xcam_common.sh xc_platform：*[Mm][Ee][Dd][Ii][Aa][Tt][Ee][Kk]* | prop-parsing.sh BUG-001 增 MediaTek/MEDIATEK 两条断言 | red-check NEW-001（绑定 BUG-001）RED-OK |
+| NEW-002 | 2026-12-31 | versionName=N/A → tr 删 '/' 成 NA，占位判定漏网 | system/bin/xcam_common.sh xc_cam_pkg_fields：占位判定提前到 tr 之前 | prop-parsing.sh BUG-006 增 N/A、n/a 断言 | red-check NEW-002（绑定 BUG-006）RED-OK |
+
 ## 新发现缺口（属性测试挖出，未修；按 PRD 只记账、另开 PRD）
 
 | 缺口 | 状态 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
-| NEW-001 | open（未修，另开 PRD） | ro.soc.manufacturer=MediaTek（驼峰 T）→ xc_platform 返回 unknown；xc_platform 的 *[Mm]ediatek* 只认小写「mediatek」，现实取值多为 MediaTek | system/bin/xcam_common.sh:275/282（xc_platform 的 mediatek 匹配） | `PROP-KNOWN-GAP NEW-001 seed=20261227 input=soc.manufacturer=MediaTek => unknown (want mtk)` |
-| NEW-002 | open（未修，另开 PRD） | versionName=N/A → 先过 tr 白名单删掉 '/' 变成 NA，占位表 [Nn][Uu][Ll][Ll]|…|N/A 不再命中 → 脏值 NA 进缓存/状态行 | system/bin/xcam_common.sh:1251–1255（xc_cam_pkg_fields：先清洗后判占位） | `PROP-KNOWN-GAP NEW-002 seed=20261227 input=versionName=N/A => _xcpf_vn=[NA] (want empty)` |
-| NEW-003 | open（第二轮属性测试挖出） | xc_lut_is_derived 的 *_[Ww][Mm].[Jj] 模式过宽：a_wm0123456789.jpg 这类名字被误判为派生图（会被跳过、不叠水印） | system/bin/xcamctl:3053–3063（xc_lut_is_derived 的 _wm 分支） | `PROP-KNOWN-GAP NEW-003 seed=20261227 input=a_wm0123456789.jpg` |
 
 性质测试对这两条用 `PROP-KNOWN-GAP <缺口ID>` 单独打印、不计失败（门禁不红但每次都会提示），修好后应删除对应 known-gap 分支并改成正常断言。
 

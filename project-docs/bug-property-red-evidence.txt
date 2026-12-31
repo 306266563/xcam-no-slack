@@ -12,12 +12,12 @@
 ## BUG-002  RED-OK（变异被性质测试抓住）
 变异：xc_soc_series 删掉 sdm845 精确分支（让 sdm845 掉进兜底）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-002 seed=20261227 t=2s input=soc=sdm845 (expected=[qcom-845] actual=[qcom-legacy])
+命中行：PROP-FAIL BUG-002 seed=20261227 t=3s input=soc=sdm845 (expected=[qcom-845] actual=[qcom-legacy])
 
 ## BUG-003  RED-OK（变异被性质测试抓住）
 变异：xc_sensor_pattern 回退为纯数字后缀（S5KHM2 等混合型号匹配不上）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-003 seed=20261227 t=4s input=model=S5KAZUM (expected=[S5KAZUM] actual=[])
+命中行：PROP-FAIL BUG-003 seed=20261227 t=3s input=model=S5KAZUM (expected=[S5KAZUM] actual=[])
 
 ## BUG-004  RED-OK（变异被性质测试抓住）
 变异：xc_cam_field_value 删掉分隔符后剥空白的 while 循环（'versionName= v' 取到前导空格）（目标文件 xcam_common.sh）
@@ -32,7 +32,7 @@
 ## BUG-006  RED-OK（变异被性质测试抓住）
 变异：xc_cam_pkg_fields 去掉版本名白名单 tr（脏字符原样进缓存）（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-006 seed=20261227 t=12s input=dirty char in _xcpf_vn=[3NR0中] from [3NR0中]
+命中行：PROP-FAIL BUG-006 seed=20261227 t=14s input=dirty char in _xcpf_vn=[3NR0中] from [3NR0中]
 
 ## BUG-007  RED-OK（变异被性质测试抓住）
 变异：xc_cam_pkg_cached 删掉探测失败时回退旧值的分支（目标文件 xcam_common.sh）
@@ -42,7 +42,7 @@
 ## BUG-008  RED-OK（变异被性质测试抓住）
 变异：xc_stock_camera_pkgs 兜底正则把 xiaomi 改回拼错的 xioami（目标文件 xcam_common.sh）
 退出码：1；全部 PROP-FAIL 行数：1
-命中行：PROP-FAIL BUG-008 seed=20261227 t=1s input=pm had com.xiaomi.camera.cn, candidates miss it
+命中行：PROP-FAIL BUG-008 seed=20261227 t=0s input=pm had com.xiaomi.camera.cn, candidates miss it
 
 ## BUG-009  RED-OK（变异被性质测试抓住）
 变异：xc_conf_set 写成 += 追加（重复行翻倍，回到未去重行为）（目标文件 xcam_common.sh）
@@ -58,5 +58,15 @@
 变异：xc_lut_is_derived 的 _wm 分支去掉（_wm 派生图被判非派生，会自激）（目标文件 xcamctl）
 退出码：1；全部 PROP-FAIL 行数：1
 命中行：PROP-FAIL BUG-016 seed=20261227 t=0s input=derived a_wm.jpg
+
+## NEW-001  RED-OK（变异被性质测试抓住）
+变异：xc_platform 的 mediatek 分支退回只认小写 e 的写法（MediaTek 驼峰判 unknown）（目标文件 xcam_common.sh）
+退出码：1；全部 PROP-FAIL 行数：1
+命中行：PROP-FAIL BUG-001 seed=20261227 t=9s input=soc.manufacturer=MediaTek (expected=[mtk] actual=[unknown])
+
+## NEW-002  RED-OK（变异被性质测试抓住）
+变异：xc_cam_pkg_fields 的占位判定退回清洗之后（N/A 先被 tr 删成 NA 而漏网）（目标文件 xcam_common.sh）
+退出码：1；全部 PROP-FAIL 行数：1
+命中行：PROP-FAIL BUG-006 seed=20261227 t=12s input=placeholder versionName=N/A (expected=[] actual=[NA])
 
 SUMMARY: ALL-RED-OK

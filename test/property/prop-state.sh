@@ -118,14 +118,8 @@ for f in "a_wm.jpg" "a_m9.jpg" "a_m3.jpg" "a_m9_wm.jpg" "a_m3_wm.jpg" "a_WM.JPG"
 	prop_true "$(xc_lut_is_derived "$f"; echo $?)" "derived $f"
 done
 for f in "a.jpg" "IMG_0001.jpg"; do
-	prop_true "$(xc_lut_is_derived "$f" && echo 1 || echo 0)" "not derived $f"
+	prop_eq "0" "$(xc_lut_is_derived "$f" && echo 1 || echo 0)" "not derived $f"
 done
-# 已知缺口 NEW-003：`a_wm0123456789.jpg` 被 *_[Ww][Mm].[Jj] 误判为派生
-if xc_lut_is_derived "a_wm0123456789.jpg"; then
-	prop_known_gap NEW-003 "a_wm0123456789.jpg 被 _wm* 规则误判为派生图（xc_lut_is_derived 的 *_[Ww][Mm].[Jj] 模式过宽）"
-fi
-# 原图 a.jpg 必须不被误命中
-xc_lut_is_derived "a.jpg" && prop_fail "a.jpg 被误判派生" || prop_case
 prop_end
 
 prop_summary

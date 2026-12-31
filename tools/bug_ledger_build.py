@@ -246,19 +246,25 @@ BUGS = [
 ]
 
 NEW_GAPS = [
-    ("NEW-001", "open（未修，另开 PRD）",
-     "ro.soc.manufacturer=MediaTek（驼峰 T）→ xc_platform 返回 unknown；xc_platform 的 *[Mm]ediatek* 只认小写「mediatek」，现实取值多为 MediaTek",
-     "system/bin/xcam_common.sh:275/282（xc_platform 的 mediatek 匹配）",
-     "PROP-KNOWN-GAP NEW-001 seed=20261227 input=soc.manufacturer=MediaTek => unknown (want mtk)"),
-    ("NEW-002", "open（未修，另开 PRD）",
-     "versionName=N/A → 先过 tr 白名单删掉 '/' 变成 NA，占位表 [Nn][Uu][Ll][Ll]|…|N/A 不再命中 → 脏值 NA 进缓存/状态行",
-     "system/bin/xcam_common.sh:1251–1255（xc_cam_pkg_fields：先清洗后判占位）",
-     "PROP-KNOWN-GAP NEW-002 seed=20261227 input=versionName=N/A => _xcpf_vn=[NA] (want empty)"),
-    ("NEW-003", "open（第二轮属性测试挖出）",
-     "xc_lut_is_derived 的 *_[Ww][Mm].[Jj] 模式过宽：a_wm0123456789.jpg 这类名字被误判为派生图（会被跳过、不叠水印）",
-     "system/bin/xcamctl:3053–3063（xc_lut_is_derived 的 _wm 分支）",
-     "PROP-KNOWN-GAP NEW-003 seed=20261227 input=a_wm0123456789.jpg"),
 ]
+
+# 已修缺口（2026-12-31 PRD-fix-new-gaps）：(缺口 ID, 首修, 现象, 修复点, 属性, 红-绿)
+NEW_FIXED = [
+    ("NEW-001", "2026-12-31", "ro.soc.manufacturer=MediaTek（驼峰 T）→ xc_platform 返回 unknown",
+     "system/bin/xcam_common.sh xc_platform：*[Mm][Ee][Dd][Ii][Aa][Tt][Ee][Kk]*",
+     "prop-parsing.sh BUG-001 增 MediaTek/MEDIATEK 两条断言",
+     "red-check NEW-001（绑定 BUG-001）RED-OK"),
+    ("NEW-002", "2026-12-31", "versionName=N/A → tr 删 '/' 成 NA，占位判定漏网",
+     "system/bin/xcam_common.sh xc_cam_pkg_fields：占位判定提前到 tr 之前",
+     "prop-parsing.sh BUG-006 增 N/A、n/a 断言",
+     "red-check NEW-002（绑定 BUG-006）RED-OK"),
+
+]
+
+# 2026-12-31 复核：NEW-003 不成立（原版 *_[Ww][Mm].[Jj][Pp][Gg] 里 wm 后必须紧跟 .jpg，
+# a_wm0123456789.jpg 匹配不上，xc_lut_is_derived 原本就返回非派生）。
+# 故不列入已修，已在账本「复核作废」一节注明。
+
 
 
 def norm(t):
@@ -382,6 +388,14 @@ def main():
             b["id"], lid, b["ver"], b["bug"], b["cause"], b["fix"], b["prop"], b["red"]))
     md.append("")
 
+    # NEW-001..003 已修（2026-12-31）：不再列为未修缺口，改在「已修新缺口」里列一行
+    if NEW_FIXED:
+        md.append("## 已修缺口（2026-12-31，NEW-001 / NEW-002）\n")
+        md.append("| 缺口 | 首修 | 现象 | 修复点 | 属性 / 红-绿 |")
+        md.append("|---|---|---|---|---|")
+        for gid, ver, sym, loc, prop, red in NEW_FIXED:
+            md.append("| %s | %s | %s | %s | %s | %s |" % (gid, ver, sym, loc, prop, red))
+        md.append("")
     md.append("## 新发现缺口（属性测试挖出，未修；按 PRD 只记账、另开 PRD）\n")
     md.append("| 缺口 | 状态 | 现象 | 位置 | 证据 |")
     md.append("|---|---|---|---|---|")

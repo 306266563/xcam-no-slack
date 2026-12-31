@@ -92,10 +92,9 @@ for soc in mt6989 mt6893 mt6789; do plat_case "$soc" "" mtk; done
 plat_case exynos2200 "" exynos
 plat_case "" sdm845 qcom          # ro.board.platform 空，ro.hardware 兜底也得认 sdm
 clear_props; set_prop ro.soc.model "Dimensity 8300"; prop_eq mtk "$(xc_platform)" "soc.model=Dimensity 8300"
-# 小写 mediatek 是小写匹配的已修范围（必须过）；驼峰 "MediaTek" 是现实取值，见 KNOWN-GAP NEW-001
+clear_props; set_prop ro.soc.manufacturer "MediaTek"; prop_eq mtk "$(xc_platform)" "soc.manufacturer=MediaTek"  # NEW-001
+clear_props; set_prop ro.soc.manufacturer "MEDIATEK"; prop_eq mtk "$(xc_platform)" "soc.manufacturer=MEDIATEK"
 clear_props; set_prop ro.soc.manufacturer "mediatek"; prop_eq mtk "$(xc_platform)" "soc.manufacturer=mediatek"
-clear_props; set_prop ro.soc.manufacturer "MediaTek"
-[ "$(xc_platform)" = mtk ] || prop_known_gap NEW-001 "soc.manufacturer=MediaTek => $(xc_platform) (want mtk)"
 # 随机 sdm/sm/msm/mt 平台串
 for i in $(seq 1 6); do
 	prop_rand 9000; n=$((1000 + PROP_RAND))
@@ -261,11 +260,11 @@ for v in null NULL Null unknown Unknown UNKNOWN 未知 com.miui.camera; do
 	dumpsys_case "    versionName=$v"
 	prop_eq "" "$_xcpf_vn" "placeholder versionName=$v"
 done
-# 现实里 dumpsys 也会写 N/A：白名单先删掉 "/" 变成 "NA"，占位判断就失效了 → KNOWN-GAP NEW-002
+# 现实里 dumpsys 也会写 N/A：占位判定必须在 tr 白名单之前（NEW-002 已修）
 dumpsys_case "    versionName=N/A"
-[ -z "$_xcpf_vn" ] || prop_known_gap NEW-002 "versionName=N/A => _xcpf_vn=[$_xcpf_vn] (want empty)"
+prop_eq "" "$_xcpf_vn" "placeholder versionName=N/A"
 dumpsys_case "    versionName=n/a"
-[ -z "$_xcpf_vn" ] || prop_known_gap NEW-002 "versionName=n/a => _xcpf_vn=[$_xcpf_vn] (want empty)"
+prop_eq "" "$_xcpf_vn" "placeholder versionName=n/a"
 # 70 位合法字符截到 64
 s70="$(printf '1%.0s' $(seq 1 70))"
 dumpsys_case "versionName: $s70"

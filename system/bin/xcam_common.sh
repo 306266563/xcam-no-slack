@@ -269,7 +269,7 @@ xc_platform() {
 
 	# 先看明确的联发科标记（比字符串猜前缀可靠）
 	case "$_mtk$_soc_m" in
-		*[Mm]ediatek*|*[Mm][Tt][Kk]*) printf 'mtk'; return 0 ;;
+		*[Mm][Ee][Dd][Ii][Aa][Tt][Ee][Kk]*|*[Mm][Tt][Kk]*) printf 'mtk'; return 0 ;;
 	esac
 	case "$_soc_n" in
 		[Dd]imensity*|mt[0-9]*) printf 'mtk'; return 0 ;;
@@ -1246,12 +1246,16 @@ xc_cam_pkg_fields() {
 	if [ -n "$_xcpf_vc" ]; then
 		_xcpf_vc="$(printf '%s' "$_xcpf_vc" | head -n 1 | tr -cd '0-9' | cut -c1-64)"
 	fi
+	# 占位值必须在清洗之前判：白名单 tr 会把 'N/A' 的 '/' 删掉变成 'NA'，清洗后再判就漏网了。
+	case "$_xcpf_vn" in
+		[Nn][Uu][Ll][Ll]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]|[Nn]/[Aa]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]/[Nn]/[Aa]|未知) _xcpf_vn="" ;;
+	esac
 	# 版本名/版本号只应是单行短串：dumpsys 格式异常时可能抓到整段文本，
 	# 直接展开进 printf 会触发 "Argument list too long"，也把状态行拼乱。
-	_xcpf_vn="$(printf '%s' "$_xcpf_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
+	_xcpf_vn="$(printf '%s\n' "$_xcpf_vn" | head -n 1 | tr -cd '0-9A-Za-z._-' | cut -c1-64)"
 	# 缺失字段可能输出 null；包名也可能被塞进版本字段。源头丢弃，不让脏值缓存。
 	case "$_xcpf_vn" in
-		[Nn][Uu][Ll][Ll]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]|N/A|n/a|未知) _xcpf_vn="" ;;
+		[Nn][Uu][Ll][Ll]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]|[Nn]/[Aa]|未知) _xcpf_vn="" ;;
 	esac
 	[ "$_xcpf_vn" = "$_xcpf_pkg" ] && _xcpf_vn=""
 	PATH="$_xcpf_path"

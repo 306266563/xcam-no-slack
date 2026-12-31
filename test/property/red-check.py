@@ -71,6 +71,16 @@ MUTATIONS.update({
     "BUG-016": ("xc_lut_is_derived 的 _wm 分支去掉（_wm 派生图被判非派生，会自激）", [
         ("*_[Ww][Mm].[Jj][Pp][Gg]|", "*_NEVER.[Jj][Pp][Gg]|"),
     ], XCTL, PROP_STATE),
+    # --- NEW 缺口三条（2026-12-31 修复）：把修复点变异回退，属性必须红 ---
+    "NEW-001": ("xc_platform 的 mediatek 分支退回只认小写 e 的写法（MediaTek 驼峰判 unknown）", [
+        ("*[Mm][Ee][Dd][Ii][Aa][Tt][Ee][Kk]*|", "*[Mm]ediatek*|"),
+    ], COMMON, PROP, "BUG-001"),
+    "NEW-002": ("xc_cam_pkg_fields 的占位判定退回清洗之后（N/A 先被 tr 删成 NA 而漏网）", [
+        ("\t# 占位值必须在清洗之前判：白名单 tr 会把 'N/A' 的 '/' 删掉变成 'NA'，清洗后再判就漏网了。\n"
+         "\tcase \"$_xcpf_vn\" in\n"
+         "\t\t[Nn][Uu][Ll][Ll]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]|[Nn]/[Aa]|[Uu][Nn][Kk][Nn][Oo][Ww][Nn]/[Nn]/[Aa]|未知) _xcpf_vn=\"\" ;;\n"
+         "\tesac\n", ""),
+    ], COMMON, PROP, "BUG-006"),
 })
 
 
@@ -138,6 +148,12 @@ def main():
             out = (r.stdout or "") + (r.stderr or "")
             fails = [l for l in out.splitlines() if l.startswith("PROP-FAIL ")]
             hit = [l for l in fails if l.startswith("PROP-FAIL " + bid + " ")]
+            # 变异行可显式声明「由哪条属性捕获」（第 5 个元素，字符串则精确匹配；
+            # 列表则任一命中即可）。缺省行为不变：必须出现 PROP-FAIL <bid>。
+            catch = ent[4] if len(ent) > 4 else bid
+            if catch != bid:
+                cands = catch if isinstance(catch, (list, tuple)) else [catch]
+                hit = [l for l in fails if any(l.startswith("PROP-FAIL " + c + " ") for c in cands)]
             ok = bool(hit)
             all_red = all_red and ok
             verdict = "RED-OK（变异被性质测试抓住）" if ok else "NOT-RED（性质测试没抓住该变异！）"
