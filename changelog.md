@@ -1,3 +1,13 @@
+## [1.8.18-ci] - 2026-12-31
+
+自动构建的 CI 版（auto-built CI），未经长期稳定性验证。
+
+### 改动
+- 版本号升到 v1.8.18-ci / 11819，沿用 v1.8.17-ci 全部改动。
+- WebUI 新增 ENABLE_AUTO_WATERMARK 开关，立即生效。
+- 两个开关都开才轮询，toggle 联动，不进 needs_apply。
+- 新增 test-webui.sh 第五节断言，WebUI 门禁 52 项通过。
+
 ## [1.8.17-ci] - 2026-12-31
 
 自动构建的 CI 版（auto-built CI），未经长期稳定性验证。

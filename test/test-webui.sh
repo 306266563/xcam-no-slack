@@ -209,6 +209,45 @@ fi
 xc_conf_set ENABLE_FAST_CAMERA "$_before"
 [ "$(xc_conf ENABLE_FAST_CAMERA false)" = "$_before" ] && ok '已还原原值' || bad '还原原值失败'
 
+echo '== 五、自动水印开关（v1.8.18）=='
+
+# state 里必须出现 ENABLE_AUTO_WATERMARK 开关行，默认值取自 config/xcam.conf（true）
+_aw_line="$(printf '%s\n' "$_st" | grep '^@XKV	switch	ENABLE_AUTO_WATERMARK	')"
+if [ -n "$_aw_line" ]; then
+	ok 'state 列出 ENABLE_AUTO_WATERMARK 开关'
+else
+	bad 'state 缺 ENABLE_AUTO_WATERMARK 开关'
+fi
+_aw_val="$(printf '%s\n' "$_aw_line" | cut -f4)"
+[ "$_aw_val" = "true" ] && ok '默认配置下 ENABLE_AUTO_WATERMARK=true' || bad "默认值异常（$_aw_val）"
+
+# toggle 能改到配置并写回，再改回 false
+_aw_before="$(xc_conf ENABLE_AUTO_WATERMARK true)"
+_out="$(xc_webecho toggle ENABLE_AUTO_WATERMARK off)"
+_after="$(xc_conf ENABLE_AUTO_WATERMARK true)"
+if printf '%s\n' "$_out" | grep -q '^@XOK	toggle	ENABLE_AUTO_WATERMARK	false$' && [ "$_after" = "false" ]; then
+	ok 'toggle ENABLE_AUTO_WATERMARK off 生效'
+else
+	bad "toggle ENABLE_AUTO_WATERMARK off 未生效（$_after）"
+fi
+_out="$(xc_webecho toggle ENABLE_AUTO_WATERMARK on)"
+_after="$(xc_conf ENABLE_AUTO_WATERMARK true)"
+if printf '%s\n' "$_out" | grep -q '^@XOK' && [ "$_after" = "true" ]; then
+	ok 'toggle ENABLE_AUTO_WATERMARK on 生效'
+else
+	bad "toggle ENABLE_AUTO_WATERMARK on 未生效（$_after）"
+fi
+xc_conf_set ENABLE_AUTO_WATERMARK "$_aw_before"
+[ "$(xc_conf ENABLE_AUTO_WATERMARK true)" = "$_aw_before" ] && ok '自动水印开关已还原' || bad '还原自动水印开关失败'
+
+# 该键不进 needs_apply：toggle 不应触发后台 apply（否则会写真仓库 run/）
+if grep -q 'ENABLE_AUTO_WATERMARK' "$_dir/system/bin/xcamctl" && \
+   ! sed -n '/^xc_webui_needs_apply()/,/^}/p' "$_dir/system/bin/xcamctl" | grep -q 'ENABLE_AUTO_WATERMARK'; then
+	ok 'ENABLE_AUTO_WATERMARK 不在 needs_apply 列表（toggle 不触发 apply）'
+else
+	bad 'ENABLE_AUTO_WATERMARK 被误加入 needs_apply'
+fi
+
 echo ''
 printf '通过 %s 项，失败 %s 项\n' "$_pass" "$_fail"
 [ "$_fail" = "0" ] || exit 1

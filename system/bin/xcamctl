@@ -2723,7 +2723,7 @@ xc_webui_allowed_key() {
 		ENABLE_PERF_CAMERA|ENABLE_PERF_THERMAL|ENABLE_VIDEO_STABLE|ENABLE_MTK_LIVEVIEW|\
 		ENABLE_LEICA_THEME|ENABLE_LEICA_M9|ENABLE_LEICA_M3|\
 		ENABLE_PROPS|ENABLE_XML|ENABLE_LIB|ENABLE_AUTO_CHECK|ENABLE_VERSION_WATCH|\
-		ENABLE_FUSE|ENABLE_EVIDENCE_TIER|DEBUG) return 0 ;;
+		ENABLE_FUSE|ENABLE_EVIDENCE_TIER|ENABLE_AUTO_WATERMARK|DEBUG) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2749,6 +2749,7 @@ xc_webui_conf_load() {
 	_wcl_ENABLE_PERF_THREAD="" _wcl_ENABLE_PERF_CAMERA="" _wcl_ENABLE_PERF_THERMAL=""
 	_wcl_ENABLE_VIDEO_STABLE="" _wcl_ENABLE_MTK_LIVEVIEW=""
 	_wcl_ENABLE_LEICA_THEME="" _wcl_ENABLE_LEICA_M9="" _wcl_ENABLE_LEICA_M3=""
+	_wcl_ENABLE_AUTO_WATERMARK=""
 	_wcl_ENABLE_PROPS="" _wcl_ENABLE_XML="" _wcl_ENABLE_LIB=""
 	_wcl_ENABLE_AUTO_CHECK="" _wcl_ENABLE_VERSION_WATCH="" _wcl_ENABLE_FUSE=""
 	_wcl_ENABLE_EVIDENCE_TIER="" _wcl_DEBUG=""
@@ -2772,6 +2773,7 @@ xc_webui_conf_load() {
 				ENABLE_VIDEO_STABLE) _wcl_ENABLE_VIDEO_STABLE="$_wcl_val" ;;
 				ENABLE_MTK_LIVEVIEW) _wcl_ENABLE_MTK_LIVEVIEW="$_wcl_val" ;;
 				ENABLE_LEICA_THEME) _wcl_ENABLE_LEICA_THEME="$_wcl_val" ;;
+				ENABLE_AUTO_WATERMARK) _wcl_ENABLE_AUTO_WATERMARK="$_wcl_val" ;;
 				ENABLE_LEICA_M9) _wcl_ENABLE_LEICA_M9="$_wcl_val" ;;
 				ENABLE_LEICA_M3) _wcl_ENABLE_LEICA_M3="$_wcl_val" ;;
 				ENABLE_PROPS) _wcl_ENABLE_PROPS="$_wcl_val" ;;
@@ -2807,6 +2809,7 @@ xc_webui_conf_get() {
 		ENABLE_VIDEO_STABLE) _wcgv="$_wcl_ENABLE_VIDEO_STABLE" ;;
 		ENABLE_MTK_LIVEVIEW) _wcgv="$_wcl_ENABLE_MTK_LIVEVIEW" ;;
 		ENABLE_LEICA_THEME) _wcgv="$_wcl_ENABLE_LEICA_THEME" ;;
+		ENABLE_AUTO_WATERMARK) _wcgv="$_wcl_ENABLE_AUTO_WATERMARK" ;;
 		ENABLE_LEICA_M9) _wcgv="$_wcl_ENABLE_LEICA_M9" ;;
 		ENABLE_LEICA_M3) _wcgv="$_wcl_ENABLE_LEICA_M3" ;;
 		ENABLE_PROPS) _wcgv="$_wcl_ENABLE_PROPS" ;;
@@ -3052,6 +3055,7 @@ xc_webui_state_render() {
 		"ENABLE_VIDEO_STABLE:录像稳定:立即生效" \
 		"ENABLE_MTK_LIVEVIEW:取景叠加参数:立即生效" \
         "ENABLE_LEICA_THEME:写入徕卡主题环境（是否出水印取决于本机相机）:重启相机后生效" \
+		"ENABLE_AUTO_WATERMARK:自动叠加徕卡水印（另存 原名_wm.jpg，不改原图）:立即生效" \
 		"ENABLE_LEICA_M9:徕卡 M9（传奇一瞬）:重启相机后生效" \
 		"ENABLE_LEICA_M3:徕卡 M3（传奇一瞬）:重启相机后生效" \
 		"ENABLE_PROPS:属性注入:立即生效" \
@@ -4113,8 +4117,8 @@ xc_cmd_webui() {
 				xc_webui_bg_apply ""
 			fi
 			# 徕卡主题开关变化时联动自动水印进程（v1.8.14）
-			if [ "$_k" = "ENABLE_LEICA_THEME" ]; then
-				if [ "$_v" = "true" ] && [ "$(xc_conf ENABLE_AUTO_WATERMARK true)" = "true" ]; then
+			if [ "$_k" = "ENABLE_LEICA_THEME" ] || [ "$_k" = "ENABLE_AUTO_WATERMARK" ]; then
+				if [ "$(xc_conf ENABLE_LEICA_THEME false)" = "true" ] && [ "$(xc_conf ENABLE_AUTO_WATERMARK true)" = "true" ]; then
 					if ! xc_autowm_pid_alive && command -v xcamctl >/dev/null 2>&1; then
 						( nohup xcamctl autowm watch >/dev/null 2>&1 & ) >/dev/null 2>&1
 					fi
